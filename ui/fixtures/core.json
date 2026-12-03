@@ -801,7 +801,7 @@
       "summary": "Reads a tile container, such as a `*.versatiles`, `*.mbtiles`, `*.pmtiles` or `*.tar` file."
     },
     {
-      "details": "Left to itself, `max_zoom` picks the level at which the median feature spans roughly 4 tile-pixels, capped at 14. Points count as size zero, so a CSV of points always lands on the cap.\n\n`properties_include` and `properties_exclude` act on what is left after the coordinate and id columns are consumed, so naming `lon_column`, `lat_column` or `id_column` in either has no effect.\n\nA tile over `max_tile_bytes` is dropped while streaming and an error when a single tile is requested. Raise the cap when a legitimate low-zoom tile exceeds it, or set `max_tile_bytes=none` to emit tiles at any size; the soft-cap warning threshold, 200 KB at the default, scales with it.\n\n`bbox` is `[west, south, east, north]` in degrees, and crops while reading: rows outside it are dropped before anything is built, and the tile pyramid is clipped to it. That turns a large CSV into one region's tiles in a single pass, where cropping afterwards with `versatiles convert --bbox` means writing the whole thing out first. The crop is tile-granular, as it is there.",
+      "details": "Left to itself, `max_zoom` picks the level at which the median feature spans roughly 4 tile-pixels, capped at 14. Points count as size zero, so a CSV of points always lands on the cap.\n\nCells that look like numbers or booleans become numbers or booleans, so a filter such as `population > 2000000` works. A number with a leading zero, such as the postcode `01067`, stays text, and `string_columns` keeps a whole column as text. With a `decimal_separator`, only cells that are numbers change, and it applies to `lon_column` and `lat_column` as well.\n\n`properties_include` and `properties_exclude` act on what is left after the coordinate and id columns are consumed, so naming `lon_column`, `lat_column` or `id_column` in either has no effect.\n\nA tile over `max_tile_bytes` is dropped while streaming and an error when a single tile is requested. Raise the cap when a legitimate low-zoom tile exceeds it, or set `max_tile_bytes=none` to emit tiles at any size; the soft-cap warning threshold, 200 KB at the default, scales with it.\n\n`bbox` is `[west, south, east, north]` in degrees, and crops while reading: rows outside it are dropped before anything is built, and the tile pyramid is clipped to it. That turns a large CSV into one region's tiles in a single pass, where cropping afterwards with `versatiles convert --bbox` means writing the whole thing out first. The crop is tile-granular, as it is there.",
       "fields": [
         {
           "accepts": [
@@ -868,6 +868,32 @@
           "doc": "Character separating a row's fields. Defaults to `,`.",
           "maxSources": null,
           "name": "delimiter",
+          "required": false,
+          "sources": false
+        },
+        {
+          "accepts": [],
+          "branches": false,
+          "control": {
+            "kind": "char"
+          },
+          "default": ".",
+          "doc": "Decimal separator for parsing numbers, so `,` reads `1.234,56` as 1234.56. Defaults to `.`.",
+          "maxSources": null,
+          "name": "decimal_separator",
+          "required": false,
+          "sources": false
+        },
+        {
+          "accepts": [],
+          "branches": false,
+          "control": {
+            "kind": "list"
+          },
+          "default": null,
+          "doc": "Columns to keep as text though they look like numbers, such as postcodes. Defaults to none.",
+          "maxSources": null,
+          "name": "string_columns",
           "required": false,
           "sources": false
         },
@@ -3607,7 +3633,7 @@
       "summary": "Repairs vector tiles so that they conform to MVT 2.1."
     },
     {
-      "details": "Each row of a CSV or TSV file is matched to the features whose `id_field_tiles` property equals the row's `id_field_data` column, and the row's remaining columns become properties on those features. This is how a published statistics table is attached to the geometry it refers to — see `from_grid` and `from_h3` for generating that geometry.",
+      "details": "Each row of a CSV or TSV file is matched to the features whose `id_field_tiles` property equals the row's `id_field_data` column, and the row's remaining columns become properties on those features. This is how a published statistics table is attached to the geometry it refers to — see `from_grid` and `from_h3` for generating that geometry.\n\nCells that look like numbers become numbers. A `decimal_separator` only changes cells that are numbers, so text such as `Berlin, Mitte` stays as it is.",
       "fields": [
         {
           "accepts": [
@@ -3723,7 +3749,7 @@
             "kind": "char"
           },
           "default": ".",
-          "doc": "Decimal separator for parsing numbers, so `,` reads `1.234,56`. Defaults to `.`.",
+          "doc": "Decimal separator for parsing numbers, so `,` reads `1.234,56` as 1234.56. Defaults to `.`.",
           "maxSources": null,
           "name": "decimal_separator",
           "required": false,

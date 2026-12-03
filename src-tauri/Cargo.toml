@@ -22,7 +22,8 @@ specta-typescript = "=0.0.12"
 specta-serde = "=0.0.12"
 
 [build-dependencies]
-tauri-build = { version = "2.8", features = [] }
+# Held below 2.8 together with `tauri`: 2.8 needs the `tauri-utils` of tauri 2.13.
+tauri-build = { version = ">=2.7.4, <2.8", features = [] }
 
 [features]
 # **A WebDriver server compiled into the binary, for end-to-end tests** - never in a shipped build.
@@ -38,8 +39,13 @@ e2e = ["dep:tauri-plugin-wdio-webdriver"]
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 studio-core = { path = "../crates/studio-core", features = ["bindings"] }
-tauri = { version = "2.13", features = [] }
-tauri-plugin-dialog = "2.9.0"
+# Held at 2.12: tauri 2.13 links gtk 0.19, while `tauri-plugin-wdio-webdriver` (even 2.0.0-next.0)
+# still links gtk 0.18, and only one crate may link `gtk-3`. Cargo resolves optional dependencies
+# too, so the `e2e` feature blocks the upgrade even when it is off. The `<` bound makes
+# `cargo upgrade` skip these; lift them once the plugin moves to gtk 0.19. `@tauri-apps/api` and
+# `@tauri-apps/plugin-dialog` in package.json are held to match.
+tauri = { version = ">=2.12, <2.13", features = [] }
+tauri-plugin-dialog = ">=2.8.4, <2.9"
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
