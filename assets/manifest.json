@@ -15,19 +15,19 @@
 		},
 		"glyphs-latin": {
 			"repo": "versatiles-org/versatiles-frontend",
-			"version": "v3.20.1",
+			"version": "v3.20.3",
 			"purpose": "Source of the Latin-only glyph subset bundled in the installer (S0.6). frontend-tiny keeps glyphs below codepoint 1024 and replaces higher ranges with valid-but-empty tiles, so non-Latin text renders blank rather than erroring. Only assets/glyphs is used; the JS is bundled by Vite (Q5).",
 			"assets": {
 				"tiny": {
 					"file": "frontend-tiny.tar.gz",
-					"digest": "sha256:938dec31c3246d292c6bb7db781b16ca86417d1b1455f4c1873a0bbf58831277",
-					"bytes": 1901317
+					"digest": "sha256:88082cd543de066adf64c6facb310a562d6d467b639cb82510bdfb574aa9c661",
+					"bytes": 1906431
 				}
 			}
 		},
 		"fonts": {
 			"repo": "versatiles-org/versatiles-fonts",
-			"version": "v3.0.0",
+			"version": "v3.0.1",
 			"purpose": "Per-family archives for the on-demand tier (G7). One family at a time, never the 107 MB combined archive.",
 			"assets": {
 				"noto_sans": {
