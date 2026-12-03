@@ -22,7 +22,7 @@ specta-typescript = "=0.0.12"
 specta-serde = "=0.0.12"
 
 [build-dependencies]
-tauri-build = { version = "2.7", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [features]
 # **A WebDriver server compiled into the binary, for end-to-end tests** - never in a shipped build.
@@ -38,8 +38,8 @@ e2e = ["dep:tauri-plugin-wdio-webdriver"]
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 studio-core = { path = "../crates/studio-core", features = ["bindings"] }
-tauri = { version = "2.12", features = [] }
-tauri-plugin-dialog = "2.8.4"
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9.0"
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
