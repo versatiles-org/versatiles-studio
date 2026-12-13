@@ -12,8 +12,8 @@ updates:
         patterns: ['*']
     versioning-strategy: increase-if-necessary
     ignore:
-      # svelte-check 4.7.6 peers on `^5.0.0 || ^6.0.0`, so a TypeScript 7 bump breaks `npm ci`
-      # outright. Drop this once svelte-check accepts 7.
+      # typescript-eslint 8.75.0 peers on `<6.1.0`, so a TypeScript 7 bump breaks `npm ci` outright.
+      # svelte-check accepts 7.1 since 4.8.0, but not 7.0. Drop this once typescript-eslint accepts 7.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
       # @wdio/tauri-service 1.5.1 peers on `webdriverio ^9` and pulls in @wdio/globals 9 itself, so

@@ -626,11 +626,12 @@ SQLite.
 
 ### Q34 - A pinned `proj-sys` fork, until upstream lands
 
-`gdal-src` → `proj-sys` wants `libsqlite3-sys >=0.28, <0.36`; `versatiles_container` → `rusqlite` wants
-`^0.38`, and `links = "sqlite3"` permits exactly one copy. The fix is upstream and both routes were
-asked for ([versatiles-rs#226](https://github.com/versatiles-org/versatiles-rs/issues/226),
-[georust/proj#261](https://github.com/georust/proj/pull/261)); Studio carries the patch meanwhile,
-pinned to a commit, with the exit condition beside it: **remove it as soon as either lands.**
+`gdal-src` → `proj-sys` 0.27 wants `libsqlite3-sys >=0.28, <0.36`; `versatiles_container` → `rusqlite`
+wants a newer one, and `links = "sqlite3"` permits exactly one copy. `proj-sys` 0.28 has the fix
+([georust/proj#261](https://github.com/georust/proj/pull/261)), but `gdal-src` 0.3 still asks for 0.27.
+Studio carries the patch meanwhile, pinned to a commit, with the exit condition beside it: **remove it
+once a `gdal-src` release asks for `proj-sys` 0.28**
+([georust/gdal#741](https://github.com/georust/gdal/pull/741)).
 
 ## Scope
 

@@ -52,17 +52,18 @@ strip = true
 
 # **Pinned fork, and the one thing to remove first.**
 #
-# `proj-sys` 0.27 requires `libsqlite3-sys >=0.28,<0.36`; `versatiles_container` reaches `^0.38`
+# `proj-sys` 0.27 requires `libsqlite3-sys >=0.28,<0.36`; `versatiles_container` needs a newer one
 # through `r2d2_sqlite`. Both are non-optional and `libsqlite3-sys` declares `links = "sqlite3"`, so
 # cargo permits exactly one copy and the graph does not resolve - which is what kept GDAL, and
 # therefore E3, out of Studio entirely ([Q19](docs/decisions.md)).
 #
-# The fork widens that ceiling to any 0.x and changes nothing else. Upstream as
-# [georust/proj#261](https://github.com/georust/proj/pull/261); the parallel ask on the other side of
-# the conflict is [versatiles-rs#226](https://github.com/versatiles-org/versatiles-rs/issues/226).
+# The fork widens that ceiling to any 0.x and changes nothing else. `proj-sys` 0.28 has the same
+# change ([georust/proj#261](https://github.com/georust/proj/pull/261)), but `gdal-src` 0.3 still asks
+# for 0.27, so the release does not reach this graph.
 #
 # Pinned to a commit rather than a branch, so a rebase on the fork cannot silently change what this
-# builds. **Drop this block** as soon as either lands and reaches a release - it is the only thing
-# here that depends on a repository we control rather than on a published crate.
+# builds. **Drop this block** once a `gdal-src` release asks for `proj-sys` 0.28
+# ([georust/gdal#741](https://github.com/georust/gdal/pull/741)) - it is the only thing here that
+# depends on a repository we control rather than on a published crate.
 [patch.crates-io]
 proj-sys = { git = "https://github.com/MichaelKreil/proj", rev = "7add234c30862750cdfb8b73bd969f95c199e3ff" }
