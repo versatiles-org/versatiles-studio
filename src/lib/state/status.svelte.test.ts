@@ -140,6 +140,28 @@ describe('an error that arrives as a context chain', () => {
 		expect((status.current as { full?: string }).full).toBe(CHAIN);
 	});
 
+	// Every core failure arrives named after its command, and that was all its detail said (#38).
+	it('records the whole chain next to the command it came from', async () => {
+		const { CommandFailed } = await import('../ipc/failure');
+		status.fail(new CommandFailed('mountGraph', CHAIN));
+		await vi.waitFor(() => expect(ipc.logDiagnostic).toHaveBeenCalledTimes(1));
+		expect(ipc.logDiagnostic.mock.calls[0]).toEqual([
+			{
+				level: 'error',
+				origin: 'webview',
+				message: 'Connection reset by peer',
+				detail: `${CHAIN}\nwhile calling mountGraph`
+			}
+		]);
+	});
+
+	it('does not repeat a chain its stack already starts with', async () => {
+		status.fail(new Error(CHAIN));
+		await vi.waitFor(() => expect(ipc.logDiagnostic).toHaveBeenCalledTimes(1));
+		const [{ detail }] = ipc.logDiagnostic.mock.calls[0] as unknown as [{ detail: string }];
+		expect(detail.split(CHAIN)).toHaveLength(2);
+	});
+
 	// A parse error is already one short sentence, and a tooltip repeating the line helps nobody.
 	it('leaves an ordinary failure exactly as it was', () => {
 		status.fail(new Error("expected '=', got end of input"));

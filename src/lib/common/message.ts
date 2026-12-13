@@ -20,6 +20,14 @@
 const LAYERS = 3;
 
 /**
+ * What GDAL itself said, as the `gdal` crate words it: last in the chain, in quotes, and behind an
+ * error class and number that mean nothing to a person.
+ *
+ * The quotes are not decoration to be split through: GDAL's own sentences have colons in them.
+ */
+const GDAL_SAID = /(?:CPL error class: '[^']*', error number: '[^']*', error msg|\. Error msg): '(.*)'$/s;
+
+/**
  * The most specific layer of an error chain, or the message unchanged.
  *
  * **Three layers, not two.** `no such file: /home/anna/berlin.mbtiles` is one sentence naming a thing,
@@ -27,8 +35,18 @@ const LAYERS = 3;
  * deep enough to bury its own cause is three or more, and that is the case this exists for.
  *
  * Split on `": "` rather than `":"`, so a URL, a Windows path and a `z/x/y` coordinate all survive.
+ *
+ * **GDAL's message is one layer, and often an empty one.** It reports some failures without a word -
+ * a raster with no georeferencing is one - and the quotes around that nothing were what the bar
+ * showed: `''` (#38). Then the layer above is the most specific thing anybody said.
  */
 export function headline(message: string): string {
+	const gdal = GDAL_SAID.exec(message);
+	if (gdal) {
+		const above = message.slice(0, gdal.index).replace(/[:\s]+$/, '');
+		return gdal[1]?.trim() || headline(above) || message;
+	}
+
 	const layers = message.split(': ');
 	if (layers.length < LAYERS) return message;
 

@@ -60,6 +60,38 @@ describe('the line a status bar gets', () => {
 		expect(headline('outer: middle: the cause: ')).toBe('the cause');
 	});
 
+	/** A plain JPEG opened as a raster, as the core sends it (#38). */
+	it('passes over a GDAL error that says nothing', () => {
+		const silent = "CPL error class: '3', error number: '0', error msg: ''";
+		expect(
+			headline(
+				'Failed to create read operation from VPL node: Failed to build read operation: ' +
+					'Building from_gdal_raster operation in VPL node "from_gdal_raster": ' +
+					'Failed to create RasterSource from file "/home/anna/plan.jpg": ' +
+					'Failed to create RasterSource via factory: Failed to create GDAL dataset via factory: ' +
+					`Failed to compute bounding box for GDAL dataset: Failed to get geo transform from GDAL dataset: ${silent}`
+			)
+		).toBe('Failed to get geo transform from GDAL dataset');
+		expect(headline(`Failed to get geo transform: ${silent}`)).toBe('Failed to get geo transform');
+		expect(headline("one: two: GDAL method 'GDALOpenEx' returned a NULL pointer. Error msg: ''")).toBe(
+			"GDAL method 'GDALOpenEx' returned a NULL pointer"
+		);
+		// Nothing above it to fall back on, so the wrapper is all there is.
+		expect(headline(silent)).toBe(silent);
+	});
+
+	it('takes what GDAL said out of its wrapper, colons and quotes included', () => {
+		expect(
+			headline(
+				"one: two: GDAL method 'GDALGetSpatialRef' returned a NULL pointer. " +
+					"Error msg: 'Unable to get a spatial reference'"
+			)
+		).toBe('Unable to get a spatial reference');
+		expect(
+			headline("one: two: CPL error class: '3', error number: '4', error msg: ''a.tif': No such file: gone'")
+		).toBe("'a.tif': No such file: gone");
+	});
+
 	it('has something to say about an empty message', () => {
 		expect(headline('')).toBe('');
 	});

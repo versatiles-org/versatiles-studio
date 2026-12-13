@@ -488,8 +488,9 @@ the fourth copy is where that stops.
 
 The core's errors arrive as `anyhow` context stacks joined with `": "`, so a bar fitting eighty
 characters showed the layers every failure has in common and cut off the one that differs. It shows the
-last layer now, with the whole of it in the `title`. **Three layers, not two**: `no such file: /path` is
-one sentence naming a thing.
+last layer now, with the whole of it in the `title` and in the problem's detail. **Three layers, not
+two**: `no such file: /path` is one sentence naming a thing. **GDAL's own message is one layer**, taken
+out of its wrapper, and passed over when it is empty.
 
 ### Q68 - A person reads "source"; the code says "graph"
 

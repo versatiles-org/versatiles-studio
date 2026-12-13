@@ -94,7 +94,17 @@ export const status = {
 		// `full` only when something was cut, so an ordinary one-sentence failure is the same shape it
 		// has always been and no tooltip repeats what is already on screen.
 		current = line === message ? { kind: 'error', message } : { kind: 'error', message: line, full: message };
-		record({ level: 'error', origin: 'webview', message: line, detail: detail ?? (line === message ? null : message) });
+		// **The chain goes first in the detail, whatever else is there.** Every failure of the core
+		// already has a detail - the command it came from - so a chain kept only where there was none
+		// was kept for none of them, and a report said `''` and nothing more (#38). A stack starts with
+		// its own message, and does not need it twice.
+		const whole = line === message || detail?.includes(message) ? null : message;
+		record({
+			level: 'error',
+			origin: 'webview',
+			message: line,
+			detail: [whole, detail].filter(Boolean).join('\n') || null
+		});
 	},
 
 	/** Clears whatever it is saying - the dismiss button, and nothing else. */
