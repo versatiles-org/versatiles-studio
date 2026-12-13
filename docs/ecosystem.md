@@ -121,9 +121,10 @@ trusted. Assert the claim the workaround rests on, not the shape of the fix.
 `npm run upgrade:web` (`vrt deps-upgrade`) skips what `vrt.depsUpgrade.ignore` in `package.json`
 names, and JSON has no comments, so the reasons are here:
 
-- **`@tauri-apps/api`**, pinned exactly: it must match the Rust `tauri` crate in `Cargo.lock`, and
-  Tauri complains when the two differ. `upgrade:web` would move only the JS half, so both are bumped
-  together, by hand.
+- **`@tauri-apps/api`**, kept below 2.13: it must be on the same minor as the Rust `tauri` crate in
+  `Cargo.lock`, and Tauri complains when the two differ. Patches come in with `upgrade:web`; a new
+  minor would move only the JS half, so both are bumped together, by hand. `src-tauri/Cargo.toml`
+  says what holds the crate back.
 - **`@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`**, kept on `^9`:
   `@wdio/tauri-service` 1.5 declares `webdriverio ^9` and bundles 9.x packages, so a 10.x runner
   would mix two majors in one run. Lift this once a tauri-service release supports WebdriverIO 10.

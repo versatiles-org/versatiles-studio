@@ -102,9 +102,9 @@ npm run upgrade          # upgrade:web, upgrade:rust, then upgrade:assets
 `upgrade:web` is `vrt deps-upgrade`: every npm dependency to its latest release within the peer
 ranges, a fresh lock file, `npm audit fix` - and everything restored if a step fails.
 Two holds live in `vrt.depsUpgrade.ignore` in `package.json`. `@tauri-apps/api` has to stay on the
-same minor as the `tauri` crate, so move both together by hand. The WDIO packages stay on 9 until
-`@wdio/tauri-service` supports `webdriverio` 10. `upgrade:rust` needs
-`cargo-edit` (`cargo install cargo-edit`). Run `npm run check` afterwards.
+same minor as the `tauri` crate, so only patches come in; move both to a new minor together, by hand.
+The WDIO packages stay on 9 until `@wdio/tauri-service` supports `webdriverio` 10. `upgrade:rust`
+needs `cargo-edit` (`cargo install cargo-edit`). Run `npm run check` afterwards.
 
 ## Pinned assets
 
