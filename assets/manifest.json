@@ -15,70 +15,70 @@
 		},
 		"glyphs-latin": {
 			"repo": "versatiles-org/versatiles-frontend",
-			"version": "v3.20.3",
+			"version": "v3.20.4",
 			"purpose": "Source of the Latin-only glyph subset bundled in the installer (S0.6). frontend-tiny keeps glyphs below codepoint 1024 and replaces higher ranges with valid-but-empty tiles, so non-Latin text renders blank rather than erroring. Only assets/glyphs is used; the JS is bundled by Vite (Q5).",
 			"assets": {
 				"tiny": {
 					"file": "frontend-tiny.tar.gz",
-					"digest": "sha256:88082cd543de066adf64c6facb310a562d6d467b639cb82510bdfb574aa9c661",
-					"bytes": 1906431
+					"digest": "sha256:971a97e96f9f41e51f76b4d2a9e9af40f54dc39f380961777fb06160987c4a26",
+					"bytes": 1903666
 				}
 			}
 		},
 		"fonts": {
 			"repo": "versatiles-org/versatiles-fonts",
-			"version": "v3.0.1",
+			"version": "v3.2.0",
 			"purpose": "Per-family archives for the on-demand tier (G7). One family at a time, never the 107 MB combined archive.",
 			"assets": {
 				"noto_sans": {
 					"file": "noto_sans.tar.gz",
-					"digest": "sha256:f58be6be2eb3d127b6ff1c90d828b69ff4807d1d88cd13a43930943fda0e334e",
-					"bytes": 31304823
+					"digest": "sha256:738b174c6fd15a5b894eb1482b252740cf637cea384c8d27703cdf917091c382",
+					"bytes": 32092695
 				},
 				"fira_sans": {
 					"file": "fira_sans.tar.gz",
-					"digest": "sha256:fd4233d101cd3816b1aa4c0dd88335577a1de98696b2b7efd5bfe9e205edadbb",
-					"bytes": 5397619
+					"digest": "sha256:752a26c377f8b56c24cfca39e7f12d01d39a9ed86fa29e79bade7202afed17e3",
+					"bytes": 5422692
 				},
 				"source_sans_3": {
 					"file": "source_sans_3.tar.gz",
-					"digest": "sha256:3ba4b09d0d5258bcd7ebc48c27ff8dddf40e444cff80aa5314820754e9a0efa9",
-					"bytes": 4177082
+					"digest": "sha256:64bfa1bd8c3e76a67259b0e962f6a441baee820c98b592cdabcda1c486deb66b",
+					"bytes": 4249089
 				},
 				"lato": {
 					"file": "lato.tar.gz",
-					"digest": "sha256:1cafe34677e9a88dba2e677a51b740485f1aa1cd15c42366cc104e0099510ab7",
-					"bytes": 3391944
+					"digest": "sha256:f848f5b710be0d3b7b9309875c24174a7f674cf3d734d614a1a204f6ac535f9b",
+					"bytes": 3404094
 				},
 				"nunito": {
 					"file": "nunito.tar.gz",
-					"digest": "sha256:ce70bbba2ada05ee3622f1507d1daa474b00d87b8d1f858f43a8ac78dac9bcd8",
-					"bytes": 2667848
+					"digest": "sha256:16c5160ea3ad085a207b5ce8f3cd9b62ef539bf626bc6e141729c4571cefc80e",
+					"bytes": 2687750
 				},
 				"roboto": {
 					"file": "roboto.tar.gz",
-					"digest": "sha256:2c79634af2af24d6a74d5322e27bd6c7c7dbe6e3f0c1a3918a3765cb692b9874",
-					"bytes": 1986394
+					"digest": "sha256:2dd84f69c7f9a7a70c31f285f4df72e3aabc9e50c45cc65b7f4c64d0b178f5c1",
+					"bytes": 2000849
 				},
 				"open_sans": {
 					"file": "open_sans.tar.gz",
-					"digest": "sha256:9447632c88db76f3ff0b7fff0c1c77359e90bde94f17192e7f1397eed9a0f074",
-					"bytes": 2233174
+					"digest": "sha256:5dd30343db83d1c2420849c1988c484529c04fff3750b1659bbd9c69116b7685",
+					"bytes": 2250155
 				},
 				"merriweather_sans": {
 					"file": "merriweather_sans.tar.gz",
-					"digest": "sha256:43731a99623ae9449583569aba8125c7afeece1968abf1bc08cb53913e512cd4",
-					"bytes": 1794974
+					"digest": "sha256:224285b640e50f3097622bcac9e6f1c91f672a7096f2cacf404626e3bdf93660",
+					"bytes": 1812921
 				},
 				"pt_sans": {
 					"file": "pt_sans.tar.gz",
-					"digest": "sha256:91591a538569d4d8e890853fbf4b6ff8f2cc4174e5ee9002ff6ee41d0b5b0d7b",
-					"bytes": 508340
+					"digest": "sha256:e7dadb38179ee8863cd63c6fdfd0ed876b0dbca21bc957cfc9343a5bb2e8bd55",
+					"bytes": 513517
 				},
 				"libre_baskerville": {
 					"file": "libre_baskerville.tar.gz",
-					"digest": "sha256:eb9e2286b04261316cb40030c7abfa421052f1be92be008ceb989ba6ad0f6978",
-					"bytes": 491772
+					"digest": "sha256:0db00978ae06bbc52de870b79120b887d7fb74e957fd0c918fdf62bfee505081",
+					"bytes": 496192
 				}
 			}
 		}
