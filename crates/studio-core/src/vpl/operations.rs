@@ -648,6 +648,9 @@ mod tests {
 			// Lists of numbers of no fixed length - which bands to read, what counts as nodata.
 			"BandIndices",
 			"NodataValues",
+			// Stops by slope, in degrees or percent as `unit` says. The ramp editor reads and labels its
+			// stops as elevations in metres, so `Control::Ramp` would be wrong until it knows the unit.
+			"SlopeRamp",
 		];
 
 		let unrecognised: Vec<String> = registry()

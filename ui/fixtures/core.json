@@ -566,6 +566,61 @@
       "summary": "Quantizes DEM raster tiles by rounding elevations to a per-tile power-of-two step."
     },
     {
+      "details": "Each pixel takes the colour of its slope, the angle between the ground and the horizontal, whichever way the slope faces. The slope is measured over the pixel and its eight neighbours, as Horn's method does, with the size of a pixel on the ground corrected for latitude. Unlike `dem_hillshade`, it is not exaggerated at low zoom, so a slope of 30° is 30°. At low zoom a pixel spans kilometers, though, and averages a mountainside with the valley below it, so steep terrain only shows as steep at a zoom where a pixel is a few tens of meters across.\n\nThe ramp is a list of stops, `slope:colour`, ascending by slope in `unit`: degrees from 0 to 90, or percent, where 100 % is 45° and a cliff is unbounded. Between two stops the colour is interpolated linearly, and outside the ramp it is the colour of the nearest end. A colour is `RRGGBB` or, translucent, `RRGGBBAA`; a ramp with a translucent stop gives RGBA tiles, and one without gives RGB tiles. A JPEG source becomes PNG when the ramp is translucent.\n\nInstead of stops, `ramp` takes the name of a ready-made ramp. Its stops are in degrees whatever `unit` says, so a name gives the same picture in either unit:\n\n- `default`, the default: matplotlib's `magma`, a heat gradient from black on flat ground over purple, pink and peach to cream at 90°. The stops follow a square root, so gentle slopes get more of the ramp and cliffs still stand out: `0:000004,1.4:1c1044,5.6:4f127b,12.7:812581,22.5:b5367a,35.2:e55064,50.6:fb8761,68.9:fec287,90:fcfdbf`.\n\nTo lay slope classes over a map, leave the gentle slopes transparent, as in this ramp for steepness classes from 30°:\n\n```vpl\ndem_slope ramp=\"0:00000000,29.9:00000000,30:ffff00,35:ff8000,40:ff0000,45:800080\"\n```\n\nThe slopes at a tile's edge are computed with the pixels of the adjacent tiles, so there are no seams. The tiles are read in chunks, as by `dem_hillshade`. Where there is no neighbour, at the poles or the edge of the data, the edge pixels are repeated, which makes the outermost pixels flatter.",
+      "fields": [
+        {
+          "accepts": [],
+          "branches": false,
+          "control": {
+            "kind": "choice",
+            "options": [
+              "degree",
+              "percent"
+            ]
+          },
+          "default": "degree",
+          "doc": "Unit the stops of `ramp` are in, which a ramp name ignores. Defaults to `degree`.",
+          "maxSources": null,
+          "name": "unit",
+          "required": false,
+          "sources": false
+        },
+        {
+          "accepts": [],
+          "branches": false,
+          "control": {
+            "kind": "text"
+          },
+          "default": "default",
+          "doc": "Colour stops, as `slope:colour,…`, or a ramp name. Defaults to `default`.",
+          "maxSources": null,
+          "name": "ramp",
+          "required": false,
+          "sources": false
+        },
+        {
+          "accepts": [],
+          "branches": false,
+          "control": {
+            "kind": "choice",
+            "options": [
+              "mapbox",
+              "terrarium"
+            ]
+          },
+          "default": null,
+          "doc": "DEM encoding of the source. Defaults to the encoding its tile schema implies.",
+          "maxSources": null,
+          "name": "encoding",
+          "required": false,
+          "sources": false
+        }
+      ],
+      "kind": "transform",
+      "name": "dem_slope",
+      "summary": "Colours DEM tiles by how steep the terrain is."
+    },
+    {
       "details": "The counterpart to `raster_tile_resize` for elevation data: downscaling averages the decoded 24-bit elevation rather than the R, G and B channels separately, which for a DEM would mix the high byte of one pixel with the low byte of another.\n\nThe zoom levels shift as in `raster_tile_resize`: splitting moves each tile one level up, except level 0, which is downscaled; merging moves four tiles one level down, so the source's level 0 is not used — level 0 of the result is merged from the source's level 1.",
       "fields": [
         {
