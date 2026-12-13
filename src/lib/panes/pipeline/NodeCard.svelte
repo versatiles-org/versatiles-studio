@@ -9,6 +9,7 @@
 		missingFields,
 		optionsFor,
 		requiredEdit,
+		settingOf,
 		summarise,
 		unsetFields,
 		valueText
@@ -111,6 +112,9 @@
 	/// What this field could be set to - whichever end of the pipeline could answer.
 	const options = (key: string, control: FieldInfo['control'] | undefined): string[] =>
 		optionsFor(suggestions, properties, key, control);
+
+	/// What a parameter of this node comes to, for a row that has to know the one beside it.
+	const setting = (key: string): string => settingOf(meta?.fields ?? [], node.properties, key);
 
 	function commit(property: VplProperty, raw: string) {
 		const edit = editFor(property, raw, field(property.key)?.control);
@@ -245,6 +249,7 @@
 				value={valueText(property)}
 				help={field ? contentFor(property.key, field) : undefined}
 				suggestions={options(property.key, field?.control)}
+				{setting}
 				onCommit={(raw) => commit(property, raw)}
 				onRemove={field?.required ? undefined : () => onRemove(property.span)}
 			/>
@@ -259,6 +264,7 @@
 				value=""
 				help={contentFor(field.name, field)}
 				suggestions={options(field.name, field.control)}
+				{setting}
 				placeholder="needs a value"
 				onCommit={(raw) => commitRequired(field.name, raw)}
 			/>
@@ -275,6 +281,7 @@
 				value=""
 				help={field ? contentFor(pending, field) : undefined}
 				suggestions={options(pending, field?.control)}
+				{setting}
 				placeholder="a value"
 				tentative
 				onCommit={commitPending}

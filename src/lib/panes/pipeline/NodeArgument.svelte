@@ -11,6 +11,7 @@
 	import { bboxField, formatBbox, parseBbox } from '../../state/bbox.svelte';
 	import ColorPicker from '../../common/ColorPicker.svelte';
 	import { unhandled } from './node-fields';
+	import { rampUnit } from './ramp';
 	import { vplCheckExpression } from '../../ipc/commands';
 	import { vocabulary } from '../../state/vocabulary.svelte';
 
@@ -33,6 +34,7 @@
 		value,
 		help,
 		suggestions = [],
+		setting = () => '',
 		placeholder = '',
 		tentative = false,
 		onCommit,
@@ -48,6 +50,9 @@
 		help?: HelpContent;
 		/** Values this field could take, from either end of the pipeline (S3.3, S3.4). */
 		suggestions?: string[];
+		/** What another parameter of the same node comes to - `settingOf`. A slope ramp's stops are in
+		 *  what the `unit` beside them says. */
+		setting?: (key: string) => string;
 		/** What the empty box should say when the field has no default of its own to show. */
 		placeholder?: string;
 		/** In the pane and not yet in the document - tinted to say so. */
@@ -91,7 +96,8 @@
 	/// Whether its helper is up. Local and per row: two nodes can both hold a `quality`.
 	let editingCurve = $state(false);
 
-	/// Colours by elevation: `0:00a000,1000:c8b464`. The same shape as a curve, and for the same reason.
+	/// Colours by elevation or slope: `0:00a000,1000:c8b464`. The same shape as a curve, and for the
+	/// same reason.
 	let editingRamp = $state(false);
 	let editingExpression = $state(false);
 
@@ -331,8 +337,8 @@
 					<button
 						type="button"
 						class="icon"
-						title="Set the colours by elevation…"
-						aria-label={`Set ${name} by elevation`}
+						title={`Set the colours by ${control.quantity}…`}
+						aria-label={`Set ${name} by ${control.quantity}`}
 						onclick={() => (editingRamp = true)}
 					>
 						<Icon name="steps" size="1em" />
@@ -401,6 +407,7 @@
 				{value}
 				{name}
 				presets={control.presets}
+				unit={rampUnit(control.quantity, setting('unit'))}
 				onUse={(next) => {
 					onCommit(next);
 					editingRamp = false;

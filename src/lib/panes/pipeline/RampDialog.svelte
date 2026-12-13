@@ -5,29 +5,34 @@
 	import Modal from '../../common/Modal.svelte';
 	import Note from '../../common/Note.svelte';
 	import {
-		DEFAULT_RANGE,
 		GRADIENTS,
+		addStop,
 		fromRamp,
 		generateRamp,
 		hasDuplicates,
 		isTranslucent,
 		parseRamp,
+		presetUnit,
 		rampGradient,
 		rampName,
 		rangeProblem,
+		toPercent,
+		withUnit,
 		type Generation,
 		type Presets,
-		type RampStop
+		type RampStop,
+		type RampUnit
 	} from './ramp';
 
-	// The helper behind `dem_colorize`'s and `dem_hillshade`'s `ramp`.
+	// The helper behind `dem_colorize`'s, `dem_hillshade`'s and `dem_slope`'s `ramp`.
 	//
 	// **A helper, not the field**, and it commits once, on Use, for the reasons `StepsDialog` gives. What
-	// this one shows that the written form hides is the colours themselves, spaced by elevation.
+	// this one shows that the written form hides is the colours themselves, spaced by what they stand for.
 	let {
 		value,
 		name,
 		presets,
+		unit,
 		onUse,
 		onClose
 	}: {
@@ -37,6 +42,8 @@
 		name: string;
 		/** The ramps upstream knows by name - the field's control carries them, `default` first. */
 		presets: Presets;
+		/** What written-out stops are in, which for a slope is the node's `unit` - see `rampUnit`. */
+		unit: RampUnit;
 		onUse: (text: string) => void;
 		onClose: () => void;
 	} = $props();
@@ -55,22 +62,29 @@
 	/// The dialog's own draft - see `StepsDialog`, which explains the `untrack`.
 	let stops = $state<RampStop[]>(untrack(() => parseRamp(preset ?? value, presets)) ?? []);
 
+	/// **What `stops` are in.** A name's are in a unit of its own: `dem_slope ramp=default` is degrees on
+	/// a node that says percent too, so its stops are labelled that way until they are the document's
+	/// (#36).
+	const shown = $derived(preset === null ? unit : presetUnit(unit));
+
 	const encoded = $derived(preset ?? fromRamp(stops));
 	const unreadable = $derived(!unset && parseRamp(value, presets) === null);
 	/// Sorting keeps the stops ascending, but not apart. Said here, rather than left for `check`.
 	const duplicates = $derived(hasDuplicates(stops));
 
 	/// Sorted on every change, so a stop moved past its neighbour goes where it now belongs. Any edit
-	/// makes the ramp custom, since the name no longer says what the stops are.
-	function replace(next: RampStop[]): void {
-		stops = [...next].sort((a, b) => a.meters - b.meters);
+	/// makes the ramp custom, since the name no longer says what the stops are - and from then on they
+	/// are read in the node's unit, so a named ramp's go into it here rather than meaning another slope.
+	function replace(next: RampStop[], from: RampUnit = shown): void {
+		const sorted = [...next].sort((a, b) => a.value - b.value);
+		stops = from === unit ? sorted : toPercent(sorted);
 		preset = null;
 	}
 
 	/// Picking a name shows its stops; picking `custom` keeps the stops as they are, to edit.
 	function choose(name: string): void {
 		if (name === '') {
-			preset = null;
+			replace(stops);
 			return;
 		}
 		stops = parseRamp(name, presets) ?? [];
@@ -85,30 +99,24 @@
 	/// Viridis first, not the rainbow: the rainbow is the one for picking out a band, and reads badly
 	/// for many people as a general-purpose ramp, so it is offered and not suggested.
 	let gradientId = $state('viridis');
-	let low = $state<number>(DEFAULT_RANGE.low);
-	let high = $state<number>(DEFAULT_RANGE.high);
+	let low = $state<number>(untrack(() => unit.range.low));
+	let high = $state<number>(untrack(() => unit.range.high));
 	let reverse = $state(false);
 	let outside = $state<Generation['outside']>('hold');
 
 	const gradient = $derived(GRADIENTS.find((candidate) => candidate.id === gradientId) ?? GRADIENTS[0]);
-	const problem = $derived(rangeProblem(low, high));
+	const problem = $derived(rangeProblem(low, high, unit));
 	/// The chosen gradient on its own, beside its name, since a `<select>` cannot show colours.
-	const swatch = $derived(rampGradient(generateRamp({ gradient, low: 0, high: 1, reverse, outside: 'hold' })));
+	const swatch = $derived(rampGradient(generateRamp({ gradient, ...unit.range, unit, reverse, outside: 'hold' })));
 	const translucent = $derived(isTranslucent(stops));
 
 	function generate(): void {
 		if (problem !== null) return;
-		replace(generateRamp({ gradient, low, high, reverse, outside }));
-	}
-
-	/// Continues from the highest stop, so adding a row alone does not change the colours.
-	function add(): void {
-		const last = stops.at(-1);
-		replace([...stops, last ? { meters: last.meters + 1000, color: last.color } : { meters: 0, color: '808080' }]);
+		replace(generateRamp({ gradient, low, high, unit, reverse, outside }), unit);
 	}
 </script>
 
-<Modal title="Colours by elevation: {name}" width="26rem" {onClose}>
+<Modal title="Colours by {unit.quantity}: {name}" width="26rem" {onClose}>
 	{#if unreadable}
 		<Note>
 			<code>{value}</code> is not a list of stops or a ramp's name, so there is nothing to show. Building one here replaces
@@ -146,13 +154,13 @@
 			</dd>
 			<dt><label for="ramp-low">From</label></dt>
 			<dd>
-				<input id="ramp-low" type="number" class="meters" step="any" bind:value={low} />
-				<span class="unit">m</span>
+				<input id="ramp-low" type="number" class="value" step="any" bind:value={low} />
+				<span class="unit">{unit.symbol}</span>
 			</dd>
 			<dt><label for="ramp-high">To</label></dt>
 			<dd>
-				<input id="ramp-high" type="number" class="meters" step="any" bind:value={high} />
-				<span class="unit">m</span>
+				<input id="ramp-high" type="number" class="value" step="any" bind:value={high} />
+				<span class="unit">{unit.symbol}</span>
 			</dd>
 			<dt><label for="ramp-outside">Outside</label></dt>
 			<dd>
@@ -168,47 +176,55 @@
 		<button type="button" class="button" disabled={problem !== null} onclick={generate}>Replace the stops</button>
 	</details>
 
+	{#if shown !== unit}
+		<Note tone="aside">
+			<code>{preset}</code> is in {shown.name} whatever <code>unit</code> says. Editing it writes its stops out in {unit.name},
+			and the colours between them shift slightly.
+		</Note>
+	{/if}
+
 	<div class="stops">
 		{#each stops as stop, index (index)}
+			{@const at = withUnit(stop.value, shown)}
 			<div class="stop">
 				<input
 					type="number"
-					class="meters"
-					value={stop.meters}
+					class="value"
+					value={stop.value}
 					step="any"
-					aria-label="Elevation of stop {index + 1}, in metres"
+					aria-label="{shown.quantity === 'slope' ? 'Slope' : 'Elevation'} of stop {index + 1}, in {shown.name}"
 					onblur={(event) => {
 						const next = event.currentTarget.valueAsNumber;
-						if (Number.isFinite(next) && next !== stop.meters) {
-							replace(stops.map((other, at) => (at === index ? { ...other, meters: next } : other)));
+						if (Number.isFinite(next) && next !== stop.value) {
+							replace(stops.map((other, i) => (i === index ? { ...other, value: next } : other)));
 						}
 					}}
 				/>
-				<span class="unit">m</span>
+				<span class="unit">{shown.symbol}</span>
 				<ColorPicker
 					value={stop.color}
 					spelling="hex"
-					label="Colour at {stop.meters} m"
-					onPick={(color) => replace(stops.map((other, at) => (at === index ? { ...other, color } : other)))}
+					label="Colour at {at}"
+					onPick={(color) => replace(stops.map((other, i) => (i === index ? { ...other, color } : other)))}
 				/>
 				<code class="digits">{stop.color}</code>
 				<button
 					type="button"
 					class="icon danger drop"
 					title="Remove"
-					aria-label="Remove the stop at {stop.meters} m"
-					onclick={() => replace(stops.filter((_, at) => at !== index))}
+					aria-label="Remove the stop at {at}"
+					onclick={() => replace(stops.filter((_, i) => i !== index))}
 				>
 					<Icon name="remove" size="1em" />
 				</button>
 			</div>
 		{/each}
 
-		<button type="button" class="add" onclick={add}>+ stop</button>
+		<button type="button" class="add" onclick={() => replace(addStop(stops, shown))}>+ stop</button>
 	</div>
 
 	{#if duplicates}
-		<Note>Two stops share an elevation. Move one of them to use this.</Note>
+		<Note>Two stops share {unit.one}. Move one of them to use this.</Note>
 	{/if}
 	{#if translucent}
 		<!-- Said because it is invisible in the preview and shows up in the file size. -->
@@ -281,7 +297,7 @@
 		min-width: 0;
 	}
 
-	.meters {
+	.value {
 		width: 6rem;
 	}
 

@@ -490,7 +490,11 @@ describe('a colour ramp', () => {
 		maxSources: null,
 		accepts: [],
 		default: null,
-		control: { kind: 'ramp' as const, presets: [{ name: 'default', stops: '0:000000,100:ffffff' }] }
+		control: {
+			kind: 'ramp' as const,
+			presets: [{ name: 'default', stops: '0:000000,100:ffffff' }],
+			quantity: 'elevation' as const
+		}
 	};
 
 	it('is edited as the text it is written as, with the helper shut until asked for', async () => {
@@ -501,6 +505,20 @@ describe('a colour ramp', () => {
 
 		await fireEvent.click(screen.getByLabelText('Set ramp by elevation'));
 		expect(screen.getByLabelText('Elevation of stop 1, in metres')).toBeTruthy();
+	});
+
+	// The unit is the parameter beside it, which is the one thing a row cannot see by itself (#36).
+	it('reads a slope’s stops in the unit the node is set to', async () => {
+		render(NodeArgument, {
+			name: 'ramp',
+			field: { ...RAMP_FIELD, control: { ...RAMP_FIELD.control, quantity: 'slope' as const } },
+			value: '0:000000',
+			setting: (key: string) => (key === 'unit' ? 'percent' : ''),
+			onCommit: () => {}
+		});
+
+		await fireEvent.click(screen.getByLabelText('Set ramp by slope'));
+		expect(screen.getByLabelText('Slope of stop 1, in percent')).toBeTruthy();
 	});
 });
 

@@ -43,6 +43,15 @@ export function valueText(property: VplProperty): string {
 		: property.value.items.map((item) => item.value).join(', ');
 }
 
+/**
+ * What a parameter comes to on this node: what is written, the operation's default when nothing is,
+ * and empty when there is neither. For a parameter whose meaning depends on the one beside it.
+ */
+export function settingOf(fields: FieldInfo[], properties: VplProperty[], key: string): string {
+	const property = properties.find((each) => each.key === key);
+	return property ? valueText(property) : (fieldOf(fields, key)?.default ?? '');
+}
+
 /** A comma-separated field, split into the values it means. Blanks are not values. */
 export function parts(raw: string): string[] {
 	return raw
@@ -176,7 +185,7 @@ export function summarise(field: FieldInfo): string {
 			type = `${control.min}-${control.max}, per zoom`;
 			break;
 		case 'ramp':
-			type = 'colours by elevation';
+			type = `colours by ${control.quantity}`;
 			break;
 		case 'expression':
 			type = 'expression';

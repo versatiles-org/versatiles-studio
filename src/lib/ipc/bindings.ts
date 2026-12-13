@@ -1167,17 +1167,18 @@ min: number; max: number;
 /**  The deepest zoom a breakpoint may name. */
 maxZoom: number } | 
 /**
- *  Colours by elevation: `dem_colorize`'s `0:00a000,1000:c8b464`, any number of stops.
+ *  Colours by elevation or by slope: `dem_colorize`'s `0:00a000,1000:c8b464`, any number of stops.
  * 
  *  Text with a helper beside it, the shape [`Control::Steps`] has and for the same reason. The
- *  bounds that control carries have no counterpart: any finite elevation is a stop, and the only
+ *  bounds that control carries have no counterpart: any finite number is a stop, and the only
  *  rule, that they ascend, is one the helper keeps by sorting.
  * 
- *  **The names come from upstream** ([`named_ramps`]), with the stops each stands for, so the
- *  names the helper offers and the names `ramp=` parses cannot differ. Studio used to keep a copy
- *  of the one name 5.6 had, and a name added there was one the helper could not offer.
+ *  **The names come from upstream** ([`named_ramps`], [`named_slope_ramps`]), with the stops each
+ *  stands for, so the names the helper offers and the names `ramp=` parses cannot differ. Studio
+ *  used to keep a copy of the one name 5.6 had, and a name added there was one the helper could
+ *  not offer.
  */
-{ kind: "ramp"; presets: NamedRamp[] } | 
+{ kind: "ramp"; presets: NamedRamp[]; quantity: RampQuantity } | 
 /**  An enum, with every accepted spelling. */
 { kind: "choice"; options: string[] } | 
 /**  `Vec<String>` - a list of values, written as a VPL array. */
@@ -2125,7 +2126,7 @@ export type Mounted =
 /**  A ramp upstream knows by name, and the stops it stands for - what `ramp=default` means. */
 export type NamedRamp = {
 	name: string,
-	/**  As `ramp=` writes them: `elevation:colour`, comma-separated, ascending. */
+	/**  As `ramp=` writes them: `elevation:colour` or `slope:colour`, comma-separated, ascending. */
 	stops: string,
 };
 
@@ -2343,6 +2344,16 @@ export type Quote =
 "single" | 
 /**  `"…"` - `\\`, `\"`, `\n` and `\t` are unescaped. */
 "double";
+
+/**  What the stops of a [`Control::Ramp`] measure, which decides how the helper labels them. */
+export type RampQuantity = 
+/**  Metres: upstream's `ColorRamp`. */
+"elevation" | 
+/**
+ *  Upstream's `SlopeRamp`. Written-out stops are in what the node's own `unit` says, `degree` or
+ *  `percent`. A name's stops are in degrees whatever it says (#36).
+ */
+"slope";
 
 /**
  *  How imagery is adjusted when a source is drawn as raster ([S6.3](../../../docs/history.md), D11).

@@ -13,7 +13,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use versatiles_pipeline::vpl::VPLFieldMeta;
-use versatiles_pipeline::{OperationMeta, all_operation_metadata, named_ramps};
+use versatiles_pipeline::{OperationMeta, all_operation_metadata, named_ramps, named_slope_ramps};
 
 /// Operations by name, built once. `all_operation_metadata()` walks every factory on each call.
 pub fn registry() -> &'static HashMap<String, OperationMeta> {
@@ -139,17 +139,19 @@ pub enum Control {
 		#[cfg_attr(feature = "bindings", specta(type = u32))]
 		max_zoom: u8,
 	},
-	/// Colours by elevation: `dem_colorize`'s `0:00a000,1000:c8b464`, any number of stops.
+	/// Colours by elevation or by slope: `dem_colorize`'s `0:00a000,1000:c8b464`, any number of stops.
 	///
 	/// Text with a helper beside it, the shape [`Control::Steps`] has and for the same reason. The
-	/// bounds that control carries have no counterpart: any finite elevation is a stop, and the only
+	/// bounds that control carries have no counterpart: any finite number is a stop, and the only
 	/// rule, that they ascend, is one the helper keeps by sorting.
 	///
-	/// **The names come from upstream** ([`named_ramps`]), with the stops each stands for, so the
-	/// names the helper offers and the names `ramp=` parses cannot differ. Studio used to keep a copy
-	/// of the one name 5.6 had, and a name added there was one the helper could not offer.
+	/// **The names come from upstream** ([`named_ramps`], [`named_slope_ramps`]), with the stops each
+	/// stands for, so the names the helper offers and the names `ramp=` parses cannot differ. Studio
+	/// used to keep a copy of the one name 5.6 had, and a name added there was one the helper could
+	/// not offer.
 	Ramp {
 		presets: Vec<NamedRamp>,
+		quantity: RampQuantity,
 	},
 	/// An enum, with every accepted spelling.
 	Choice {
@@ -249,13 +251,39 @@ impl From<versatiles_pipeline::ExpressionOperatorKind> for ExpressionOperatorKin
 	}
 }
 
+/// What the stops of a [`Control::Ramp`] measure, which decides how the helper labels them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub enum RampQuantity {
+	/// Metres: upstream's `ColorRamp`.
+	Elevation,
+	/// Upstream's `SlopeRamp`. Written-out stops are in what the node's own `unit` says, `degree` or
+	/// `percent`. A name's stops are in degrees whatever it says (#36).
+	Slope,
+}
+
 /// A ramp upstream knows by name, and the stops it stands for - what `ramp=default` means.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct NamedRamp {
 	pub name: String,
-	/// As `ramp=` writes them: `elevation:colour`, comma-separated, ascending.
+	/// As `ramp=` writes them: `elevation:colour` or `slope:colour`, comma-separated, ascending.
 	pub stops: String,
+}
+
+/// The ramp control for `quantity`, offering the names upstream has for it.
+fn ramp(names: &[(&str, &str)], quantity: RampQuantity) -> Control {
+	Control::Ramp {
+		presets: names
+			.iter()
+			.map(|(name, stops)| NamedRamp {
+				name: (*name).to_string(),
+				stops: (*stops).to_string(),
+			})
+			.collect(),
+		quantity,
+	}
 }
 
 /// What a field's type is once `Option<…>` is off it, which is what every rule below reads.
@@ -337,20 +365,11 @@ fn control_for(field: &VPLFieldMeta) -> Control {
 		// offered as then and what it is offered as now; a point picked off the map would be better,
 		// and is a feature rather than a way of reading metadata.
 		"GeoCenter" => return Control::Numbers { count: 3 },
+		"ColorRamp" => return ramp(named_ramps(), RampQuantity::Elevation),
+		"SlopeRamp" => return ramp(named_slope_ramps(), RampQuantity::Slope),
 		// The two bounds are the parser's own, and neither is stated in `bounds`: the field's type is
 		// the curve rather than a number, so upstream has nothing to put there. Taken from
 		// `parse_quality`, which refuses a zoom above 31 and a value above 100.
-		"ColorRamp" => {
-			return Control::Ramp {
-				presets: named_ramps()
-					.iter()
-					.map(|(name, stops)| NamedRamp {
-						name: (*name).to_string(),
-						stops: (*stops).to_string(),
-					})
-					.collect(),
-			};
-		}
 		"QualityByZoom" => {
 			return Control::Steps {
 				min: 0,
@@ -648,9 +667,6 @@ mod tests {
 			// Lists of numbers of no fixed length - which bands to read, what counts as nodata.
 			"BandIndices",
 			"NodataValues",
-			// Stops by slope, in degrees or percent as `unit` says. The ramp editor reads and labels its
-			// stops as elevations in metres, so `Control::Ramp` would be wrong until it knows the unit.
-			"SlopeRamp",
 		];
 
 		let unrecognised: Vec<String> = registry()
@@ -841,15 +857,43 @@ mod tests {
 	/// can show a name's colours and start a custom ramp from them.
 	#[test]
 	fn a_colour_ramp_offers_upstreams_named_ramps() {
-		let Control::Ramp { presets } = field("dem_hillshade", "ramp").control else {
+		let Control::Ramp { presets, quantity } = field("dem_hillshade", "ramp").control else {
 			panic!("dem_hillshade.ramp is a ramp");
 		};
+		assert_eq!(quantity, RampQuantity::Elevation);
 		let names: Vec<&str> = presets.iter().map(|preset| preset.name.as_str()).collect();
 		assert_eq!(names.first(), Some(&"default"));
 		for name in ["alpine", "bathymetry", "grayscale"] {
 			assert!(names.contains(&name), "{name} is missing from {names:?}");
 		}
 		assert!(presets.iter().all(|preset| preset.stops.contains(':')), "{presets:?}");
+	}
+
+	/// **A slope ramp has names of its own** (#36): `alpine` is a ramp of elevations, and `dem_slope`
+	/// refuses it.
+	#[test]
+	fn a_slope_ramp_offers_upstreams_slope_ramps() {
+		let Control::Ramp { presets, quantity } = field("dem_slope", "ramp").control else {
+			panic!("dem_slope.ramp is a ramp");
+		};
+		assert_eq!(quantity, RampQuantity::Slope);
+		let offered: Vec<(&str, &str)> = presets.iter().map(|p| (p.name.as_str(), p.stops.as_str())).collect();
+		assert_eq!(offered, named_slope_ramps());
+	}
+
+	/// The ramp helper reads the unit of a slope's stops from the parameter beside it, by this name
+	/// and in these spellings. A rename upstream has to fail here: the helper would go on showing
+	/// degrees over stops that are percent.
+	#[test]
+	fn a_slope_ramps_unit_is_the_parameter_beside_it() {
+		let unit = field("dem_slope", "unit");
+		assert_eq!(
+			unit.control,
+			Control::Choice {
+				options: vec!["degree".to_string(), "percent".to_string()]
+			}
+		);
+		assert_eq!(unit.default.as_deref(), Some("degree"));
 	}
 
 	/// **Upstream's step, where the range is small** (versatiles-rs 5.10). `exaggeration` is `0..=1`,

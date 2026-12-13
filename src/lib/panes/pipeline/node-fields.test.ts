@@ -8,6 +8,7 @@ import {
 	optionsFor,
 	parts,
 	requiredEdit,
+	settingOf,
 	summarise,
 	unsetFields,
 	valueText
@@ -84,6 +85,17 @@ describe('reading a value out of VPL', () => {
 	it('splits a line back into values, ignoring blanks and padding', () => {
 		expect(parts(' poi , place ,, ')).toEqual(['poi', 'place']);
 		expect(parts('')).toEqual([]);
+	});
+});
+
+describe('what a parameter comes to', () => {
+	const fields = [field({ name: 'filename', default: 'a.csv' }), field({ name: 'bbox' })];
+
+	it('is what is written, else the default, else nothing', () => {
+		expect(settingOf(fields, [single('b.csv')], 'filename')).toBe('b.csv');
+		expect(settingOf(fields, [], 'filename')).toBe('a.csv');
+		expect(settingOf(fields, [], 'bbox')).toBe('');
+		expect(settingOf(fields, [], 'nope')).toBe('');
 	});
 });
 
@@ -235,6 +247,10 @@ describe('summarise', () => {
 		// Two spellings, so the popover says which this operation wants.
 		expect(summarise(field({ control: { kind: 'color', hex: true } }))).toContain('RRGGBB');
 		expect(summarise(field({ control: { kind: 'color', hex: false } }))).toContain('r, g, b');
+		for (const quantity of ['elevation', 'slope'] as const) {
+			const control = { kind: 'ramp' as const, presets: [], quantity };
+			expect(summarise(field({ control }))).toContain(`colours by ${quantity}`);
+		}
 	});
 
 	it('always ends by saying whether it is required', () => {

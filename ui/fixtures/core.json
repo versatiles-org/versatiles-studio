@@ -247,7 +247,8 @@
                 "name": "grayscale",
                 "stops": "-11000:000000,0:333333,4000:ffffff"
               }
-            ]
+            ],
+            "quantity": "elevation"
           },
           "default": "default",
           "doc": "Colour stops, as `elevation:colour,…`, or a ramp name such as `alpine`. Defaults to `default`.",
@@ -383,7 +384,8 @@
                 "name": "grayscale",
                 "stops": "-11000:000000,0:333333,4000:ffffff"
               }
-            ]
+            ],
+            "quantity": "elevation"
           },
           "default": null,
           "doc": "Colours under the shading, as `elevation:colour,…` or a ramp name. Defaults to none.",
@@ -589,7 +591,14 @@
           "accepts": [],
           "branches": false,
           "control": {
-            "kind": "text"
+            "kind": "ramp",
+            "presets": [
+              {
+                "name": "default",
+                "stops": "0:000004,1.4:1c1044,5.6:4f127b,12.7:812581,22.5:b5367a,35.2:e55064,50.6:fb8761,68.9:fec287,90:fcfdbf"
+              }
+            ],
+            "quantity": "slope"
           },
           "default": "default",
           "doc": "Colour stops, as `slope:colour,…`, or a ramp name. Defaults to `default`.",

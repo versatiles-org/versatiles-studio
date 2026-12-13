@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { fireEvent } from '@testing-library/dom';
 import RampDialog from './RampDialog.svelte';
+import { DEGREES, METRES, PERCENT } from './ramp';
 
 /** What `default` stands for here - the shape of upstream's, so the tests do not follow its colours. */
 const DEFAULT_RAMP = '-11000:24507e,-200:8cb4d8,0:bcd8ec,0.01:a8c896,300:cad6a2';
@@ -23,16 +24,15 @@ HTMLDialogElement.prototype.close = vi.fn();
 
 const open = (value: string) => {
 	const onUse = vi.fn();
-	render(RampDialog, { value, name: 'ramp', presets: PRESETS, onUse, onClose: vi.fn() });
+	render(RampDialog, { value, name: 'ramp', presets: PRESETS, unit: METRES, onUse, onClose: vi.fn() });
 	return onUse;
 };
 
 const use = () => fireEvent.click(screen.getByText('Use'));
 const elevation = (stop: number) => screen.getByLabelText(`Elevation of stop ${stop}, in metres`) as HTMLInputElement;
 
-async function move(stop: number, meters: number) {
-	const input = elevation(stop);
-	await fireEvent.input(input, { target: { value: String(meters) } });
+async function move(stop: number, value: number, input = elevation(stop)) {
+	await fireEvent.input(input, { target: { value: String(value) } });
 	await fireEvent.blur(input);
 }
 
@@ -169,5 +169,84 @@ describe('the generator (#17)', () => {
 		await fireEvent.input(field('To'), { target: { value: '100' } });
 		expect((screen.getByText('Replace the stops') as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.getByText('The highest elevation has to be above the lowest.')).toBeTruthy();
+	});
+});
+
+/**
+ * `dem_slope`'s `ramp` (#36). Its written-out stops are in the node's `unit`, and a name's are in
+ * degrees whatever that says - so on a node in percent, the same rows can be in either.
+ */
+describe('a slope ramp', () => {
+	const SLOPES = [{ name: 'default', stops: '0:000004,45:b5367a,90:fcfdbf' }];
+	const openSlope = (value: string, unit = DEGREES) => {
+		const onUse = vi.fn();
+		render(RampDialog, { value, name: 'ramp', presets: SLOPES, unit, onUse, onClose: vi.fn() });
+		return onUse;
+	};
+	const slope = (stop: number, unit: string) =>
+		screen.getByLabelText(`Slope of stop ${stop}, in ${unit}`) as HTMLInputElement;
+
+	it('says slope and degrees, and nothing of elevations or metres', () => {
+		openSlope('0:000000,30:ffffff');
+		expect(screen.getByText('Colours by slope: ramp')).toBeTruthy();
+		expect(slope(2, 'degrees').valueAsNumber).toBe(30);
+		expect(screen.getByLabelText('Remove the stop at 30°')).toBeTruthy();
+		expect((screen.getByLabelText('To') as HTMLInputElement).valueAsNumber).toBe(45);
+		expect(screen.queryByText('m')).toBeNull();
+	});
+
+	it('writes stops back in the unit they were in', async () => {
+		const onUse = openSlope('0:000000,100:ffffff', PERCENT);
+		expect(slope(2, 'percent').valueAsNumber).toBe(100);
+		await use();
+		expect(onUse).toHaveBeenCalledWith('0:000000,100:ffffff');
+	});
+
+	it('shows a name in degrees on a node in percent, says so, and writes the name back', async () => {
+		const onUse = openSlope('default', PERCENT);
+		expect(slope(2, 'degrees').valueAsNumber).toBe(45);
+		expect(screen.getByText(/is in degrees whatever/)).toBeTruthy();
+		await use();
+		expect(onUse).toHaveBeenCalledWith('default');
+	});
+
+	// 45 written into a node in percent would be a slope of 24°: the colours would all move.
+	it('turns a name’s stops into percent once one is edited', async () => {
+		const onUse = openSlope('default', PERCENT);
+		await fireEvent.input(screen.getByLabelText('Colour at 45°'), { target: { value: '#ff0000' } });
+		expect(slope(2, 'percent').valueAsNumber).toBe(100);
+		expect(screen.queryByText(/is in degrees whatever/)).toBeNull();
+		await use();
+		expect(onUse).toHaveBeenCalledWith('0:000004,100:ff0000,1143:fcfdbf');
+	});
+
+	it('turns them into percent when custom is picked, and leaves them alone in degrees', async () => {
+		const pickCustom = () => fireEvent.change(screen.getByLabelText('Colours'), { target: { value: '' } });
+		const percent = openSlope('default', PERCENT);
+		await pickCustom();
+		await use();
+		expect(percent).toHaveBeenCalledWith('0:000004,100:b5367a,1143:fcfdbf');
+		cleanup();
+
+		const degrees = openSlope('default', DEGREES);
+		await pickCustom();
+		await use();
+		expect(degrees).toHaveBeenCalledWith(SLOPES[0].stops);
+	});
+
+	// The generator is asked in the node's unit, so what it makes is not converted a second time.
+	it('generates in the node’s unit, from a name too', async () => {
+		const onUse = openSlope('default', PERCENT);
+		await fireEvent.change(screen.getByLabelText('Gradient'), { target: { value: 'greys' } });
+		await fireEvent.click(screen.getByText('Replace the stops'));
+		await use();
+		expect(onUse).toHaveBeenCalledWith('0:000000,100:ffffff');
+	});
+
+	it('adds a stop below the cliff rather than above it', async () => {
+		const onUse = openSlope('0:000000,60:000000,90:ffffff');
+		await fireEvent.click(screen.getByText('+ stop'));
+		await use();
+		expect(onUse).toHaveBeenCalledWith('0:000000,60:000000,75:808080,90:ffffff');
 	});
 });
