@@ -121,6 +121,59 @@ test('copies the map location from a button that does not move', async ({ page }
 	await expect(page.getByRole('option')).toContainText('z/lng/lat');
 });
 
+// A problem's sign made the title of a long-named node wider than its card: the × left the card, and
+// focusing it slid the whole pane to the left, where it stayed.
+for (const leftWidth of [264, 180]) {
+	test(`keeps a faulty node on its card and the pane in place, ${leftWidth} px wide`, async ({ page }) => {
+		const names = ['from_container', 'vector_update_properties', 'vector_filter_properties'];
+		const text = names.join(' | ');
+		const nodes = names.map((name) => {
+			const start = text.indexOf(name);
+			const span = { start, end: start + name.length };
+			return { name, nameSpan: span, span, properties: [], sources: [], sourcesSpan: null };
+		});
+		const osm = await OSM_PROJECT.graph!({});
+		const layout = await new FakeCore().handle('layout', {});
+		await openWorkbench(page, {
+			layout: () => ({ ...(layout as Awaited<ReturnType<NonNullable<Answers['layout']>>>), leftWidth }) as never,
+			graph: () =>
+				({
+					...osm,
+					text,
+					tokens: [],
+					pipeline: { nodes, span: { start: 0, end: text.length } },
+					diagnostics: nodes.map(({ name, span }) => ({ message: `${name} is missing a parameter`, span }))
+				}) as never
+		});
+
+		const cards = page.locator('.node');
+		await expect(cards).toHaveCount(3);
+		await expect(page.locator('.node .problem')).toHaveCount(3);
+		for (const card of await cards.all()) {
+			const box = (await card.boundingBox())!;
+			for (const part of await card.locator('.title > *, .chip').all()) {
+				const { x, width } = (await part.boundingBox())!;
+				expect(x + width, (await part.textContent())!).toBeLessThanOrEqual(box.x + box.width);
+			}
+		}
+
+		const before = await cards.first().boundingBox();
+		await page.getByRole('button', { name: 'Remove', exact: true }).first().focus();
+		expect(await cards.first().boundingBox()).toEqual(before);
+		// Not even when asked to: whatever is too wide next must not be able to move it either.
+		const scrolled = await page.locator('.pane-body', { has: cards }).evaluate((pane) => {
+			const wide = pane.firstElementChild!.appendChild(document.createElement('div'));
+			wide.style.width = '2000px';
+			pane.scrollLeft = 100;
+			const left = pane.scrollLeft;
+			wide.remove();
+			return left;
+		});
+		expect(scrolled).toBe(0);
+		await page.screenshot({ path: `${SHOTS}/faulty-nodes-${leftWidth}.png` });
+	});
+}
+
 // A document that arrived after the map was built by `mountAll` alone, which settles nothing: the bar
 // said "Opening osm.versatiles…" for as long as the window was open. With a slow open too, which is
 // what a remote source is, and with the source built once rather than twice.

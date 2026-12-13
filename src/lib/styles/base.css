@@ -365,6 +365,16 @@ samp {
 	overscroll-behavior: contain;
 }
 
+/*
+ * **A pane never moves sideways.** `overflow-x: hidden` above takes away the scrollbar and not the
+ * scrolling: focusing something past the edge slid the whole pane to the left, with nothing to slide
+ * it back. `clip` leaves nothing to scroll to - and is on the parts, because on the pane itself it
+ * would compute to `hidden` beside the vertical `auto`.
+ */
+.pane-body > * {
+	overflow-x: clip;
+}
+
 /* A row of buttons acting on what is above them. */
 .toolbar {
 	display: flex;

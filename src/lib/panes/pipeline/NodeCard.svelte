@@ -202,8 +202,9 @@
 		<!-- A name, not a control. Clicking a node used to select it, and selection used to decide
 		     which node showed its form; now every node shows one and there is nothing left for the
 		     click to do. A button that does nothing still says it does something - the cursor, the
-		     focus ring, the press - so it stops being one. -->
-		<span class="nm truncate" title={meta?.summary || node.name}>{node.name}</span>
+		     focus ring, the press - so it stops being one. Its tooltip starts with the name, which a
+		     narrow card cuts short. -->
+		<span class="nm truncate" title={[node.name, meta?.summary].filter(Boolean).join('\n')}>{node.name}</span>
 
 		{#if meta}
 			<!-- The operation's own help. A `?` rather than the name, because the name's click is
@@ -364,8 +365,10 @@
 	/* An item's title, in the regular weight as the kit's `Disclosure` is (Q70): bold made each node
 	   a heading stronger than the pane's own. The card's outline is what sets a node apart. */
 	.nm {
-		flex: none;
-		max-width: 100%;
+		/* **The one part of the title that gives way.** The signs after it - the `?`, the problem, the
+		   × - have to stay on the card whatever the operation is called. */
+		flex: 0 1 auto;
+		min-width: 0;
 		font-family: var(--font-mono);
 		font-size: var(--text-sm);
 		text-align: left;

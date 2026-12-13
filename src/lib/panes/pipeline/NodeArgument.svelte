@@ -507,6 +507,10 @@
 	}
 
 	.chip {
+		/* A name longer than the row wraps inside its chip rather than leaving the card: `recycling:…`
+		   is told from its neighbours by its end. */
+		max-width: 100%;
+		overflow-wrap: anywhere;
 		padding: 0 var(--space-2);
 		font-size: var(--text-xs);
 		border: 1px solid var(--rule);
