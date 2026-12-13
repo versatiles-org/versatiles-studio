@@ -246,6 +246,8 @@
 				<dd>lat, lng · or lng, lat</dd>
 				<dt>12/2200/1343</dt>
 				<dd>a tile z/x/y</dd>
+				<dt>12.4/13.40/52.52</dt>
+				<dd>a location z/lng/lat</dd>
 			</dl>
 		</Tooltip>
 	</div>
@@ -322,7 +324,7 @@
 
 	/* **The hint is a caption for the field, not a second panel.** Its text starts where typed text
 	   starts - the field's padding less the tooltip's own - so `52.52, 13.40` sits where yours will, in
-	   the same face; it hangs close under the strip; and it is as wide as its three lines, since empty
+	   the same face; it hangs close under the strip; and it is as wide as its lines, since empty
 	   space beside them would read as room for results. It passes the pointer through to the map, so
 	   its box must too. Overrides `.below` by coming after it. */
 	.caption {

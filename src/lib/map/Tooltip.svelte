@@ -12,7 +12,7 @@
 	// **Always in the document, hidden when not shown**, so the owner's `aria-describedby` has
 	// something to point at: a screen reader reads a description from a hidden element too.
 	//
-	// In `map/` while the search field is its only owner; `common/` is for more than one.
+	// In `map/` because both its owners are: the search field, and the readout's copy button.
 
 	let { id, shown, children }: { id: string; shown: boolean; children: Snippet } = $props();
 </script>

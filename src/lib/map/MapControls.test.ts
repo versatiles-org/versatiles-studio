@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import MapControls from './MapControls.svelte';
 
@@ -33,6 +33,9 @@ function open(over: Record<string, unknown> = {}) {
 }
 
 const level = () => screen.getByRole('button', { name: /^z\d+$/ });
+
+/** The readout's text with its padding, which the testing library's matchers would collapse. */
+const numbers = () => document.querySelector('.location .readout')?.textContent;
 
 /** Just enough of a MapLibre map for the zoom, the compass and the readout. */
 function fakeMap(camera = { zoom: 12.34, bearing: 0, pitch: 0 }) {
@@ -66,12 +69,60 @@ describe('where am I looking', () => {
 	it('reads out the zoom and where the pointer is', () => {
 		const map = fakeMap();
 		open({ map });
-		expect(screen.getByText('z12.3')).toBeTruthy();
-		expect(screen.getByText('13.40000, 52.52000')).toBeTruthy();
+		expect(numbers()).toBe('12.3/  13.40000/ 52.52000');
 
-		map.fire('mousemove', { lngLat: { lng: 1, lat: 2 } });
+		map.fire('mousemove', { lngLat: { lng: -1, lat: 2 } });
 		flushSync();
-		expect(screen.getByText('1.00000, 2.00000')).toBeTruthy();
+		expect(numbers()).toBe('12.3/  -1.00000/  2.00000');
+	});
+});
+
+describe('copying the location', () => {
+	const button = () => screen.getByRole('button', { name: 'Copy the map location' });
+	const note = () => {
+		const tooltip = document.getElementById('copy-location-note')!;
+		return tooltip.hidden ? null : tooltip.textContent?.replace(/\s+/g, ' ').trim();
+	};
+
+	function clipboard(writeText: () => Promise<void>) {
+		const spy = vi.fn(writeText);
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: spy } });
+		return spy;
+	}
+	afterEach(() => vi.unstubAllGlobals());
+
+	// The pointer's coordinate does not belong to the zoom, and is not where the map is.
+	it('copies the centre rather than the pointer, and says what before it does', async () => {
+		const writeText = clipboard(() => Promise.resolve());
+		const map = fakeMap();
+		open({ map });
+		map.fire('mousemove', { lngLat: { lng: 1, lat: 2 } });
+		expect(note()).toBeNull();
+
+		await fireEvent.pointerEnter(button());
+		expect(note()).toBe('Copy the map centre and zoom 12.3/13.40000/52.52000');
+
+		await fireEvent.click(button());
+		expect(writeText).toHaveBeenCalledWith('12.3/13.40000/52.52000');
+		await waitFor(() => expect(note()).toContain('Copied'));
+
+		await fireEvent.pointerLeave(button());
+		expect(note()).toBeNull();
+	});
+
+	it('selects the text when the clipboard is refused, until the map moves', async () => {
+		clipboard(() => Promise.reject(new Error('refused')));
+		const map = fakeMap();
+		open({ map });
+		await fireEvent.pointerEnter(button());
+		await fireEvent.click(button());
+		await waitFor(() => expect(window.getSelection()?.toString()).toBe('12.3/13.40000/52.52000'));
+
+		await fireEvent.pointerLeave(button());
+		expect(note()).toContain('Selected');
+		map.fire('move');
+		flushSync();
+		expect(note()).toBeNull();
 	});
 });
 

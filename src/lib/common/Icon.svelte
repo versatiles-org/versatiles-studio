@@ -12,6 +12,8 @@
 		| 'plus'
 		| 'minus'
 		| 'compass'
+		| 'copy'
+		| 'check'
 		// The panes' glyph buttons, and the two switches.
 		| 'eye'
 		| 'eye-off'
@@ -94,6 +96,11 @@
 		<!-- North in the accent half, so which way is up reads at a glance once the map turns. -->
 		<path d="M8 1.5 10.5 8h-5Z" fill="currentColor" stroke="none" />
 		<path d="M8 14.5 5.5 8h5Z" />
+	{:else if name === 'copy'}
+		<rect x="5.5" y="5.5" width="8" height="8" rx="1" />
+		<path d="M3.5 10.5h-1v-8h8v1" />
+	{:else if name === 'check'}
+		<path d="m3 8.5 3.2 3.2L13 4.8" />
 	{:else if name === 'eye'}
 		<path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8Z" />
 		<circle cx="8" cy="8" r="2" fill="currentColor" stroke="none" />

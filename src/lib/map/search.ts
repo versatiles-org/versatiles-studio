@@ -7,11 +7,11 @@
  * instance the VersaTiles site's own search uses, with the same conventions (`geocodeUrl`).
  *
  * **Readings, not a verdict.** `52.52, 13.40` is lat/lng or lng/lat depending on who wrote it -
- * Google Maps, OSM links and Wikipedia write latitude first, GeoJSON and the readout in the corner
- * write longitude first - and both are valid whenever both numbers are under 90. Rather than guessing,
- * every reading is offered, and each is titled by where it *is* (`52.52° N, 13.4° E`) so the two
- * cannot be mistaken for each other. Where only one order is possible - a number over 85, or compass
- * letters that say which is which - only one is offered.
+ * Google Maps, OSM links and Wikipedia write latitude first, GeoJSON writes longitude first - and
+ * both are valid whenever both numbers are under 90. Rather than guessing, every reading is offered,
+ * and each is titled by where it *is* (`52.52° N, 13.4° E`) so the two cannot be mistaken for each
+ * other. Where only one order is possible - a number over 85, or compass letters that say which is
+ * which - only one is offered.
  *
  * **Where each reading lands decides which comes first** (`rank`). `52.52° N` and `52.52° E` are
  * hard to tell apart in the head; "in your data" and "6,100 km south-east" are not. Both are worked
@@ -42,7 +42,8 @@ const MAX_LAT = 85.0511;
 const finite = (values: number[]) => values.every((value) => Number.isFinite(value));
 const isLng = (value: number) => Math.abs(value) <= 180;
 const isLat = (value: number) => Math.abs(value) <= MAX_LAT;
-const isZoom = (value: number | undefined) => value === undefined || (value >= 0 && value <= 24);
+/// From -2, MapLibre's own floor: the whole world in a small window is below zoom 0.
+const isZoom = (value: number | undefined) => value === undefined || (value >= -2 && value <= 24);
 
 /** A number as it should be read back: no trailing zeros, at most six places. */
 const fmt = (value: number) => String(Number(value.toFixed(6)));
@@ -54,7 +55,7 @@ const fmt = (value: number) => String(Number(value.toFixed(6)));
 export function parseQuery(text: string): Candidate[] {
 	const input = text.trim();
 	if (!input) return [];
-	return osmLink(input) ?? tile(input) ?? notation(input) ?? numbers(input) ?? [];
+	return osmLink(input) ?? location(input) ?? tile(input) ?? notation(input) ?? numbers(input) ?? [];
 }
 
 /**
@@ -90,6 +91,20 @@ function osmLink(input: string): Candidate[] | null {
 	const [zoom, lat, lng] = match.slice(1).map(Number);
 	if (!isLat(lat) || !isLng(lng) || !isZoom(zoom)) return null;
 	return [point(lng, lat, zoom, ['from a map link'])];
+}
+
+/**
+ * `z/lng/lat`, as the readout in the corner writes it and its button copies it (`location.ts`).
+ *
+ * **One reading, not two**: it has the order of `z/x/y`, so the longitude is first. Three whole
+ * numbers without a sign are a tile - the readout always writes decimals, so it is never taken for one.
+ */
+function location(input: string): Candidate[] | null {
+	const match = /^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/.exec(input);
+	if (!match || !/[-.]/.test(input)) return null;
+	const [zoom, lng, lat] = match.slice(1).map(Number);
+	if (!isZoom(zoom) || !isLng(lng) || !isLat(lat)) return null;
+	return [point(lng, lat, zoom, ['z/lng/lat'])];
 }
 
 /** Two, three or four numbers: a coordinate, a coordinate and a zoom, or a bounding box. */

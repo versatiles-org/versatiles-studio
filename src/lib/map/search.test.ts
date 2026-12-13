@@ -56,6 +56,24 @@ describe('a coordinate', () => {
 		expect(found.target).toEqual({ kind: 'point', center: [13.3777, 52.51627], zoom: 15 });
 	});
 
+	// The readout's own format: the order of z/x/y, so one reading where a bare pair has two.
+	it('reads z/lng/lat, and tells it from a tile by its decimals or a sign', () => {
+		const [found, ...others] = parseQuery('12.4/13.40000/52.52000');
+		expect(found.target).toEqual({ kind: 'point', center: [13.4, 52.52], zoom: 12.4 });
+		expect(found.context).toBe('z/lng/lat · zoom 12.4');
+		expect(others).toEqual([]);
+		// As it stands in the readout, padding and all.
+		expect(titles(' 9.0/  13.40000/ 52.52000')).toEqual(['52.52° N, 13.4° E']);
+		expect(titles('3/-70/-33')).toEqual(['33° S, 70° W']);
+		expect(titles('12/13/52.5')).toEqual(['52.5° N, 13° E']);
+		expect(parseQuery('12/13/52')[0].type).toBe('tile');
+	});
+
+	it('refuses a z/lng/lat that is nowhere', () => {
+		expect(parseQuery('12.4/13.4/95.5')).toEqual([]);
+		expect(parseQuery('12.4/190.5/52.5')).toEqual([]);
+	});
+
 	// `map=12/52/13` is also three whole numbers with slashes - which the tile reading would take.
 	it('reads a map link as a link even when its numbers are whole', () => {
 		expect(parseQuery('https://example.org/#map=12/52/13')[0].type).toBe('coordinate');

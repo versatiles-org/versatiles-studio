@@ -1,8 +1,10 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import type { Map as MaplibreMap } from 'maplibre-gl';
 	import { BACKGROUNDS, hasLabels, isPlain, swatchOf, type BackgroundId } from './background';
 	import Dropdown from './Dropdown.svelte';
+	import Tooltip from './Tooltip.svelte';
+	import { locationColumns, locationText } from './location';
 	import Icon from '../common/Icon.svelte';
 	import Group from '../common/Group.svelte';
 	import { GRID_TONES, type GridTone } from '../styles/tokens';
@@ -19,7 +21,8 @@
 	//   and this one did not. One column of square buttons, top right.
 	//
 	// And a readout, bottom left, of the zoom and the coordinate under the pointer - the number a tile
-	// tool is asked most often, which nothing on screen used to show.
+	// tool is asked most often, which nothing on screen used to show - with a button that copies where
+	// the map is, for the search field to take back.
 	//
 	// What belongs here is anything about *looking* at the result, and nothing about what the result
 	// is - that is the left pane's business.
@@ -115,6 +118,8 @@
 			pitch = m.getPitch();
 			const centre = m.getCenter();
 			at = { lng: centre.lng, lat: centre.lat };
+			// What was said about the last copy was about another place.
+			copied = null;
 		};
 		const moved = (event: { lngLat: { lng: number; lat: number } }) => (pointer = event.lngLat);
 		const left = () => (pointer = null);
@@ -130,9 +135,35 @@
 	});
 
 	const shown = $derived(pointer ?? at);
-	/// Five decimals is a metre at the equator - finer than any tile, coarser than noise.
-	const coordinate = $derived(shown ? `${shown.lng.toFixed(5)}, ${shown.lat.toFixed(5)}` : '');
+	const columns = $derived(zoom !== null && shown ? locationColumns(zoom, shown) : null);
+	/// What the button copies: the centre, because that is what a zoom goes with - and by the time the
+	/// pointer is on the button it is no longer on the map.
+	const here = $derived(zoom !== null && at ? locationText(zoom, at) : '');
 	const turned = $derived(Math.abs(bearing) > 0.5 || pitch > 0.5);
+
+	/// What the copy button last did. The clipboard is invisible, so the button has to say.
+	let copied = $state<'yes' | 'no' | null>(null);
+	/// Whether the pointer or the keyboard is on it.
+	let onCopy = $state(false);
+	let hereText = $state<HTMLElement>();
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(here);
+			copied = 'yes';
+		} catch {
+			// A webview can refuse the clipboard. Selecting the text needs no permission, and ⌘C then
+			// does what the button could not - so this note stays up after the pointer leaves.
+			copied = 'no';
+			await tick();
+			if (hereText) window.getSelection()?.selectAllChildren(hereText);
+		}
+	}
+
+	function leaveCopy() {
+		onCopy = false;
+		if (copied === 'yes') copied = null;
+	}
 </script>
 
 <div class="controls">
@@ -365,12 +396,36 @@
 		</div>
 	</div>
 
-	{#if zoom !== null}
-		<!-- Not a control, so it lets the pointer through to the map. -->
-		<p class="readout" aria-live="off">
-			<span class="zoom">z{zoom.toFixed(1)}</span>
-			<span>{coordinate}</span>
-		</p>
+	{#if columns}
+		<!-- The numbers are not a control, so they let the pointer through to the map; the button does
+		     not. It can sit at the end because the numbers never change width. -->
+		<div class="location" aria-live="off">
+			<div class="above">
+				<Tooltip id="copy-location-note" shown={onCopy || copied === 'no'}>
+					{#if copied === 'yes'}
+						Copied - paste it into the search field
+					{:else}
+						<div>{copied === 'no' ? 'Selected - press ⌘C' : 'Copy the map centre and zoom'}</div>
+						<div class="here" bind:this={hereText}>{here}</div>
+					{/if}
+				</Tooltip>
+			</div>
+			<span class="readout"><span class="zoom">{columns[0]}</span>/{columns[1]}/{columns[2]}</span>
+			<button
+				type="button"
+				class="copy"
+				class:done={copied === 'yes'}
+				aria-label="Copy the map location"
+				aria-describedby="copy-location-note"
+				onclick={() => void copy()}
+				onpointerenter={() => (onCopy = true)}
+				onpointerleave={leaveCopy}
+				onfocus={() => (onCopy = true)}
+				onblur={leaveCopy}
+			>
+				<Icon name={copied === 'yes' ? 'check' : 'copy'} size={14} />
+			</button>
+		</div>
 	{/if}
 </div>
 
@@ -581,24 +636,57 @@
 		}
 	}
 
-	.readout {
+	.location {
 		position: absolute;
 		left: var(--space-4);
 		bottom: var(--space-4);
-		margin: 0;
 		display: flex;
-		gap: var(--space-2);
-		padding: var(--space-1) var(--space-2);
 		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--float-bg) 85%, transparent);
-		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 		color: var(--ink-2);
 		pointer-events: none;
 
+		/* `pre`, because the padding that keeps every location equally wide is spaces. */
+		.readout {
+			padding: var(--space-1) var(--space-2);
+			font-family: var(--font-mono);
+			white-space: pre;
+		}
+
 		.zoom {
 			color: var(--ink);
 			font-weight: 600;
+		}
+
+		.copy {
+			display: flex;
+			align-items: center;
+			padding: 0 var(--space-3);
+			border-left: 1px solid var(--rule);
+			border-radius: 0 var(--radius) var(--radius) 0;
+			color: var(--ink);
+			pointer-events: auto;
+
+			&:hover {
+				background: var(--chrome);
+			}
+
+			&.done {
+				color: var(--accent);
+			}
+		}
+
+		.above {
+			position: absolute;
+			bottom: calc(100% + var(--space-2));
+			left: 0;
+			width: max-content;
+		}
+
+		.here {
+			font-family: var(--font-mono);
+			color: var(--ink);
 		}
 	}
 

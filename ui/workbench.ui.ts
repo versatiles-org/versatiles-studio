@@ -82,6 +82,45 @@ for (const scheme of ['light', 'dark'] as const) {
 	});
 }
 
+// The button is at the end of the numbers, so it may only stay put if they never change width - and
+// its note has to be seen, which a readout that clips its overflow would prevent.
+test('copies the map location from a button that does not move', async ({ page }) => {
+	await openWorkbench(page);
+	const copy = page.getByRole('button', { name: 'Copy the map location' });
+	const readout = page.locator('.location .readout');
+	const map = (await page.locator('.maplibregl-canvas').boundingBox())!;
+	const before = await copy.boundingBox();
+
+	const seen = new Set<string>();
+	for (const [x, y] of [
+		[0.2, 0.3],
+		[0.5, 0.5],
+		[0.8, 0.8]
+	]) {
+		await page.mouse.move(map.x + map.width * x, map.y + map.height * y);
+		seen.add((await readout.textContent())!);
+		expect(await copy.boundingBox()).toEqual(before);
+	}
+	expect(seen.size, 'the readout follows the pointer').toBe(3);
+
+	await copy.hover();
+	const note = page.locator('#copy-location-note');
+	await expect(note).toContainText('Copy the map centre and zoom');
+	const text = (await note.locator('.here').textContent())!;
+	expect(text).toMatch(/^-?\d+\.\d\/-?\d+\.\d{5}\/-?\d+\.\d{5}$/);
+	// Off the map, the readout is the centre again: what is on screen is what is copied.
+	expect((await readout.textContent())!.replaceAll(' ', '')).toBe(text);
+	await page.screenshot({ path: `${SHOTS}/copy-location.png` });
+
+	await copy.click();
+	await expect(note).toContainText(/Copied|Selected/);
+	await page.screenshot({ path: `${SHOTS}/copy-location-done.png` });
+
+	await page.getByRole('combobox', { name: /Search for a place/ }).fill(text);
+	await expect(page.getByRole('option')).toHaveCount(1);
+	await expect(page.getByRole('option')).toContainText('z/lng/lat');
+});
+
 // A document that arrived after the map was built by `mountAll` alone, which settles nothing: the bar
 // said "Opening osm.versatiles…" for as long as the window was open. With a slow open too, which is
 // what a remote source is, and with the source built once rather than twice.
