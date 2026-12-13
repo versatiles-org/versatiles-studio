@@ -129,6 +129,15 @@ names, and JSON has no comments, so the reasons are here:
   `@wdio/tauri-service` 1.5 declares `webdriverio ^9` and bundles 9.x packages, so a 10.x runner
   would mix two majors in one run. Lift this once a tauri-service release supports WebdriverIO 10.
 
+`overrides` in `package.json` does the opposite, for indirect dependencies: it moves them past what
+the packages that use them ask for.
+
+- **`css-what`, `glob` and `minimatch`**, to their current majors. `cheerio`, `mocha` 10, `archiver`,
+  `typedoc` and the WDIO 9 packages still ask for older ones. None of it reaches the application, only
+  the end-to-end tests and the release tooling - so `npm run e2e` is what checks them, and
+  `npm run check` does not. Each key names the versions it replaces, so it stops applying by itself
+  once nothing asks for those; `npm ls <name>` says whether anything still does.
+
 ## Map assets: fonts and sprites
 
 MapLibre needs SDF glyphs and sprite sheets neither versatiles-rs nor the style library can conjure
