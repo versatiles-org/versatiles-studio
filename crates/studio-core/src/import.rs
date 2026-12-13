@@ -495,7 +495,8 @@ pub fn is_pipeline(path: &std::path::Path) -> bool {
 /// For most kinds this is [`vpl::read_node`](crate::vpl::read_node) and nothing more. For a CSV it
 /// is the difference between an import that works and a form with two required fields and no clue
 /// what goes in them: `lon_column` and `lat_column` are read from the header when the names are
-/// unambiguous, and the delimiter is recorded when it is not the default (S3.4, E2).
+/// unambiguous, and the delimiter and the decimal separator are recorded when they are not the
+/// default (S3.4, E2, #32).
 ///
 /// **Never fails.** A header that cannot be read - a missing file, a binary one - leaves a node
 /// with the parameters unset, which is exactly the state the import card said to expect. The
@@ -522,6 +523,9 @@ pub fn read_node(kind: &ImportKind, path: &str) -> String {
 	// about a file, not restate the default on every one.
 	if columns.delimiter != "," {
 		extra.push(("delimiter", &columns.delimiter));
+	}
+	if crate::tabular::has_decimal_commas(std::path::Path::new(path), &columns) {
+		extra.push(("decimal_separator", ","));
 	}
 	crate::vpl::read_node_with(operation, path, &extra)
 }
@@ -996,6 +1000,32 @@ mod tests {
 		let document = crate::vpl::Document::parse(&vpl).unwrap();
 		assert_eq!(document.pipeline().nodes[0].property("delimiter"), [";".to_string()]);
 		assert_eq!(document.pipeline().nodes[0].property("lon_column"), ["lon".to_string()]);
+		assert!(
+			!vpl.contains("decimal_separator"),
+			"a dot is the default and needs no saying: {vpl}"
+		);
+	}
+
+	/// **A spreadsheet's German export lands on the map** (#32). Built, not only parsed: without the
+	/// separator this document is just as valid, and every row of it is skipped.
+	#[tokio::test]
+	async fn a_csv_with_decimal_commas_puts_its_points_where_they_are() -> anyhow::Result<()> {
+		let path = crate::testing::file("berlin.csv", "id;lon;lat\n1;13,4;52,5\n2;13,5;52,6\n");
+		let kind = kinds().into_iter().find(|k| k.id == "table").unwrap();
+		let vpl = read_node(&kind, &path.to_string_lossy());
+
+		let document = crate::vpl::Document::parse(&vpl)?;
+		assert_eq!(
+			document.pipeline().nodes[0].property("decimal_separator"),
+			[",".to_string()]
+		);
+		assert!(crate::vpl::validate(&document).is_empty(), "{vpl}");
+
+		let runtime = versatiles::runtime::create_runtime();
+		let source = crate::preview::build(&runtime, document.to_pipeline(), path.parent().unwrap()).await?;
+		let berlin = versatiles_core::TileCoord::from_geo(13.4, 52.5, 14)?;
+		assert!(source.tile(&berlin).await?.is_some(), "no tile where the point is");
+		Ok(())
 	}
 
 	fn testdata() -> Option<std::path::PathBuf> {
