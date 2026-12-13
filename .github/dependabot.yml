@@ -69,3 +69,17 @@ updates:
       # resolve to, and Dependabot fails the run with `security_update_not_possible` every time.
       # A permanently red job teaches people to ignore red jobs. Remove when Tauri moves to GTK4.
       - dependency-name: glib
+      # The other half of the rule for the `@tauri-apps` packages above: here Dependabot moves only the
+      # crates. `npm run upgrade` moves both, apart from what `src-tauri/Cargo.toml` holds back.
+      - dependency-name: tauri
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: tauri-build
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: tauri-plugin-dialog
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: tauri-plugin-opener
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: tauri-plugin-process
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: tauri-plugin-updater
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
