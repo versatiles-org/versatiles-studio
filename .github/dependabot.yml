@@ -29,10 +29,16 @@ updates:
         update-types: ['version-update:semver-major']
       # The Tauri CLI refuses to build when an npm package and its crate are on different minors, and
       # Dependabot moves only the npm half. Patches still come in. A new minor is moved by hand,
-      # together with the crates - `src-tauri/Cargo.toml` says what holds those back.
+      # together with the crates - `src-tauri/Cargo.toml` says what holds `tauri` and the dialog back.
       - dependency-name: '@tauri-apps/api'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: '@tauri-apps/plugin-dialog'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@tauri-apps/plugin-opener'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@tauri-apps/plugin-process'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@tauri-apps/plugin-updater'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: github-actions
