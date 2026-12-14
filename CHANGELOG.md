@@ -3,6 +3,79 @@
 What changed in each release. Written for someone deciding whether
 to update, not for the next developer - the commit log is that.
 
+## v0.10.0 - 2026-12-14
+
+### Features
+
+- draw contour lines as a topographic map does, with thicker major lines and their heights
+- list what versatiles-rs warns about among the problems, such as the rows it skips in a CSV
+- set the contour lines of dem_contour by zoom level in a dialog
+- let one of two sources be switched off, so the other can be looked at alone
+- insert a copy of a VPL file or of another pipeline in the project as a source
+- combine a pipeline with another source from the operation menu, and take it apart again
+- put the sources of a stack or merge in order, and remove one with everything in it
+- round the boundaries, say why a layer has no values, and take numbers that mean none (#44)
+- keep the boundaries and colours set by hand, and record them before saving (#44)
+- colour a layer by a value, in classes or a smooth gradient, closes #44
+- offer to build an image's lower zoom levels from its detailed ones, and show the pipeline that runs
+- ask for crs and bounds when an opened image does not say where it is, closes #38
+- copy the map location as z/lng/lat and read it back in the search field
+- recognise decimal commas in a CSV's coordinates, closes #32
+- edit dem_slope's ramp in degrees or percent in the ramp dialog, closes #36
+- rework the expression helper's layout, with values beside the properties, a property filter and a line saying what a chip does
+- list operators and functions in the expression helper, closes #31
+
+### Fixes
+
+- stop offering pieces of a GeoJSON file as property names, by reading only delimited files for their columns
+- report the layers of a source that has no tile in its middle, such as contour lines or scattered places
+- offer what fits the tiles at each place in a pipeline, which dem_contour changes from images to vector tiles
+- keep "read again" in place in the colour panel, whatever the sentence beside it says
+- put the cursor in a picker's filter when it is opened with the keyboard
+- draw the sources of an operation whole again, not cut to one line
+- keep a switched-off operation switched off when the pipeline around it changes
+- fill the polygons of a layer the geometry probe did not see, closes #42
+- keep an opened image on the map when zoomed out, with level_min=0, closes #40
+- take a build error out of the bar once the same pipeline builds, closes #41
+- say the style pane's messages in two lines, and keep only that much room for them
+- hold every pane and the status bar still, with the rule written down and a sweep that tests it
+- give every dialog one height, and room of its own to each message that comes and goes
+- keep the export dialog one size while its preview, container and estimate change
+- keep a node's signs on its card, and stop a pane from sliding sideways, closes #43
+- show and record the cause of a core error when GDAL's own message is empty (#38)
+- support dem_slope from versatiles 5.17.1
+- update upgrade:rust script to include recursive flag and cargo update
+- hold Tauri at 2.12 until tauri-plugin-wdio-webdriver supports gtk 0.19, and lock versatiles 5.17
+- keep the expression box on screen when the helper fills up, scrolling its chips instead
+
+### Documentation
+
+- correct what holds back proj-sys and TypeScript
+
+### Tests
+
+- build every shape of GeoJSON, which versatiles-rs 5.18 can read
+- tell the export whether to build lower zoom levels, which it now asks for
+
+### CI
+
+- keep Dependabot from moving the Tauri crates to a new minor without their npm packages
+- keep Dependabot from moving the other Tauri plugins to a new minor without their crates
+- keep Dependabot from moving Tauri's npm packages to a new minor without the crates
+- move workflows to Node 26
+
+### Chores
+
+- update versatiles-rs to 5.18.0, which adds dem_contour, and the other dependencies
+- move css-what, glob and minimatch to their current majors
+- allow @tauri-apps/api patch updates within 2.12
+- update glyphs-latin to v3.20.4 and fonts to v3.2.0 with new digests
+- Bump versatiles dependencies to version 5.17.1 in Cargo.toml
+- update dependencies in package.json
+- update fonts to v3.0.1 and glyphs-latin to v3.20.3
+- update dependencies to version 5.17.0 for versatiles packages and bump tauri-build to 2.8
+- update dependencies to latest versions
+
 ## v0.9.0 - 2026-11-26
 
 ### Features

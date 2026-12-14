@@ -6886,7 +6886,7 @@ dependencies = [
 
 [[package]]
 name = "studio-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8142,7 +8142,7 @@ dependencies = [
 
 [[package]]
 name = "versatiles-studio"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "keyring",
