@@ -201,8 +201,8 @@ describe('which layers a derived style is given', () => {
 		expect(drawn.find((layer) => layer.name === 'Grenze_Linie')?.geometry).toBe('line');
 	});
 
-	// A hairline is the right thing to draw for a layer nobody has looked at yet - and `unknown` is
-	// what `deriveStyle` turns into one.
+	// `deriveStyle` draws an unknown layer as whatever each of its features is, so nothing is lost by
+	// saying so.
 	it('leaves the rest unknown rather than guessing', () => {
 		const drawn = drawableLayers(basemap());
 		expect(drawn.find((layer) => layer.name === 'Name_Punkt')?.geometry).toBe('unknown');

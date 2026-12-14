@@ -118,6 +118,37 @@ function withOverrides(style: StyleSpecification, overrides: VectorAppearance['o
 	return { ...style, layers: style.layers.map((layer) => applyOverride(layer, overrides[layer.id])) };
 }
 
+/** The layer type a paint property belongs to, which MapLibre puts at the front of its name. */
+function ownerOf(property: string): string | undefined {
+	return ['fill-extrusion', 'fill', 'line', 'circle', 'heatmap'].find((type) => property.startsWith(`${type}-`));
+}
+
+/**
+ * The changes to a derived style, each on the layer whose type it is for.
+ *
+ * **The first layer of a tile layer takes its type from the probe**, and a probe can come to another
+ * answer once the pipeline is edited. A `line-color` saved for `derived:roads` then names a fill - and
+ * MapLibre does not skip a property a layer cannot have, it refuses the whole style. So the colour goes
+ * to the tile layer's own line, unless that has one already, and one that nothing can take is left out.
+ */
+function byType(style: StyleSpecification, overrides: VectorAppearance['overrides']): VectorAppearance['overrides'] {
+	const paintOf = (layer: LayerSpecification) => Object.entries((overrides[layer.id]?.paint ?? {}) as object);
+	const tileLayer = (layer: LayerSpecification) => ('source-layer' in layer ? layer['source-layer'] : null);
+
+	const out: VectorAppearance['overrides'] = {};
+	for (const layer of style.layers) {
+		const handed = style.layers
+			.filter((other) => other.type !== layer.type && tileLayer(other) === tileLayer(layer))
+			.flatMap(paintOf)
+			.filter(([property]) => ownerOf(property) === layer.type);
+		const own = paintOf(layer).filter(([property]) => (ownerOf(property) ?? layer.type) === layer.type);
+		const patch = overrides[layer.id];
+		if (!patch && handed.length === 0) continue;
+		out[layer.id] = { ...patch, paint: Object.fromEntries([...handed, ...own]) } as LayerOverride;
+	}
+	return out;
+}
+
 /**
  * The paint an adjustment means, with everything untouched left out
  * ([S6.3](../../../docs/history.md), D11).
@@ -330,7 +361,7 @@ export function styleFor(
 	const inspect = (basis: StyleBasis): { style: StyleSpecification | null; basis: StyleBasis } => {
 		const drawn = deriveStyle(layers, sources, serverBaseUrl);
 		return drawn
-			? { style: declaringEncoding(withOverrides(drawn, overrides), tileFormat), basis }
+			? { style: declaringEncoding(withOverrides(drawn, byType(drawn, overrides)), tileFormat), basis }
 			: { style: null, basis: 'none' };
 	};
 
@@ -410,10 +441,11 @@ export function deriveStyle(
 
 	// Polygons underneath, then lines, then points - the order things cover each other in. Without
 	// it a layer of building footprints hides every road beneath it, which is exactly the map a
-	// derived style is supposed to rescue you from.
-	const order = { polygon: 0, line: 1, point: 2, unknown: 3 } as const;
+	// derived style is supposed to rescue you from. What is unknown may be polygons, so it goes under
+	// everything known to be something else.
+	const order = { polygon: 0, unknown: 1, line: 2, point: 3 } as const;
 	const sorted = [...layers].sort(
-		(a, b) => (order[a.geometry as keyof typeof order] ?? 3) - (order[b.geometry as keyof typeof order] ?? 3)
+		(a, b) => (order[a.geometry as keyof typeof order] ?? 1) - (order[b.geometry as keyof typeof order] ?? 1)
 	);
 
 	return {
@@ -430,17 +462,14 @@ function paint(layer: DerivableLayer, source: string): LayerSpecification[] {
 	const colour = hue(layer.name);
 	const common = { id: `derived:${layer.name}`, source, 'source-layer': layer.name };
 
-	if (layer.geometry === 'polygon') {
-		return [
-			{ ...common, type: 'fill', paint: { 'fill-color': colour, 'fill-opacity': 0.35 } },
-			{
-				...common,
-				id: `${common.id}:edge`,
-				type: 'line',
-				paint: { 'line-color': colour, 'line-width': 0.8 }
-			}
-		] as LayerSpecification[];
-	}
+	const fill = { ...common, type: 'fill', paint: { 'fill-color': colour, 'fill-opacity': 0.35 } };
+	const edge = {
+		...common,
+		id: `${common.id}:edge`,
+		type: 'line',
+		paint: { 'line-color': colour, 'line-width': 0.8 }
+	};
+	if (layer.geometry === 'polygon') return [fill, edge] as LayerSpecification[];
 	if (layer.geometry === 'point') {
 		return [
 			{
@@ -450,22 +479,28 @@ function paint(layer: DerivableLayer, source: string): LayerSpecification[] {
 			}
 		] as LayerSpecification[];
 	}
-	const line = { ...common, type: 'line', paint: { 'line-color': colour, 'line-width': 1 } };
-	if (layer.geometry === 'line') return [line] as LayerSpecification[];
+	if (layer.geometry === 'line') {
+		return [{ ...common, type: 'line', paint: { 'line-color': colour, 'line-width': 1 } }] as LayerSpecification[];
+	}
 
 	// **Anything whose geometry the probe could not name** - and that is most of the point layers. The
 	// probe reads one tile, the centre one at the deepest zoom, and a layer missing from it arrives as
 	// `unknown`. In a pyramid that is `pois`, `place_labels` and `boundary_labels`: the points are the
-	// layers least likely to have a feature in any one tile. A hairline shows a line as itself and a
-	// polygon as its outline, but MapLibre draws nothing at all for a point on a line layer - so the
-	// points get circles of their own, and the map no longer had points only where the probe looked.
+	// layers least likely to have a feature in any one tile. And it is every layer of a table join over
+	// a world grid, whose centre tile is in the Gulf of Guinea (#42).
+	//
+	// So it is drawn as all three, and each feature picks: a line layer shows a line as itself and a
+	// polygon as its outline, and the other two are told which features are theirs - a fill would close
+	// a line into a shape. The ids are a polygon layer's, so a colour given to one stays where it is
+	// once a probe does see it.
 	return [
-		line,
+		// `$type` rather than `geometry-type`, because it matches a multipolygon as a polygon too.
+		{ ...fill, filter: ['==', '$type', 'Polygon'] },
+		edge,
 		{
 			...common,
 			id: `${common.id}:points`,
 			type: 'circle',
-			// `$type` rather than `geometry-type`, because it matches a multipoint as a point too.
 			filter: ['==', '$type', 'Point'],
 			paint: { 'circle-color': colour, 'circle-radius': 2.5, 'circle-opacity': 0.85 }
 		}

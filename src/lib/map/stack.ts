@@ -58,8 +58,7 @@ export function unstyled(kind: SourceKind | null): SourceStyle {
  * reading the same tiles.
  *
  * **Geometry still comes from the sample**, because `vector_layers` does not carry it. A layer the
- * probe did not see is drawn as `unknown`, which `deriveStyle` renders as a line - a hairline, which
- * is the right thing to draw for a layer nobody has looked at yet.
+ * probe did not see is `unknown`, which `deriveStyle` draws as whatever each of its features is.
  */
 export function drawableLayers(built: Preview): { name: string; geometry: string }[] {
 	const declared = declaredLayers(built.info);

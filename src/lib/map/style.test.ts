@@ -284,24 +284,34 @@ describe('deriveStyle', () => {
 		expect(kinds('parcels')).toEqual(['fill', 'line']);
 		expect(kinds('sensors')).toEqual(['circle']);
 		expect(kinds('roads')).toEqual(['line']);
-		// An unnamed geometry gets the guess that hides the least - and circles for whatever of it is
-		// points, which a line layer does not draw at all.
-		expect(kinds('mystery')).toEqual(['line', 'circle']);
+		// An unnamed geometry is drawn as all three.
+		expect(kinds('mystery')).toEqual(['fill', 'line', 'circle']);
 	});
 
-	// The probe reads one tile, so a point layer it did not see arrives as `unknown`. Drawn as a line
-	// alone, every one of its points was invisible.
-	it('draws the points of a layer the probe did not see', () => {
-		const circles = style.layers.find((l) => l.id === 'derived:mystery:points') as { type: string; filter?: unknown };
-		expect(circles.type).toBe('circle');
-		expect(circles.filter).toEqual(['==', '$type', 'Point']);
+	// The probe reads one tile, so a layer it did not see arrives as `unknown`. Drawn as a line alone,
+	// its points were invisible and its polygons were outlines (#42).
+	it('draws the points and the polygons of a layer the probe did not see', () => {
+		const find = (id: string) => style.layers.find((l) => l.id === id) as { type: string; filter?: unknown };
+		expect(find('derived:mystery:points')).toMatchObject({ type: 'circle', filter: ['==', '$type', 'Point'] });
+		expect(find('derived:mystery')).toMatchObject({ type: 'fill', filter: ['==', '$type', 'Polygon'] });
+	});
+
+	// A colour is saved under the layer's id, and the probe answers differently once a crop moves the
+	// tile it reads.
+	it('names the fill and its edge the same, whether or not the probe saw the polygons', () => {
+		const ids = (geometry: string) =>
+			deriveStyle([{ name: 'grid', geometry }], SOURCES, BASE)!
+				.layers.filter((l) => l.type !== 'circle')
+				.map((l) => `${l.id} ${l.type}`);
+		expect(ids('unknown')).toEqual(ids('polygon'));
 	});
 
 	// A layer of building footprints drawn over the roads hides them, which is the map this exists
 	// to rescue you from.
 	it('puts polygons under lines under points', () => {
 		const at = (name: string) => style.layers.findIndex((l) => 'source-layer' in l && l['source-layer'] === name);
-		expect(at('parcels')).toBeLessThan(at('roads'));
+		expect(at('parcels')).toBeLessThan(at('mystery'));
+		expect(at('mystery')).toBeLessThan(at('roads'));
 		expect(at('roads')).toBeLessThan(at('sensors'));
 	});
 
@@ -949,7 +959,32 @@ describe('what MapLibre would accept', () => {
 	});
 
 	it('accepts a derived style', () => {
-		expect(valid(deriveStyle([{ name: 'places', geometry: 'point' }], SOURCES, BASE))).toEqual([]);
+		for (const geometry of ['point', 'line', 'polygon', 'unknown']) {
+			expect(valid(deriveStyle([{ name: 'places', geometry }], SOURCES, BASE)), geometry).toEqual([]);
+		}
+	});
+
+	// One property a layer cannot have and MapLibre refuses the whole style: a blank map, for a colour
+	// chosen while the layer was drawn as something else.
+	it('accepts a derived style with a colour from when its layer was another type', () => {
+		const drawn = (geometry: string, overrides: Record<string, unknown>) => {
+			const { style } = styleFor(
+				inspector(overrides),
+				{ kind: 'vectorOther', tileFormat: 'mvt', layers: [{ name: 'grid', geometry }], mountedLayers: ['grid'] },
+				SOURCES,
+				BASE
+			);
+			expect(valid(style)).toEqual([]);
+			return Object.fromEntries(style!.layers.map((layer) => [layer.id, layer.paint as Record<string, unknown>]));
+		};
+		const red = { 'derived:grid': { paint: { 'line-color': '#f00' } } };
+		expect(drawn('line', red)['derived:grid']['line-color']).toBe('#f00');
+		expect(drawn('unknown', red)['derived:grid:edge']['line-color']).toBe('#f00');
+		expect(drawn('unknown', red)['derived:grid']).not.toHaveProperty('line-color');
+		// The line's own colour is the later word, and what nothing can take is left out.
+		const both = { ...red, 'derived:grid:edge': { paint: { 'line-color': '#00f' } } };
+		expect(drawn('polygon', both)['derived:grid:edge']['line-color']).toBe('#00f');
+		expect(drawn('point', red)['derived:grid']).not.toHaveProperty('line-color');
 	});
 
 	it('accepts imagery, adjusted every way the pane can adjust it', () => {
