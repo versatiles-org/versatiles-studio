@@ -54,6 +54,7 @@ import {
 	type Recipe,
 	type Span
 } from '../ipc/commands';
+import { colouring } from './colouring.svelte';
 import { document } from './document.svelte';
 import { graphs } from './graphs.svelte';
 import { layout } from './layout.svelte';
@@ -632,7 +633,12 @@ export const workbench = {
 			// Tested for a value rather than for the key: specta spells the union with `?: never` on the
 			// absent side, so `'graph' in next` narrows the variant without narrowing the field.
 			if (next.graph) await this.applyDocument(next.graph);
-			else if (next.style) recipe.restored(next.style);
+			else if (next.style) {
+				// What the panel was choosing is gone from the map, so a panel still showing it would be
+				// about nothing.
+				colouring.cancel();
+				recipe.restored(next.style);
+			}
 		} catch (error) {
 			status.fail(error);
 		}
@@ -726,6 +732,7 @@ export const workbench = {
 		try {
 			const found = await read();
 			if (!found) return;
+			colouring.cancel();
 			recipe.restored(found);
 			// Measured figures belong to the project they were measured in, and graph ids start again.
 			analysis.clear();

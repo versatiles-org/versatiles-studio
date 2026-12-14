@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GRADIENTS } from '../../common/gradients';
 import {
 	DEGREES,
-	GRADIENTS,
 	METRES,
 	PERCENT,
 	addStop,

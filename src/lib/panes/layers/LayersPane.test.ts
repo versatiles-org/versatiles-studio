@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { build } from '../../map/builders';
 import LayersPane from './LayersPane.svelte';
+import { toExpression } from './by-value';
 
 const own = build('colorful', {}) as unknown as import('maplibre-gl').StyleSpecification;
 
@@ -25,7 +26,7 @@ const rowsOf = (source: string, hidden: (id: string) => string | null = () => nu
 	}));
 
 function draw(over: Partial<Parameters<typeof render>[1]> = {}) {
-	const actions = { setHidden: vi.fn(), setOverride: vi.fn(), select: vi.fn(), reorder: vi.fn() };
+	const actions = { setHidden: vi.fn(), setOverride: vi.fn(), colour: vi.fn(), select: vi.fn(), reorder: vi.fn() };
 	render(LayersPane, {
 		rows: rowsOf('osm'),
 		sources: { osm: { graph: 1, hidden: [], overrides: {}, style: own } },
@@ -47,7 +48,7 @@ describe('the stack it draws', () => {
 				osm: { graph: 1, hidden: [], overrides: {}, style: own },
 				data: { graph: 2, hidden: [], overrides: {}, style: null }
 			},
-			actions: { setHidden: vi.fn(), setOverride: vi.fn(), select: vi.fn(), reorder: vi.fn() }
+			actions: { setHidden: vi.fn(), setOverride: vi.fn(), colour: vi.fn(), select: vi.fn(), reorder: vi.fn() }
 		});
 		const labels = () => [...container.querySelectorAll('button.label')].map((button) => button.textContent?.trim());
 		expect(labels()).toEqual(['data', 'osm']);
@@ -214,5 +215,50 @@ describe('the filter box', () => {
 		expect(screen.queryByText('Labels')).toBeNull();
 		// The source above it survives, or the match would have nothing to hang from.
 		expect(screen.getByText('osm')).toBeTruthy();
+	});
+});
+
+describe('the colour of a layer', () => {
+	const grid = {
+		version: 8,
+		sources: {},
+		layers: [{ id: 'grid', type: 'fill', source: 's', 'source-layer': 'grid', paint: { 'fill-color': '#ff0000' } }]
+	} as unknown as typeof own;
+	const classes = toExpression({
+		field: 'n',
+		smooth: false,
+		stops: [0, 5],
+		colours: ['#000000', '#ffffff'],
+		missing: 'transparent'
+	});
+
+	async function swatch(paint?: Record<string, unknown>) {
+		const actions = draw({
+			rows: [{ id: 'cells/grid', ownId: 'grid', source: 'cells', type: 'fill', hidden: null }],
+			sources: { cells: { graph: 3, hidden: [], overrides: paint ? { grid: { paint } } : {}, style: grid } }
+		} as never);
+		// Filtering opens the groups down to the layer.
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Filter layers' }), { target: { value: 'grid' } });
+		return { actions, button: screen.queryByRole('button', { name: 'Colour of grid' }) };
+	}
+
+	it('opens the panel beside it, for the layer as its own source knows it', async () => {
+		const { actions, button } = await swatch();
+		expect(button!.style.background).toBe('rgb(255, 0, 0)');
+		await fireEvent.click(button!);
+		expect(actions.colour).toHaveBeenCalledWith(3, 'cells', 'grid', button);
+		expect(actions.setOverride).not.toHaveBeenCalled();
+	});
+
+	it('shows the colours of a layer coloured by a value', async () => {
+		const { button } = await swatch({ 'fill-color': classes });
+		expect(button!.getAttribute('style')).toContain('linear-gradient');
+	});
+
+	// The panel would show part of it, and replace all of it on the first change.
+	it('offers no panel for an expression somebody wrote', async () => {
+		const { button } = await swatch({ 'fill-color': ['get', 'colour'] });
+		expect(button).toBeNull();
+		expect(screen.getByText('ƒ')).toBeTruthy();
 	});
 });

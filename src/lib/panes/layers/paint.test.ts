@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { colourKey, colourOf, isExpression } from './paint';
+import { toExpression } from './by-value';
+import { colourKey, colourOf, isExpression, repaint, toHex } from './paint';
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 
 const STYLE = {
@@ -41,4 +42,47 @@ describe('colours', () => {
 		expect(isExpression(layer('water'), expression)).toBe(true);
 		expect(isExpression(layer('water'), undefined)).toBe(false);
 	});
+});
+
+describe('painting a layer by a value', () => {
+	const grid = {
+		id: 'derived:grid',
+		type: 'fill',
+		source: 's',
+		'source-layer': 'grid',
+		paint: { 'fill-color': 'hsl(10, 70%, 45%)', 'fill-opacity': 0.35 }
+	} as LayerSpecification;
+	const classes = {
+		field: 'n',
+		smooth: false,
+		stops: [0, 5],
+		colours: ['#000000', '#ffffff'],
+		missing: 'transparent'
+	};
+
+	// At 35% five classes are five shades of nearly nothing.
+	it('makes a faint layer opaque enough to tell the colours apart, and takes that back', () => {
+		const painted = repaint(grid, undefined, classes);
+		expect(painted).toEqual({ 'fill-color': toExpression(classes), 'fill-opacity': 0.8 });
+		expect(repaint(grid, painted, '#ff0000')).toEqual({ 'fill-color': '#ff0000' });
+	});
+
+	it('leaves an opacity alone that is enough, or that somebody chose for one colour', () => {
+		expect(repaint(grid, { 'fill-opacity': 0.9 }, classes)['fill-opacity']).toBe(0.9);
+		expect(repaint(grid, { 'fill-opacity': 0.8 }, '#ff0000')['fill-opacity']).toBe(0.8);
+	});
+
+	it('keeps what else the layer was given', () => {
+		expect(repaint(grid, { 'fill-antialias': false }, '#ff0000')).toEqual({
+			'fill-antialias': false,
+			'fill-color': '#ff0000'
+		});
+	});
+});
+
+it('reads every way a style writes a colour, for a colour well', () => {
+	expect(toHex('hsl(120, 100%, 50%)')).toBe('#00ff00');
+	expect(toHex('rgb(255, 0, 0)')).toBe('#ff0000');
+	expect(toHex('#ABCDEF')).toBe('#abcdef');
+	expect(toHex('no colour')).toBeNull();
 });

@@ -59,6 +59,33 @@ let graph = $state<{ id: number; name: string } | null>(null);
 let pending = $state<Recolor | null>(null);
 let pendingRaster = $state<RasterAdjust | null>(null);
 
+/** One layer's paint while it is being chosen - of any source, since the Layers pane lists them all. */
+interface PendingPaint {
+	graph: number;
+	/** What the recipe files the source under. */
+	name: string;
+	layer: string;
+	/** All of the layer's own paint, replacing what is committed. Empty leaves it to the style. */
+	paint: Record<string, unknown>;
+}
+let pendingPaint = $state.raw<PendingPaint | null>(null);
+
+/** The committed changes to one layer, with other paint. */
+function repainted(source: SourceStyle | undefined, { layer, paint }: PendingPaint): LayerOverride {
+	const appearance = source?.appearance;
+	const held = appearance && 'overrides' in appearance ? appearance.overrides?.[layer] : undefined;
+	return { ...held, paint: Object.keys(paint).length > 0 ? paint : undefined };
+}
+
+/** The recipe as if the pending paint were committed - the entry made as the core would make it. */
+function withPaint(from: Recipe, pending: PendingPaint): Recipe {
+	const source = from.sources[pending.name] ?? unstyled(null);
+	if (!('overrides' in source.appearance)) return from;
+	const overrides = { ...source.appearance.overrides, [pending.layer]: repainted(source, pending) };
+	const next = { ...source, appearance: { ...source.appearance, overrides } } as SourceStyle;
+	return { ...from, sources: { ...from.sources, [pending.name]: next } } as Recipe;
+}
+
 /**
  * The focused source's style, with any in-flight gesture applied.
  *
@@ -83,8 +110,11 @@ export const style = {
 	/** The whole recipe, with any in-flight gesture applied. `null` before the first read. */
 	get current(): Recipe | null {
 		if (!recipe) return null;
-		if (!graph || (!pending && !pendingRaster)) return recipe;
-		return { ...recipe, sources: { ...recipe.sources, [graph.name]: focused(unstyled(null)) } };
+		const held =
+			!graph || (!pending && !pendingRaster)
+				? recipe
+				: { ...recipe, sources: { ...recipe.sources, [graph.name]: focused(unstyled(null)) } };
+		return pendingPaint ? withPaint(held, pendingPaint) : held;
 	},
 
 	/**
@@ -110,7 +140,7 @@ export const style = {
 
 	/** Whether a gesture is being previewed. */
 	get previewing(): boolean {
-		return pending !== null || pendingRaster !== null;
+		return pending !== null || pendingRaster !== null || pendingPaint !== null;
 	},
 
 	/**
@@ -135,6 +165,7 @@ export const style = {
 	restored(next: Recipe): void {
 		pending = null;
 		pendingRaster = null;
+		pendingPaint = null;
 		recipe = next;
 	},
 
@@ -225,6 +256,28 @@ export const style = {
 	 */
 	async setLayerFor(id: number, layer: string, patch: LayerOverride): Promise<void> {
 		recipe = await setLayerOverride(id, layer, patch);
+	},
+
+	/** Shows a layer in other paint without recording it. Ends with `commitPaint` or `cancelPaint`. */
+	previewPaint(next: PendingPaint): void {
+		pendingPaint = next;
+	},
+
+	/** Records the previewed paint as one undo entry, over whatever else the layer has been given. */
+	async commitPaint(): Promise<void> {
+		const next = pendingPaint;
+		if (!next) return;
+		try {
+			recipe = await setLayerOverride(next.graph, next.layer, repainted(recipe?.sources[next.name], next));
+		} finally {
+			// After the answer, so the map does not go back to the old colour while it is waited for - and
+			// only what was sent, since another layer may be being chosen by then.
+			if (pendingPaint === next) pendingPaint = null;
+		}
+	},
+
+	cancelPaint(): void {
+		pendingPaint = null;
 	},
 
 	/** Switches one path of the layer tree on or off - the eye, at whatever depth it was pressed. */

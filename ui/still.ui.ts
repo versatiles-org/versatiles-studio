@@ -551,6 +551,56 @@ test('keeps a layer row in place when it is changed, and when its filter does no
 	expectAllAnswered(core);
 });
 
+test('keeps the colour panel in place, and records one change when it is done', async ({ page }) => {
+	const recorded: unknown[] = [];
+	let overrides: Record<string, unknown> = {};
+	// The style Studio derives, which draws the places as circles: they have a number to be coloured by.
+	const recipe = () =>
+		({ order: [], sources: { osm: { kind: 'vectorOther', appearance: { type: 'inspector', overrides } } } }) as never;
+	const core = await openWorkbench(page, {
+		style: recipe,
+		setLayerOverride: ({ layer, patch }) => {
+			recorded.push(patch);
+			overrides = { ...overrides, [layer as string]: patch };
+			return recipe();
+		}
+	});
+	const places = page.waitForResponse((response) => /\/tiles\/osm\/4\//.test(response.url()) && response.ok());
+	for (let zoom = 0; zoom < 5; zoom++) {
+		await page.getByRole('button', { name: 'Zoom in' }).click();
+		await page.waitForTimeout(500);
+	}
+	await places;
+	await page.waitForTimeout(1000);
+	await openPanes(page, ['Layers']);
+	await page.getByRole('textbox', { name: 'Filter layers' }).fill('place_labels');
+	const swatch = page.getByRole('button', { name: 'Colour of derived:place_labels:points', exact: true });
+	await swatch.click();
+	const panel = page.getByRole('dialog', { name: /^Colour of/ });
+	const box = await panel.boundingBox();
+	await panel.getByRole('tab', { name: 'By a value' }).click();
+	await expect(panel.getByRole('combobox', { name: 'Value', exact: true })).toHaveValue('population');
+	await page.waitForTimeout(500);
+	await page.screenshot({ path: `${SHOTS}/pane-layer-colour.png` });
+	for (const name of ['Smooth', 'Equal steps', 'Classes', 'Equal counts', 'read again']) {
+		await still(page, name, () => panel.getByRole('button', { name }).click());
+	}
+	expect(await panel.boundingBox()).toEqual(box);
+	expect(recorded).toEqual([]);
+
+	await panel.getByRole('button', { name: 'Done' }).click();
+	await expect(panel).toBeHidden();
+	expect(recorded).toHaveLength(1);
+	await expect(swatch).toBeFocused();
+
+	await swatch.click();
+	await panel.getByRole('tab', { name: 'One colour' }).click();
+	await page.keyboard.press('Escape');
+	await expect(panel).toBeHidden();
+	expect(recorded).toHaveLength(1);
+	expectAllAnswered(core);
+});
+
 const histogram = { empty: 0, first: 8, counts: [1, 4, 9, 16, 9, 4, 1] };
 const level = (at: number) => ({
 	level: at,

@@ -2,7 +2,8 @@
 	import Icon from '../../common/Icon.svelte';
 	import type { LayerSpecification } from 'maplibre-gl';
 	import type { LayerOverride } from '../../ipc/commands';
-	import { colourKey, colourOf, isExpression } from './paint';
+	import { fromExpression, swatch } from './by-value';
+	import { colourOf, isExpression, paintedColour } from './paint';
 	import { filterOf, format, isOverridden, parse } from './filter';
 	import Note from '../../common/Note.svelte';
 
@@ -21,6 +22,8 @@
 		spec = undefined,
 		override = {},
 		hiddenBy = null,
+		choosing = false,
+		onColour,
 		onOverride
 	}: {
 		/** The layer's id in its own source's style, which is what an override is keyed on. */
@@ -31,24 +34,28 @@
 		override?: LayerOverride;
 		/** The path of the closed eye above this layer, if there is one. */
 		hiddenBy?: string | null;
+		/** Whether this layer's colour is being chosen, in the panel the swatch opens. */
+		choosing?: boolean;
+		/** The swatch was pressed. It hands itself over, since the panel goes beside it. */
+		onColour: (swatch: HTMLElement) => void;
 		onOverride: (id: string, patch: LayerOverride) => void;
 	} = $props();
 
 	const visible = $derived(override.visible !== false && hiddenBy === null);
 	const touched = $derived(Object.keys(override).length > 0);
-	const colour = $derived(spec ? colourOf(spec, override.paint) : null);
+	/// What the swatch shows: the one colour, or a choropleth's. `null` for a layer without one and for an
+	/// expression the panel could not show all of.
+	const colour = $derived.by(() => {
+		if (!spec) return null;
+		const classes = fromExpression(paintedColour(spec, override.paint));
+		return classes ? swatch(classes) : colourOf(spec, override.paint);
+	});
 
 	function setVisible(next: boolean) {
 		// `undefined` rather than `true`: a layer visible because the style says so and one visible
 		// because someone said so are the same layer, and storing the second leaves a mark on a layer
 		// nobody changed.
 		onOverride(id, { ...override, visible: next ? undefined : false });
-	}
-
-	function setColour(value: string) {
-		const key = spec && colourKey(spec.type);
-		if (!key) return;
-		onOverride(id, { ...override, paint: { ...((override.paint as object) ?? {}), [key]: value } });
 	}
 
 	function setZoom(edge: 'minZoom' | 'maxZoom', raw: string) {
@@ -129,14 +136,16 @@
 	</button>
 
 	{#if colour !== null}
-		<input
-			type="color"
+		<button
+			type="button"
 			class="swatch"
-			value={colour}
+			style:background={colour}
 			title="Colour of {id}"
 			aria-label="Colour of {id}"
-			oninput={(event) => setColour(event.currentTarget.value)}
-		/>
+			aria-haspopup="dialog"
+			aria-expanded={choosing}
+			onclick={(event) => onColour(event.currentTarget)}
+		></button>
 	{:else if spec && isExpression(spec, override.paint)}
 		<!-- An expression is a real value this cannot show as one swatch, and saying so is better than
 		     a colour picker that would delete it ([Q37]). -->
@@ -308,19 +317,25 @@
 		}
 	}
 
-	/* Smaller than the kit's colour well: a row is one line tall. The frame is `base.css`'s. */
+	/* Smaller than the kit's colour well: a row is one line tall. */
 	.swatch {
+		flex: none;
 		inline-size: 1.1rem;
 		block-size: 1.1rem;
+		padding: 0;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+
+		&[aria-expanded='true'] {
+			border-color: var(--accent);
+		}
 	}
 
 	/* Not a well: a span standing where one would be, framed the same way but dashed. */
 	.none {
-		flex: none;
 		display: grid;
 		place-items: center;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
+		border-style: dashed;
 		color: var(--ink-2);
 		font-size: var(--text-xs);
 	}

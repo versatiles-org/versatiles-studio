@@ -181,3 +181,60 @@ describe('the rest of the edits', () => {
 		]);
 	});
 });
+
+// The Layers pane lists every source's layers, so what is being coloured need not be the source in focus.
+describe('a layer being coloured', () => {
+	const HELD = { ...VECTOR, overrides: { grid: { minZoom: 4, paint: { 'fill-color': '#000000' } } } };
+	const red = { graph: 7, name: 'cells', layer: 'grid', paint: { 'fill-color': '#ff0000' } };
+	const shown = () => {
+		const appearance = style.current!.sources.cells?.appearance as typeof HELD | undefined;
+		return appearance?.overrides.grid;
+	};
+
+	beforeEach(async () => {
+		style.cancelPaint();
+		ipc.style.mockResolvedValue(recipe(HELD, 'cells'));
+		await style.load();
+	});
+
+	it('shows on the map what the core has not been told', () => {
+		style.previewPaint(red);
+		expect(shown()).toEqual({ minZoom: 4, paint: { 'fill-color': '#ff0000' } });
+		expect(style.previewing).toBe(true);
+		expect(ipc.setLayerOverride).not.toHaveBeenCalled();
+		style.cancelPaint();
+		expect(shown()).toEqual(HELD.overrides.grid);
+	});
+
+	// The row beside the panel still works while it is open, so the zoom is whatever it is by the end.
+	it('records it once, over what else the layer was given', async () => {
+		for (const colour of ['#111111', '#222222', '#333333']) {
+			style.previewPaint({ ...red, paint: { 'fill-color': colour } });
+		}
+		await style.commitPaint();
+		expect(ipc.setLayerOverride).toHaveBeenCalledExactlyOnceWith(7, 'grid', {
+			minZoom: 4,
+			paint: { 'fill-color': '#333333' }
+		});
+		expect(style.previewing).toBe(false);
+	});
+
+	it('records nothing when nothing was chosen', async () => {
+		await style.commitPaint();
+		expect(ipc.setLayerOverride).not.toHaveBeenCalled();
+	});
+
+	it('draws a source nobody has styled as the core will, once it is told', () => {
+		style.previewPaint({ ...red, name: 'fresh' });
+		expect(style.current!.sources.fresh.appearance).toMatchObject({
+			type: 'vector',
+			overrides: { grid: { paint: { 'fill-color': '#ff0000' } } }
+		});
+	});
+
+	it('is dropped by undo', () => {
+		style.previewPaint(red);
+		style.restored(recipe(HELD, 'cells'));
+		expect(shown()).toEqual(HELD.overrides.grid);
+	});
+});

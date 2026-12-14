@@ -30,6 +30,7 @@
 	let {
 		rows = [],
 		sources = {},
+		choosing = () => false,
 		actions
 	}: {
 		/** Every drawn layer in paint order, from `Composed.rows`. */
@@ -39,10 +40,14 @@
 			string,
 			{ graph: number; hidden: string[]; overrides: Record<string, LayerOverride>; style: StyleSpecification | null }
 		>;
+		/** Whether this layer's colour is being chosen, in the panel beside the pane. */
+		choosing?: (source: string, layer: string) => boolean;
 		actions: {
 			/** The eye on a group - a path within one source ([Q36] keeps it sparse). */
 			setHidden: (graph: number, path: string, hidden: boolean) => void;
 			setOverride: (graph: number, layer: string, patch: LayerOverride) => void;
+			/** The swatch of a layer was pressed, which opens the panel beside it - or closes it. */
+			colour: (graph: number, source: string, layer: string, swatch: HTMLElement) => void;
 			/** Clicking a row selects its source, so Pipeline and Style follow the one selection. */
 			select: (graph: number) => void;
 			/** Moves the rows `[from, to)` to the gap at `at` - the whole reorder, as one gesture. */
@@ -126,6 +131,11 @@
 						spec={specOf(node.source, node.ownId)}
 						override={overrideOf(node.source, node.ownId)}
 						hiddenBy={node.hidden}
+						choosing={choosing(node.source, node.ownId)}
+						onColour={(swatch) => {
+							const graph = sources[node.source]?.graph;
+							if (graph !== undefined) actions.colour(graph, node.source, node.ownId, swatch);
+						}}
 						onOverride={(layer, patch) => {
 							const graph = sources[node.source]?.graph;
 							if (graph !== undefined) actions.setOverride(graph, layer, patch);

@@ -159,6 +159,13 @@ invalidating every override in the recipe for a change that moved nothing.
 The source key collides the same way: `@versatiles/style` names its source `versatiles-shortbread`
 whatever it was pointed at, so two preset sources would merge into one.
 
+## A colour for each value
+
+The swatch in a layer's row opens a panel with one colour, or one for each value of a property. It
+writes an ordinary MapLibre expression into the layer's paint, so `style.json` carries it unchanged,
+and reads back only what it wrote: any other expression shows as `ƒ` and is left alone. The boundaries
+come from the features in view, and only when asked - moving the map never changes a colour.
+
 ## Putting a reorder on a live map
 
 **`setStyle` cannot express a reorder.** The style specification's own diff has no `moveLayer`
@@ -203,3 +210,4 @@ the answer wrong in that direction costs a flash; the other direction would cost
 | Whether a move is legal, and what it produces           | `src/lib/panes/layers/move.ts`                                     |
 | Getting the new order onto the map cheaply              | `src/lib/map/reorder.ts`                                           |
 | The pane itself                                         | `src/lib/panes/layers/LayersPane.svelte`, `LayerRow.svelte`        |
+| A layer's colour, and one for each value                | `ColourPanel.svelte`, `by-value.ts`, `state/colouring.svelte.ts`   |

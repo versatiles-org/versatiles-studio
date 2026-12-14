@@ -30,6 +30,7 @@
 	import { fileDialog } from './lib/state/file-dialog.svelte';
 	import { tileDialog } from './lib/state/tile-dialog.svelte';
 	import { scans } from './lib/state/contents.svelte';
+	import LayerColour from './lib/panes/layers/LayerColour.svelte';
 	import ExportDialog from './lib/panes/pipeline/ExportDialog.svelte';
 	import CopyDialog from './lib/panes/project/CopyDialog.svelte';
 	import MapCanvas from './lib/map/MapCanvas.svelte';
@@ -46,6 +47,7 @@
 	import MapRange from './lib/map/MapRange.svelte';
 	import CropOverlay from './lib/map/CropOverlay.svelte';
 	import { bboxField } from './lib/state/bbox.svelte';
+	import { colouring } from './lib/state/colouring.svelte';
 	import MapControls from './lib/map/MapControls.svelte';
 	import SearchBox from './lib/map/SearchBox.svelte';
 	import Views from './lib/map/Views.svelte';
@@ -444,6 +446,12 @@
 
 <!-- Outside the shell on purpose: the sidebars scroll and clip, and this has to sit over the
      map beside them ([Q33]). -->
+{#if colouring.target}
+	{#key colouring.target}
+		<LayerColour target={colouring.target} {map} />
+	{/key}
+{/if}
+
 {#if exporting.open && document.current}
 	<ExportDialog
 		name={document.current.name}

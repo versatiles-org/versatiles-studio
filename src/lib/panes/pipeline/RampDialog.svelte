@@ -5,8 +5,8 @@
 	import { untrack } from 'svelte';
 	import Modal from '../../common/Modal.svelte';
 	import Note from '../../common/Note.svelte';
+	import { GRADIENTS } from '../../common/gradients';
 	import {
-		GRADIENTS,
 		addStop,
 		fromRamp,
 		generateRamp,

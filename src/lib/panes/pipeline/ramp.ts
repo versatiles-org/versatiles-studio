@@ -6,6 +6,7 @@
  * the short forms of those, and the values ascend. What a value measures is the [`RampUnit`]'s to say.
  */
 
+import type { Gradient } from '../../common/gradients';
 import type { NamedRamp, RampQuantity } from '../../ipc/commands';
 
 /** One stop. `color` is hex digits with no `#`, six or eight of them, the way this writes them. */
@@ -221,31 +222,6 @@ export function addStop(stops: RampStop[], unit: RampUnit): RampStop[] {
 export function isTranslucent(stops: RampStop[]): boolean {
 	return stops.some(({ color }) => color.length === 8 && !color.endsWith('ff'));
 }
-
-/**
- * A gradient the generator offers, as the colours it passes through, evenly spaced (#17).
- *
- * **Anchors, not a formula.** Upstream blends linearly in RGB between stops, and so does the CSS
- * preview, so a gradient written as enough well-chosen anchors is exactly what both draw, with the
- * fewest stops in the VPL. A rainbow from its six hues alone would blend through mud; these are
- * sampled from palettes made for the purpose, at as few points as still look clean.
- */
-export interface Gradient {
-	id: string;
-	label: string;
-	colors: readonly string[];
-}
-
-export const GRADIENTS: readonly Gradient[] = [
-	// Turbo, which keeps the rainbow's range of hues without its dark bands and its sudden cyan.
-	{ id: 'rainbow', label: 'Rainbow', colors: ['30123b', '4686fb', '1be5b5', 'a4fc3c', 'fbb938', 'e4460a', '7a0403'] },
-	{ id: 'heat', label: 'Heat', colors: ['3c0000', '9a0000', 'e83a00', 'ff9a00', 'ffe14a', 'ffffff'] },
-	// Viridis: even in lightness, and readable with every common colour-vision deficiency.
-	{ id: 'viridis', label: 'Viridis', colors: ['440154', '3b528b', '21918c', '5ec962', 'fde725'] },
-	{ id: 'cool-warm', label: 'Cool to warm', colors: ['3b4cc0', '8db0fe', 'dddddd', 'f49a7b', 'b40426'] },
-	{ id: 'blues', label: 'Light to dark blue', colors: ['f7fbff', 'c6dbef', '6baed6', '2171b5', '08306b'] },
-	{ id: 'greys', label: 'Grayscale', colors: ['000000', 'ffffff'] }
-];
 
 /** What the generator is asked for. */
 export interface Generation {

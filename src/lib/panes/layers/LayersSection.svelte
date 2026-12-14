@@ -2,6 +2,7 @@
 	import LayersPane from './LayersPane.svelte';
 	import { move, segmentsFrom, type Range } from './move';
 	import { composition } from '../../map/composition.svelte';
+	import { colouring } from '../../state/colouring.svelte';
 	import { style } from '../../state/style.svelte';
 	import { workbench } from '../../state/workbench.svelte';
 
@@ -24,9 +25,11 @@
 <LayersPane
 	rows={composition.rows}
 	sources={composition.sources}
+	choosing={(source, layer) => colouring.holds(source, layer)}
 	actions={{
 		setHidden: (graph, path, hidden) => void style.setHidden(graph, path, hidden).then(() => workbench.refresh()),
 		setOverride: (graph, layer, patch) => void style.setLayerFor(graph, layer, patch),
+		colour: (graph, source, layer, trigger) => void colouring.toggle({ graph, source, layer, trigger }),
 		select: (graph) => void workbench.select(graph),
 		reorder: (range, at) => void reorder(range, at)
 	}}
