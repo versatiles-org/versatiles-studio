@@ -5,24 +5,9 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { FakeCore, OSM_PROJECT, type Answers } from './core';
-import { SHOTS, expectAllAnswered, open } from './harness';
+import { SHOTS, expectAllAnswered, open, openWorkbench } from './harness';
 
 test.skip(!!process.env.OFFLINE, 'draws tiles from download.versatiles.org');
-
-/** Opens the workbench on the OSM project, and waits until the map has drawn tiles from the server. */
-async function openWorkbench(page: Page, answers: Answers = {}): Promise<FakeCore> {
-	const core = new FakeCore({ ...OSM_PROJECT, ...answers });
-	const tiles = page.waitForResponse(
-		(response) => /\/tiles\/osm\/\d+\/\d+\/\d+/.test(response.url()) && response.ok(),
-		{
-			timeout: 30_000
-		}
-	);
-	await open(page, '/', 'window-1', core);
-	await tiles;
-	await expect(page.getByRole('heading', { name: /INSPECTOR/i })).toBeVisible();
-	return core;
-}
 
 /** A computed style of the first element a locator finds. */
 const styleOf = (page: Page, selector: string, property: string) =>

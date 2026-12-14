@@ -9,7 +9,7 @@
  */
 
 import { expect, type Page } from '@playwright/test';
-import { FakeCore } from './core';
+import { FakeCore, OSM_PROJECT, type Answers } from './core';
 
 /** The window labels the core gives its windows (`src-tauri/src/windows.rs`). */
 export const LAUNCHER = 'window-launcher';
@@ -98,6 +98,21 @@ export async function open(page: Page, path: '/landing.html' | '/', label: strin
 export async function openLauncher(page: Page, core = new FakeCore()): Promise<FakeCore> {
 	await open(page, '/landing.html', LAUNCHER, core);
 	await expect(page.getByRole('heading', { name: 'VersaTiles Studio' })).toBeVisible();
+	return core;
+}
+
+/** Opens the workbench on the OSM project, and waits until the map has drawn tiles from the server. */
+export async function openWorkbench(page: Page, answers: Answers = {}): Promise<FakeCore> {
+	const core = new FakeCore({ ...OSM_PROJECT, ...answers });
+	const tiles = page.waitForResponse(
+		(response) => /\/tiles\/osm\/\d+\/\d+\/\d+/.test(response.url()) && response.ok(),
+		{
+			timeout: 30_000
+		}
+	);
+	await open(page, '/', 'window-1', core);
+	await tiles;
+	await expect(page.getByRole('heading', { name: /INSPECTOR/i })).toBeVisible();
 	return core;
 }
 

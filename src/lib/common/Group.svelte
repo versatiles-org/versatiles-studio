@@ -16,12 +16,16 @@
 	// real `aria-expanded`, the same shape as a pane's header one level in - and `summary` is what the
 	// folded group says about itself in one line. The crop is the case: four numbers nobody needs to
 	// see once they are set.
+	//
+	// **A group may fill.** `fill` takes the height its container leaves and scrolls what it holds under
+	// a heading that stays: the list in a dialog of a fixed height, which is as tall empty as full.
 	let {
 		title,
 		open = true,
 		onToggle,
 		summary = null,
 		action,
+		fill = false,
 		children
 	}: {
 		title: string;
@@ -33,6 +37,8 @@
 		summary?: string | null;
 		/** A `.quiet` button acting on the whole group, rendered beside the heading. */
 		action?: Snippet;
+		/** Takes the room its container leaves, and scrolls inside it. */
+		fill?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -40,7 +46,7 @@
 	const id = $derived(`group-${title.toLowerCase().replace(/\s+/g, '-')}`);
 </script>
 
-<section class="group">
+<section class="group" class:fill>
 	<h3>
 		{#if onToggle}
 			<button
@@ -114,5 +120,18 @@
 		flex-direction: column;
 		gap: var(--gap-group);
 		min-width: 0;
+	}
+
+	/* From nothing up, so how tall it is depends on the room and never on what is in it. */
+	.fill {
+		flex: 1 1 0;
+		min-height: 0;
+
+		.body {
+			flex: 1 1 0;
+			min-height: 0;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
 	}
 </style>

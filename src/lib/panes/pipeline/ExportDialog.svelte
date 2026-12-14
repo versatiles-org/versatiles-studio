@@ -130,20 +130,29 @@
 	/// Layer counts are a tile's worth, not the file's, so they are given as such rather than as a
 	/// total nobody measured.
 	const features = $derived(produces?.layers.reduce((sum, layer) => sum + layer.featureCount, 0) ?? 0);
+
+	/// What heads the list: a dash while nobody knows, and "no layers" for an image, which has none.
+	const layersTitle = $derived.by(() => {
+		if (!produces) return 'Layers: –';
+		const layers = produces.layers.length;
+		if (layers === 0) return 'No layers in the sampled tile';
+		return `${layers === 1 ? '1 layer' : `${layers} layers`}, ${features} features in the sampled tile`;
+	});
 </script>
 
-<Modal title="Export {name}" width="32rem" onClose={onCancel}>
+<!-- **One height, whatever is known yet** (the invariant in docs/ui.md). The preview arrives after the
+     dialog is up, and it used to more than double the dialog's height under the pointer: every row is
+     there from the start, with a dash for what is not known, and the layers take the room left over. -->
+<Modal title="Export {name}" width="32rem" height="35rem" onClose={onCancel}>
 	<dl class="facts">
-		{#if produces}
-			<dt>Produces</dt>
-			<dd>{produces.info.tileFormat} · zoom {produces.info.minZoom}-{produces.info.maxZoom}</dd>
-			{#if produces.info.bbox}
-				<dt>Extent</dt>
-				<dd class="mono truncate" title={produces.info.bbox.join(', ')}>
-					{produces.info.bbox.map((n) => n.toFixed(2)).join(', ')}
-				</dd>
-			{/if}
-		{/if}
+		<dt>Produces</dt>
+		<dd>
+			{#if produces}{produces.info.tileFormat} · zoom {produces.info.minZoom}-{produces.info.maxZoom}{:else}–{/if}
+		</dd>
+		<dt>Extent</dt>
+		<dd class="mono truncate" title={produces?.info.bbox?.join(', ')}>
+			{produces?.info.bbox?.map((n) => n.toFixed(2)).join(', ') ?? '–'}
+		</dd>
 		<dt>Writes</dt>
 		<dd>
 			{#if narrowing.length === 0}
@@ -166,43 +175,41 @@
 		     format above, and the one that decides how big the file is. -->
 		<dt><label for="export-compression">Compression</label></dt>
 		<dd>
-			<select id="export-compression" bind:value={compression} disabled={fixedEncoding}>
+			<!-- **The control says who decided**, rather than a line under it that comes and goes. -->
+			<select
+				id="export-compression"
+				value={fixedEncoding ? 'fixed' : compression}
+				onchange={(event) => (compression = event.currentTarget.value as Compression)}
+				disabled={fixedEncoding}
+			>
+				{#if fixedEncoding}<option value="fixed">Set by MBTiles</option>{/if}
 				<option value="source">Keep as produced</option>
 				<option value="uncompressed">None</option>
 				<option value="gzip">Gzip</option>
 				<option value="brotli">Brotli</option>
 				<option value="zstd">Zstd</option>
 			</select>
-			{#if fixedEncoding}
-				<Note>MBTiles sets its own.</Note>
-			{/if}
 		</dd>
 	</dl>
 
-	{#if produces && produces.layers.length > 0}
-		<!-- Probed from one tile, so the counts are that tile's. Said here rather than left to be
-		     inferred from a number that looks like a total and is not. A group of the kit (S13): its
-		     heading is sentence case like every heading inside a dialog or a pane. -->
-		<Group
-			title="{produces.layers.length === 1
-				? '1 layer'
-				: `${produces.layers.length} layers`}, {features} features in the sampled tile"
-		>
-			<ul class="layers">
-				{#each produces.layers as layer (layer.name)}
-					<li>
-						<span class="name truncate" title={layer.name}>{layer.name}</span>
-						<span class="count">{layer.featureCount}</span>
-						{#if layer.propertyKeys.length > 0}
-							<span class="keys truncate" title={layer.propertyKeys.join(', ')}>
-								{layer.propertyKeys.join(', ')}
-							</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</Group>
-	{/if}
+	<!-- Probed from one tile, so the counts are that tile's. Said here rather than left to be inferred
+	     from a number that looks like a total and is not. A group of the kit (S13): its heading is
+	     sentence case like every heading inside a dialog or a pane. -->
+	<Group title={layersTitle} fill>
+		<ul class="layers">
+			{#each produces?.layers ?? [] as layer (layer.name)}
+				<li>
+					<span class="name truncate" title={layer.name}>{layer.name}</span>
+					<span class="count">{layer.featureCount}</span>
+					{#if layer.propertyKeys.length > 0}
+						<span class="keys truncate" title={layer.propertyKeys.join(', ')}>
+							{layer.propertyKeys.join(', ')}
+						</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</Group>
 
 	<!-- Directly above the button that commits the run, which is the only place it can change a
 		     decision. `aria-live` because the answer arrives while this is open, replacing the button
@@ -243,10 +250,6 @@
 	/* The facts are the kit's; what is this dialog's own is the layer list and the cost line. */
 	.layers {
 		min-width: 0;
-		/* A graph with twenty layers must not push the button that commits off the screen. */
-		max-height: 14rem;
-		overflow-y: auto;
-		overscroll-behavior: contain;
 		font-size: var(--text-sm);
 
 		li {
@@ -280,8 +283,11 @@
 		gap: var(--space-1);
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--rule);
-		/* Two lines' worth, so the buttons under it do not move when the answer lands. */
-		min-height: 3.2em;
+		/* One height for the button, the answer and a refusal, which scrolls when it is a long one: the
+		   dialog cannot grow for it, and the layers above must not shrink for it either. */
+		flex: none;
+		height: 4.5rem;
+		overflow-y: auto;
 
 		/* The column stretches its children; the button is a control and takes its own width. */
 		button {

@@ -149,6 +149,8 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: var(--space-2);
+		/* At the foot of a dialog taller than what is in it, and so always in the same place. */
+		margin-top: auto;
 
 		/* A dialog has room the panes do not, and these are the buttons it is asking about - so they
 		   are bigger than `.button`'s compact default rather than the same size as a pane's export
