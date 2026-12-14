@@ -502,6 +502,12 @@ pub fn is_pipeline(path: &std::path::Path) -> bool {
 /// optional, so nothing else would put them in front of anyone, and an empty one keeps the pipeline
 /// from being built - and failing - until it has been filled in.
 ///
+/// Every image gets `level_min=0` (#40): the operation's default is its native zoom level alone, and an
+/// opened image was gone as soon as anyone zoomed out. **Not `| raster_overview`**, which upstream
+/// recommends and which is several times faster for an export: it builds every tile below the one
+/// asked for, so the first view of a 24000 px scan took more than the server's 15 seconds, where this
+/// reads the image once per tile.
+///
 /// **Never fails.** A header that cannot be read - a missing file, a binary one - leaves a node
 /// with the parameters unset, which is exactly the state the import card said to expect. The
 /// failure is worth reporting when the pipeline runs, not instead of building it.
@@ -511,11 +517,12 @@ pub fn read_node(kind: &ImportKind, path: &str) -> String {
 		return String::new();
 	};
 	if operation == "from_gdal_raster" {
-		let missing: Vec<(&str, &str)> = unplaced(std::path::Path::new(path))
+		let mut extra: Vec<(&str, &str)> = unplaced(std::path::Path::new(path))
 			.iter()
 			.map(|key| (*key, ""))
 			.collect();
-		return crate::vpl::read_node_with(operation, path, &missing);
+		extra.push(("level_min", "0"));
+		return crate::vpl::read_node_with(operation, path, &extra);
 	}
 	if operation != "from_csv" {
 		return crate::vpl::read_node(operation, path);
@@ -1128,7 +1135,10 @@ mod tests {
 		std::fs::copy(fixtures.join("farmland.jpg"), &image)?;
 		assert_eq!(
 			properties(),
-			(vec!["filename".into(), "crs".into(), "bounds".into()], 2)
+			(
+				vec!["filename".into(), "crs".into(), "bounds".into(), "level_min".into()],
+				2
+			)
 		);
 
 		let placed = read_node(&kind, &image.to_string_lossy())
@@ -1139,7 +1149,8 @@ mod tests {
 		let runtime = versatiles::runtime::create_runtime();
 		let source = crate::preview::build(&runtime, document.to_pipeline(), &dir).await?;
 		// The extent is that of the tiles, so it reaches a little past the image.
-		let [west, south, east, north] = crate::analysis::describe(&source, "preview").await?.bbox.unwrap();
+		let info = crate::analysis::describe(&source, "preview").await?;
+		let [west, south, east, north] = info.bbox.unwrap();
 		assert!(
 			west <= 13.0 && south <= 52.0 && east >= 13.2 && north >= 52.1,
 			"{west} {south} {east} {north}"
@@ -1149,11 +1160,25 @@ mod tests {
 			"{west} {south} {east} {north}"
 		);
 
+		// Below its native level too, so that it is still there when the map is zoomed out (#40). Not asked
+		// at zoom 0, where an image this small is less than a pixel.
+		assert!(
+			info.min_zoom == 0 && info.max_zoom > 5,
+			"{}-{}",
+			info.min_zoom,
+			info.max_zoom
+		);
+		let out = versatiles_core::TileCoord::from_geo(13.1, 52.05, info.max_zoom - 3)?;
+		assert!(source.tile(&out).await?.is_some(), "nothing is drawn at {out:?}");
+
 		std::fs::copy(fixtures.join("farmland.jgw"), dir.join("plan.jgw"))?;
-		assert_eq!(properties(), (vec!["filename".into(), "crs".into()], 1));
+		assert_eq!(
+			properties(),
+			(vec!["filename".into(), "crs".into(), "level_min".into()], 1)
+		);
 
 		std::fs::copy(fixtures.join("farmland.jpg.aux.xml"), dir.join("plan.jpg.aux.xml"))?;
-		assert_eq!(properties(), (vec!["filename".into()], 0));
+		assert_eq!(properties(), (vec!["filename".into(), "level_min".into()], 0));
 		Ok(())
 	}
 
