@@ -80,6 +80,21 @@ export type Into = 'current' | 'new';
 const filename = (source: string) => source.split(/[/\\]/).pop() || source;
 
 /**
+ * What to say of a file that opened into a node with something left to fill in.
+ *
+ * An image without a position is the one the core leaves *empty* parameters for, rather than unset
+ * ones (#38). Each of them has a diagnostic of its own on the card, and neither says what they are
+ * both for.
+ */
+function incomplete(source: string, opened: DocumentView): string {
+	const empty = (opened.pipeline.nodes[0]?.properties ?? [])
+		.filter(({ value }) => value.kind === 'single' && value.value === '')
+		.map(({ key }) => key);
+	if (empty.length === 0) return opened.diagnostics[0].message;
+	return `${filename(source)} does not say where on the map it is. Fill in its ${empty.join(' and ')}.`;
+}
+
+/**
  * Every way in this build has (S3.2).
  *
  * Build-time information about the binary, so it is fetched once - and fetched rather than written
@@ -687,8 +702,8 @@ export const workbench = {
 				// header named its coordinate columns arrives with them already set (S3.4), so asking the
 				// kind - which needs them for every CSV - would tell someone to fill in fields that are
 				// filled in. The form is already showing whatever is missing (C2, C4); this only says so
-				// where the eye already is.
-				if (opened.diagnostics.length > 0) return status.fail(opened.diagnostics[0].message);
+				// where the eye already is - until the graph has been built, which is when it is.
+				if (opened.diagnostics.length > 0) return status.fail(incomplete(source, opened), opened.graph);
 			}
 			await this.refresh();
 		} catch (error) {

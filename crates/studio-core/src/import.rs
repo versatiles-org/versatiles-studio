@@ -498,6 +498,10 @@ pub fn is_pipeline(path: &std::path::Path) -> bool {
 /// unambiguous, and the delimiter and the decimal separator are recorded when they are not the
 /// default (S3.4, E2, #32).
 ///
+/// An image that does not say where it is gets the parameters that would, empty (#38): they are
+/// optional, so nothing else would put them in front of anyone, and an empty one keeps the pipeline
+/// from being built - and failing - until it has been filled in.
+///
 /// **Never fails.** A header that cannot be read - a missing file, a binary one - leaves a node
 /// with the parameters unset, which is exactly the state the import card said to expect. The
 /// failure is worth reporting when the pipeline runs, not instead of building it.
@@ -506,6 +510,13 @@ pub fn read_node(kind: &ImportKind, path: &str) -> String {
 	let Some(operation) = &kind.operation else {
 		return String::new();
 	};
+	if operation == "from_gdal_raster" {
+		let missing: Vec<(&str, &str)> = unplaced(std::path::Path::new(path))
+			.iter()
+			.map(|key| (*key, ""))
+			.collect();
+		return crate::vpl::read_node_with(operation, path, &missing);
+	}
 	if operation != "from_csv" {
 		return crate::vpl::read_node(operation, path);
 	}
@@ -528,6 +539,26 @@ pub fn read_node(kind: &ImportKind, path: &str) -> String {
 		extra.push(("decimal_separator", ","));
 	}
 	crate::vpl::read_node_with(operation, path, &extra)
+}
+
+/// The parameters an image needs before it can be put on a map, which are none for one that is
+/// georeferenced - in the file itself, in a world file or in a `.aux.xml` beside it.
+///
+/// The same two questions `from_gdal_raster` asks GDAL before it reads anything. `bounds` stands for
+/// `geo_transform` too: it is the one a person can read off a map.
+fn unplaced(path: &std::path::Path) -> Vec<&'static str> {
+	// Not a file GDAL reads: the build says so, and says why.
+	let Ok(dataset) = gdal::Dataset::open(path) else {
+		return Vec::new();
+	};
+	let mut missing = Vec::new();
+	if dataset.spatial_ref().is_err() {
+		missing.push("crs");
+	}
+	if dataset.geo_transform().is_err() {
+		missing.push("bounds");
+	}
+	missing
 }
 
 #[cfg(test)]
@@ -1070,6 +1101,59 @@ mod tests {
 			(-180.0..=180.0).contains(&bbox[0]) && (-90.0..=90.0).contains(&bbox[1]),
 			"the extent is not in degrees, so PROJ did not transform it: {bbox:?}"
 		);
+		Ok(())
+	}
+
+	/// A scan says what it looks like and not where it is (#38). Each of the two is asked for only when
+	/// it is missing: a world file gives the position and not the coordinate system it is in.
+	/// Filled in, it draws there.
+	#[tokio::test]
+	async fn an_image_without_a_position_asks_for_one() -> anyhow::Result<()> {
+		let Some(kind) = kinds().into_iter().find(|kind| kind.id == "raster") else {
+			return Ok(());
+		};
+		let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+		let dir = crate::testing::dir("unplaced");
+		let image = dir.join("plan.jpg");
+		let properties = || {
+			let document = crate::vpl::Document::parse(read_node(&kind, &image.to_string_lossy())).unwrap();
+			let keys: Vec<String> = document.pipeline().nodes[0]
+				.properties
+				.iter()
+				.map(|p| p.key.clone())
+				.collect();
+			(keys, crate::vpl::validate(&document).len())
+		};
+
+		std::fs::copy(fixtures.join("farmland.jpg"), &image)?;
+		assert_eq!(
+			properties(),
+			(vec!["filename".into(), "crs".into(), "bounds".into()], 2)
+		);
+
+		let placed = read_node(&kind, &image.to_string_lossy())
+			.replace("crs=''", "crs=4326")
+			.replace("bounds=''", "bounds='13.0,52.0,13.2,52.1'");
+		let document = crate::vpl::Document::parse(&placed)?;
+		assert!(crate::vpl::validate(&document).is_empty(), "{placed}");
+		let runtime = versatiles::runtime::create_runtime();
+		let source = crate::preview::build(&runtime, document.to_pipeline(), &dir).await?;
+		// The extent is that of the tiles, so it reaches a little past the image.
+		let [west, south, east, north] = crate::analysis::describe(&source, "preview").await?.bbox.unwrap();
+		assert!(
+			west <= 13.0 && south <= 52.0 && east >= 13.2 && north >= 52.1,
+			"{west} {south} {east} {north}"
+		);
+		assert!(
+			east - west < 1.0 && north - south < 1.0,
+			"{west} {south} {east} {north}"
+		);
+
+		std::fs::copy(fixtures.join("farmland.jgw"), dir.join("plan.jgw"))?;
+		assert_eq!(properties(), (vec!["filename".into(), "crs".into()], 1));
+
+		std::fs::copy(fixtures.join("farmland.jpg.aux.xml"), dir.join("plan.jpg.aux.xml"))?;
+		assert_eq!(properties(), (vec!["filename".into()], 0));
 		Ok(())
 	}
 

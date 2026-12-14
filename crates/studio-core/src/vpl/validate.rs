@@ -17,7 +17,7 @@
 //! [vt#224]: https://github.com/versatiles-org/versatiles-rs/issues/224
 
 use super::operations::registry as operations;
-use super::{Document, Pipeline, Span};
+use super::{Document, Pipeline, Span, Value};
 
 /// A problem with a position, ready for the editor to underline.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -38,7 +38,8 @@ pub fn validate(document: &Document) -> Vec<Diagnostic> {
 		.into_iter()
 		.map(|problem| Diagnostic {
 			span: locate(document.pipeline(), &problem.path, problem.property.as_deref()),
-			message: suggest(&problem.message),
+			message: unfilled(document.pipeline(), &problem.path, problem.property.as_deref())
+				.unwrap_or_else(|| suggest(&problem.message)),
 		})
 		.collect();
 	out.sort_by_key(|d| d.span.start);
@@ -62,6 +63,22 @@ fn locate(pipeline: &Pipeline, path: &[usize], property: Option<&str>) -> Span {
 		.iter()
 		.find(|p| p.key == key)
 		.map_or(node.name_span, |p| p.key_span)
+}
+
+/// What to say of a parameter that is written and empty, which is a field waiting to be filled in.
+///
+/// An import writes one for what a file does not say about itself (see
+/// [`import::read_node`](crate::import::read_node)). Upstream is right to refuse it and can only
+/// refuse it as a bad value; that nothing has been entered yet is the more useful thing to read.
+fn unfilled(pipeline: &Pipeline, path: &[usize], property: Option<&str>) -> Option<String> {
+	let node = pipeline.at_path(path)?;
+	let property = node.properties.iter().find(|p| Some(p.key.as_str()) == property)?;
+	match &property.value {
+		Value::Single(value) if value.value.trim().is_empty() => {
+			Some(format!("'{}' needs a value for '{}'", node.name, property.key))
+		}
+		_ => None,
+	}
 }
 
 /// Adds "did you mean `x`?" when a name is nearly one that exists.
@@ -228,6 +245,28 @@ mod tests {
 			!diagnose("from_debug format=notaformat").is_empty(),
 			"upstream refuses this, so the editor should say so"
 		);
+	}
+
+	/// A field that is there and empty asks to be filled in. Upstream reads the nothing in it as a
+	/// value, and says of an empty `crs` that "EPSG code '' is not a whole number" - true, and no help
+	/// to someone looking at a field an import has just put in front of them (#38).
+	#[test]
+	fn an_empty_value_is_asked_for_rather_than_refused() {
+		let source = "from_gdal_raster filename=plan.jpg crs='' bounds=''";
+		let found = validate(&Document::parse(source).unwrap());
+		let said: Vec<_> = found
+			.iter()
+			.map(|d| (&source[d.span.start..d.span.end], d.message.as_str()))
+			.collect();
+		assert_eq!(
+			said,
+			[
+				("crs", "'from_gdal_raster' needs a value for 'crs'"),
+				("bounds", "'from_gdal_raster' needs a value for 'bounds'"),
+			]
+		);
+		// A value that is there and wrong is upstream's to explain.
+		assert!(diagnose("from_gdal_raster filename=a.jpg crs=x")[0].contains("not a whole number"));
 	}
 
 	/// A pipeline reads and then transforms; both halves of that rule are checked.

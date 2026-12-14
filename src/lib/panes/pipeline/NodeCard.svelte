@@ -251,6 +251,7 @@
 				help={field ? contentFor(property.key, field) : undefined}
 				suggestions={options(property.key, field?.control)}
 				{setting}
+				placeholder={valueText(property) === '' ? 'needs a value' : undefined}
 				onCommit={(raw) => commit(property, raw)}
 				onRemove={field?.required ? undefined : () => onRemove(property.span)}
 			/>

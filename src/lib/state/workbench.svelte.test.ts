@@ -286,7 +286,35 @@ describe('opening a file', () => {
 		ipc.addGraph.mockResolvedValue(doc(1, 'x', [{ message: 'lon_column is not set' }]));
 		await workbench.open('/data/x.csv');
 
-		expect(calls).toContain('status.fail(lon_column is not set)');
+		expect(calls).toContain('status.fail(lon_column is not set) of 1');
+		expect(calls).not.toContain('preview.refresh');
+	});
+
+	// A scan: its card asks for two things, and the bar says what they are for (#38). Said of the graph,
+	// so that it goes once the image has been placed and drawn.
+	it('says that an image has no position, and what would give it one', async () => {
+		const empty = (key: string) => ({ key, value: { kind: 'single', value: '' } });
+		ipc.importOpening.mockResolvedValue({ refused: null, kind: { id: 'raster', operation: 'from_gdal_raster' } });
+		ipc.importReadNode.mockResolvedValue("from_gdal_raster filename=plan.jpg crs='' bounds=''");
+		ipc.addGraph.mockResolvedValue({
+			...doc(1, 'plan', [{ message: "'from_gdal_raster' needs a value for 'crs'" }]),
+			pipeline: {
+				nodes: [
+					{
+						properties: [
+							{ key: 'filename', value: { kind: 'single', value: 'plan.jpg' } },
+							empty('crs'),
+							empty('bounds')
+						]
+					}
+				]
+			}
+		});
+		await workbench.open('/maps/plan.jpg');
+
+		expect(calls).toContain(
+			'status.fail(plan.jpg does not say where on the map it is. Fill in its crs and bounds.) of 1'
+		);
 		expect(calls).not.toContain('preview.refresh');
 	});
 });
