@@ -246,8 +246,10 @@ pub async fn set_graph(
 	// over it. An edit keeps the file and simply makes it dirty.
 	if kind == Some(EditKind::Replaced) {
 		graph.file = None;
+		graph.overwrite(document);
+	} else {
+		graph.edit(document);
 	}
-	graph.document = document;
 	let text = graph.document.text().to_string();
 
 	// The caller says where the edit came from, because only it knows: the same command carries a
@@ -280,7 +282,9 @@ pub async fn format_graph(
 		});
 	};
 
-	graph.document.format();
+	let mut document = graph.document.clone();
+	document.format();
+	graph.edit(document);
 	let text = graph.document.text().to_string();
 
 	// `Replaced` rather than a keystroke: this changes the whole document at once, and merging it
@@ -340,7 +344,7 @@ async fn step(window: &tauri::Window, state: State<'_, AppState>, back: bool) ->
 				// The graph was removed after the edit was recorded; nothing to restore into.
 				return Ok(None);
 			};
-			graph.document = document;
+			graph.restore(document);
 			let graph = project.graphs.get(id).expect("just restored");
 			Ok(Some(Restored::Graph(DocumentView::of(graph, &project.history))))
 		}
@@ -791,10 +795,11 @@ pub async fn save_vpl(
 	// **The document becomes what was written**, or the editor would show absolute paths while the
 	// file on disk holds relative ones - and `dirty` is a comparison against the saved text, so a
 	// document left as it was would read as unsaved the moment it was saved.
-	entry.document = studio_core::vpl::Document::parse(&anchored).map_err(|error| VplError {
+	let written = studio_core::vpl::Document::parse(&anchored).map_err(|error| VplError {
 		message: error.message,
 		span: error.span,
 	})?;
+	entry.edit(written);
 	entry.file = Some((file, anchored));
 
 	let entry = project.graphs.get(graph).expect("just saved");

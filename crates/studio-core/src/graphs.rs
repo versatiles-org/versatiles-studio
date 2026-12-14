@@ -17,10 +17,10 @@
 //! [Q32]: ../../docs/decisions.md
 
 use crate::export::Bounds;
-use crate::vpl::Document;
+use crate::vpl::{Document, follow};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use versatiles_pipeline::vpl::VPLPipeline;
 
@@ -84,6 +84,9 @@ fn count(pipeline: &VPLPipeline) -> u32 {
 pub struct Graph {
 	pub id: GraphId,
 	pub name: String,
+	/// The VPL. **Changed through [`edit`](Self::edit), [`overwrite`](Self::overwrite) and
+	/// [`restore`](Self::restore)**, never assigned: the switches name operations by where they are, so
+	/// text put here without them switches off whatever is at that place in the new one.
 	pub document: Document,
 	/// Path and the text as last saved, so "is there anything to save" is answered by comparison
 	/// rather than by a flag someone has to remember to set.
@@ -93,6 +96,9 @@ pub struct Graph {
 	pub enabled: bool,
 	/// Nodes switched off inside it (Q49) - durable, see [`GraphInfo::disabled`].
 	pub disabled: BTreeSet<Vec<usize>>,
+	/// Switched-off operations an edit took out, by the text they were in and their place in it - for
+	/// [`restore`](Self::restore). The undo stack holds texts, and a text does not say what was off.
+	lost: HashMap<String, BTreeSet<Vec<usize>>>,
 	/// The bbox and zoom range an export of this graph is narrowed to (F2, S5.2).
 	///
 	/// **On the graph, not on the export dialog.** A crop is something you arrive at by looking at
@@ -104,6 +110,49 @@ pub struct Graph {
 }
 
 impl Graph {
+	/// Puts an edited document in place of the one there is, and moves the switches along with their
+	/// operations ([`vpl::follow`](crate::vpl::follow)).
+	pub fn edit(&mut self, document: Document) {
+		let moved = if self.disabled.is_empty() {
+			BTreeMap::new()
+		} else {
+			follow(self.document.pipeline(), document.pipeline())
+		};
+		self.put(document, &moved);
+	}
+
+	/// Puts another pipeline in place of the one there is, with everything in it switched on.
+	///
+	/// Not an edit: an operation of the same name in a file just opened is not the one switched off.
+	pub fn overwrite(&mut self, document: Document) {
+		self.put(document, &BTreeMap::new());
+	}
+
+	/// Puts back a document this graph had before - undo, and redo.
+	///
+	/// The switches are not on the undo stack, so one changed since stays as it is now. An operation
+	/// that comes back with the text has no state now, and takes the one it left with.
+	pub fn restore(&mut self, document: Document) {
+		let back = self.lost.get(document.text()).cloned().unwrap_or_default();
+		self.edit(document);
+		self.disabled.extend(back);
+	}
+
+	fn put(&mut self, document: Document, moved: &BTreeMap<Vec<usize>, Vec<usize>>) {
+		// The first operation has no switch of its own (see `set_node_enabled`), so one that became the first
+		// when those before it were taken out could not be switched on again by anybody.
+		let (kept, lost): (BTreeSet<_>, BTreeSet<_>) = std::mem::take(&mut self.disabled)
+			.into_iter()
+			.partition(|path| moved.get(path).is_some_and(|there| there != &[0]));
+		if lost.is_empty() {
+			self.lost.remove(self.document.text());
+		} else {
+			self.lost.insert(self.document.text().to_string(), lost);
+		}
+		self.disabled = kept.iter().map(|path| moved[path].clone()).collect();
+		self.document = document;
+	}
+
 	#[must_use]
 	pub fn info(&self) -> GraphInfo {
 		let nodes = u32::try_from(self.document.pipeline().count()).unwrap_or(u32::MAX);
@@ -218,6 +267,7 @@ impl Graphs {
 			file,
 			enabled: true,
 			disabled: BTreeSet::new(),
+			lost: HashMap::new(),
 			crop: Bounds::default(),
 		});
 		id
@@ -765,11 +815,105 @@ mod tests {
 		let id = graphs.add("a", doc(saved), Some((PathBuf::from("/tmp/a.vpl"), saved.to_string())));
 		assert!(!graphs.get(id).unwrap().info().dirty);
 
-		graphs.get_mut(id).unwrap().document = doc("from_debug format=webp");
+		graphs.get_mut(id).unwrap().edit(doc("from_debug format=webp"));
 		assert!(graphs.get(id).unwrap().info().dirty);
 
 		// A graph with no file is dirty from the start: somewhere to save, nowhere it has been.
 		let unsaved = graphs.add("b", doc(saved), None);
 		assert!(graphs.get(unsaved).unwrap().info().dirty);
+	}
+
+	const CHAIN: &str = "from_debug format=png | raster_flatten | raster_overview level=2";
+
+	/// A graph of `CHAIN` with its `raster_overview` switched off.
+	fn without_overview() -> (Graphs, GraphId) {
+		let mut graphs = graphs();
+		let id = graphs.add("a", doc(CHAIN), None);
+		graphs.set_node_enabled(id, &[2], false).unwrap();
+		(graphs, id)
+	}
+
+	fn running(graph: &Graph) -> Vec<String> {
+		let pipeline = graph.to_pipeline().unwrap();
+		pipeline.pipeline.iter().map(|node| node.name.clone()).collect()
+	}
+
+	/// **The switch was on a place, not on an operation.** With one more operation before it, the place was
+	/// its neighbour's - which stopped running, while the one switched off ran again.
+	#[test]
+	fn a_switch_stays_with_its_operation() {
+		let (mut graphs, id) = without_overview();
+		let graph = graphs.get_mut(id).unwrap();
+
+		let mut more = graph.document.clone();
+		let head = more.pipeline().nodes[0].name_span;
+		more.insert_after(head, "raster_levels").unwrap();
+		graph.edit(more);
+		assert_eq!(running(graph), ["from_debug", "raster_levels", "raster_flatten"]);
+
+		let mut fewer = graph.document.clone();
+		let flatten = fewer.pipeline().nodes[2].name_span;
+		fewer.remove_node(flatten).unwrap();
+		graph.edit(fewer);
+		assert_eq!(running(graph), ["from_debug", "raster_levels"]);
+
+		let mut laid_out = graph.document.clone();
+		laid_out.format();
+		graph.edit(laid_out);
+		assert_eq!(running(graph), ["from_debug", "raster_levels"]);
+	}
+
+	#[test]
+	fn a_switch_goes_with_its_operation_and_comes_back_with_it() {
+		let (mut graphs, id) = without_overview();
+		let graph = graphs.get_mut(id).unwrap();
+
+		graph.edit(doc("from_debug format=png | raster_flatten"));
+		assert!(graph.disabled.is_empty());
+		graph.restore(doc(CHAIN));
+		assert_eq!(running(graph), ["from_debug", "raster_flatten"]);
+	}
+
+	/// Flipping a switch is not an edit, so there is nothing about it to undo.
+	#[test]
+	fn undoing_an_edit_leaves_a_switch_as_it_is_now() {
+		let (mut graphs, id) = without_overview();
+		let graph = graphs.get_mut(id).unwrap();
+		graph.edit(doc(
+			"from_debug format=png | raster_levels | raster_flatten | raster_overview level=2",
+		));
+
+		graphs.set_node_enabled(id, &[3], true).unwrap();
+		graphs.set_node_enabled(id, &[2], false).unwrap();
+		let graph = graphs.get_mut(id).unwrap();
+		graph.restore(doc(CHAIN));
+		assert_eq!(running(graph), ["from_debug", "raster_overview"]);
+	}
+
+	/// Nobody could switch it on again: the first operation has no switch.
+	#[test]
+	fn an_operation_that_becomes_the_first_is_switched_on() {
+		let mut graphs = graphs();
+		let id = graphs.add("a", doc("from_debug | from_color | raster_flatten"), None);
+		graphs.set_node_enabled(id, &[1], false).unwrap();
+		let graph = graphs.get_mut(id).unwrap();
+
+		graph.edit(doc("from_color | raster_flatten"));
+		assert_eq!(running(graph), ["from_color", "raster_flatten"]);
+	}
+
+	#[test]
+	fn another_pipeline_starts_with_everything_switched_on() {
+		let (mut graphs, id) = without_overview();
+		let graph = graphs.get_mut(id).unwrap();
+
+		graph.overwrite(doc("from_color | raster_overview level=2"));
+		assert_eq!(running(graph), ["from_color", "raster_overview"]);
+		graph.restore(doc(CHAIN));
+		assert_eq!(
+			running(graph),
+			["from_debug", "raster_flatten"],
+			"undone, it is as it was"
+		);
 	}
 }

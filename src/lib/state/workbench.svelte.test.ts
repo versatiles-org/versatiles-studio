@@ -86,10 +86,12 @@ vi.mock('./document.svelte', () => ({
 		update: note('document.update')
 	}
 }));
+const switches = vi.hoisted(() => ({ off: [] as number[][] }));
 vi.mock('./graphs.svelte', () => ({
 	graphs: {
 		list: [],
 		first: undefined,
+		disabledIn: () => switches.off,
 		refresh: note('graphs.refresh', Promise.resolve()),
 		remove: note('graphs.remove', Promise.resolve(null)),
 		rename: note('graphs.rename', Promise.resolve()),
@@ -483,5 +485,25 @@ describe('undo while a colour is being chosen', () => {
 		await workbench.stepHistory(true);
 		expect(ipc.undo).toHaveBeenCalledOnce();
 		expect(calls).toContain('style.restored');
+	});
+});
+
+describe('typing in a graph with an operation switched off', () => {
+	// The list says which one by its place, and the core moves that along with what is typed before it -
+	// so an unread list showed the switch on the neighbour.
+	it('reads the list again, and leaves it alone otherwise', async () => {
+		const typed = doc(1, 'berlin');
+		state.current = typed;
+		state.graph = 1;
+		ipc.setGraph.mockResolvedValue(typed);
+
+		calls.length = 0;
+		await workbench.typing('from_debug | raster_flatten');
+		expect(calls).not.toContain('graphs.refresh');
+
+		switches.off = [[1]];
+		await workbench.typing('from_debug | raster_levels | raster_flatten');
+		switches.off = [];
+		expect(calls).toContain('graphs.refresh');
 	});
 });

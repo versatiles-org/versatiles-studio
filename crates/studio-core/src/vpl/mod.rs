@@ -21,6 +21,7 @@
 
 mod ast;
 mod expression;
+mod follow;
 mod operations;
 mod validate;
 mod view;
@@ -32,6 +33,7 @@ pub use ast::{Comment, LineCol, Node, Pipeline, Property, Quote, Span, Str, Toke
 pub use expression::{
 	ExpressionCheck, ExpressionProblem, ExpressionReads, ExpressionScope, ExpressionToken, check_expression,
 };
+pub use follow::follow;
 pub use operations::{Control, FieldInfo, OperationInfo, max_sources, min_sources, operations, sources_are_branches};
 // The registry itself stays inside the crate: `suggest` reads a node's declared fields, and
 // `operations()` would rebuild and sort the whole list once per node to answer that.

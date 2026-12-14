@@ -541,13 +541,16 @@ export const workbench = {
 	 * first keystroke while the dot beside the graph's name stayed clean. Refetched on the transition
 	 * rather than on every keystroke: `dirty` flips once per save cycle, so a round trip per character
 	 * to be told nothing changed is a poor trade.
+	 *
+	 * Except in a graph with an operation switched off: the list says which by its place, and the core
+	 * moves that along with every operation typed before it.
 	 */
 	async typing(text: string): Promise<void> {
 		try {
 			const next = await this.setText(text, 'typing');
 			const flipped = document.current?.dirty !== next.dirty;
 			document.update(next);
-			if (flipped) await graphs.refresh();
+			if (flipped || graphs.disabledIn(next.graph).length > 0) await graphs.refresh();
 			await this.refresh();
 		} catch (error) {
 			status.fail(error);
