@@ -110,13 +110,19 @@
 		<Group title="Tile sizes">
 			<div class="toolbar">{@render measure()}</div>
 			<span class="visually-hidden" role="status">{measurement.running ? "Reading every tile's size…" : ''}</span>
-			{#if measurement.error}
-				<Note tone="problem">{measurement.error}</Note>
-			{/if}
-			{#if sizes}
-				{#if stale}
-					<Note tone="aside">Measured before the last change to this source.</Note>
+			<!-- One place for what the button has to say: what it does, that its answer is old, or why
+			     there is none. The figures below it stay put while they are measured again. -->
+			<div class="slot" style:--lines={2}>
+				{#if measurement.error}
+					<Note tone="problem">{measurement.error}</Note>
 				{/if}
+				{#if sizes && stale}
+					<Note tone="aside">Measured before the last change to this source.</Note>
+				{:else if !sizes && !measurement.error}
+					<Note>Measure reads every tile's size from the container's index - seconds, not minutes.</Note>
+				{/if}
+			</div>
+			{#if sizes}
 				<!-- Sizes as stored - compressed, where the container compresses - because that is what
 				     crosses the wire, and what a tile budget is about. -->
 				<dl class="facts">
@@ -200,14 +206,12 @@
 						</tbody>
 					</table>
 				</div>
-			{:else if !measurement.error}
-				<Note>Measure reads every tile's size from the container's index - seconds, not minutes.</Note>
 			{/if}
-			{#if onToggleHeat && !heatOn}
+			{#if onToggleHeat}
 				<!-- Here as well as on the map: this is where the question is asked, and the map is where
 				     the answer is drawn. Only to switch it on - once it is, the map's own button and
-				     legend are where it is looked at and switched off. -->
-				<button type="button" class="link alone" onclick={onToggleHeat}>Show the heat map</button>
+				     legend are where it is looked at and switched off, and this one is faded, not gone. -->
+				<button type="button" class="link alone" disabled={heatOn} onclick={onToggleHeat}>Show the heat map</button>
 			{/if}
 		</Group>
 
@@ -257,25 +261,31 @@
 			<Group title="Layers">
 				<div class="toolbar">{@render read()}</div>
 				<span class="visually-hidden" role="status">{scan.running ? 'Decoding tiles…' : ''}</span>
-				{#if scan.error}
-					<Note tone="problem">{scan.error}</Note>
-				{/if}
-				{#if scan.contents}
-					{#if scanStale}
+				<div class="slot" style:--lines={3}>
+					{#if scan.error}
+						<Note tone="problem">{scan.error}</Note>
+					{/if}
+					{#if scan.contents && scanStale}
 						<Note tone="aside">Read before the last change to this source.</Note>
+					{:else if !scan.contents && !scan.error}
+						<Note>
+							Read layers decodes a sample of the tiles the map draws, splits each layer's bytes and checks them against
+							the spec.
+						</Note>
 					{/if}
+				</div>
+				{#if scan.contents}
 					<LayerShares contents={scan.contents} />
-					{#if scan.contents.sampled}
-						<!-- Disabled rather than gone while reading, so the checks below stay where they are. -->
-						<button type="button" class="link alone" disabled={scan.running} onclick={() => onScan(true)}>
-							Read every tile
-						</button>
-					{/if}
-				{:else if !scan.error}
-					<Note>
-						Read layers decodes a sample of the tiles the map draws, splits each layer's bytes and checks them against
-						the spec.
-					</Note>
+					<!-- Disabled rather than gone, while reading and once every tile is read, so the checks below
+					     stay where they are. -->
+					<button
+						type="button"
+						class="link alone"
+						disabled={scan.running || !scan.contents.sampled}
+						onclick={() => onScan(true)}
+					>
+						Read every tile
+					</button>
 				{/if}
 			</Group>
 

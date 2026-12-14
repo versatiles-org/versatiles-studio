@@ -248,7 +248,7 @@ export const workbench = {
 		try {
 			status.waiting('Reloading the map…');
 			await forgetBuilds();
-			preview.forgetContainers();
+			preview.rereadContainers();
 			await this.syncContainers();
 			await graphs.remountAll(document.graph);
 			// The graph being edited, through the path that also draws its hairlines and settles the

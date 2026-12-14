@@ -424,7 +424,6 @@
 							max={heat.max}
 							opacity={heat.opacity}
 							only={heat.only}
-							measured={!!heatSizes}
 							figures={heatFigures}
 							error={heat.error}
 							onMax={(bytes) => void heat.setMax(bytes)}

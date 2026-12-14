@@ -103,7 +103,7 @@ vi.mock('./preview.svelte', () => ({
 		syncContainers: note('preview.syncContainers', Promise.resolve()),
 		mount: note('preview.mount', Promise.resolve({ vpl: 'from_container filename=x' })),
 		clear: note('preview.clear'),
-		forgetContainers: note('preview.forgetContainers'),
+		rereadContainers: note('preview.rereadContainers'),
 		frameNext: note('preview.frameNext')
 	}
 }));
@@ -169,7 +169,7 @@ describe('reloading the map', () => {
 		expect(calls).toEqual([
 			'status.waiting(Reloading the map…)',
 			'forgetBuilds',
-			'preview.forgetContainers',
+			'preview.rereadContainers',
 			'preview.syncContainers',
 			'graphs.remountAll(2)',
 			'preview.refresh',

@@ -423,6 +423,34 @@ describe('the containers the document reads', () => {
 		expect(opening).toEqual([]);
 	});
 
+	// A reload. What is known about them stays up until the files have answered again, in the same order:
+	// taking them away for that long moved the inspector under whoever was reading it.
+	it('reads them again when asked to, and keeps them until it has', async () => {
+		const both = withNodes(readNode('berlin.mbtiles'), readNode('paris.mbtiles'));
+		const sources = () => preview.containers.map((c) => c.info.source);
+		await preview.syncContainers(both, () => {});
+		ipc.openContainer.mockClear();
+
+		preview.rereadContainers();
+		expect(sources()).toEqual(['berlin.mbtiles', 'paris.mbtiles']);
+		await preview.syncContainers(both, () => expect(sources()).toEqual(['berlin.mbtiles', 'paris.mbtiles']));
+		expect(ipc.openContainer).toHaveBeenCalledTimes(2);
+		expect(sources()).toEqual(['berlin.mbtiles', 'paris.mbtiles']);
+
+		// Once: the next keystroke reads nothing.
+		await preview.syncContainers(both, () => {});
+		expect(ipc.openContainer).toHaveBeenCalledTimes(2);
+	});
+
+	it('drops one that cannot be read again', async () => {
+		const one = withNodes(readNode('berlin.mbtiles'));
+		await preview.syncContainers(one, () => {});
+		preview.rereadContainers();
+		ipc.openContainer.mockRejectedValueOnce(new Error('no such file'));
+		await expect(preview.syncContainers(one, () => {})).rejects.toThrow('no such file');
+		expect(preview.containers).toEqual([]);
+	});
+
 	it('ignores nodes that are not containers, and containers with no filename yet', async () => {
 		await preview.syncContainers(
 			withNodes(

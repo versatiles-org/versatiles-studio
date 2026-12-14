@@ -118,9 +118,15 @@ const called = (control: Locator) =>
  * Does to everything in `root` what may not move anything: points at every control, chooses every
  * option of every select, and flips every switch there and back.
  *
- * Buttons are pointed at and not pressed: what a press does is for the test that knows the button.
+ * Buttons are pointed at and not pressed: what a press does is for the test that knows the button. With
+ * `operate` off, everything is only pointed at.
  */
-export async function stillThroughout(page: Page, root: Locator, except?: string): Promise<void> {
+export async function stillThroughout(
+	page: Page,
+	root: Locator,
+	except?: string,
+	{ operate = true }: { operate?: boolean } = {}
+): Promise<void> {
 	const each = async (selector: string, use: (control: Locator) => Promise<void>) => {
 		const controls = root.locator(selector);
 		for (let index = 0; index < (await controls.count()); index++) {
@@ -142,6 +148,7 @@ export async function stillThroughout(page: Page, root: Locator, except?: string
 			except
 		});
 	});
+	if (!operate) return;
 	await each('select', async (select) => {
 		const name = await called(select);
 		const now = await select.inputValue();

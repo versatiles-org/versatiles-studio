@@ -141,7 +141,7 @@ working, the launcher.
 | Part         | Is                                                                                                                                                                                                                                                                                                                               | Not for                                        |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `.pane-body` | The column a pane's groups stack in: full height, scrolls, `--gap-section` between groups                                                                                                                                                                                                                                        | Anything outside a pane                        |
-| `Group`      | A heading in sentence case, an optional action (reset, clear), and what it groups                                                                                                                                                                                                                                                | A pane title - that is the header's            |
+| `Group`      | A heading in sentence case, an optional action (reset, clear), and what it groups; `fill` takes the room left                                                                                                                                                                                                                    | A pane title - that is the header's            |
 | `Field`      | A label beside a control, the label `--label-width` wide; an optional trailing part for an amount or a clear                                                                                                                                                                                                                     | A list row                                     |
 | `Note`       | A line of secondary text with a tone: `hint` under a control, `empty` where there is nothing yet, `aside` for something the map is doing that the person did not ask for, `problem` for an error, `lead` for a dialog's one sentence about itself; `live` for a line whose text arrives on its own, holding its line while empty | Headings, labels, button text                  |
 | `Tabs`       | A row of tabs over one panel: one look, arrow keys, an optional badge and a trailing slot                                                                                                                                                                                                                                        | Two states of one list - that is a filter      |
@@ -157,6 +157,7 @@ working, the launcher.
 | `.link`      | A word that goes somewhere, underlined to say so - github, retry, the log file                                                                                                                                                                                                                                                   | An `<a href>`, which would navigate the window |
 | `.popover`   | The face of anything that floats: a menu, a picker, the help, a dropdown panel, a result list, the feature popup - `--float-bg`, `--radius-lg`, the shadow, the blur. Where it sits is the owner's                                                                                                                               | The tooltip, a caption rather than a surface   |
 | `.chevron`   | The rotating `Icon` of a disclosure; `.open` turns it                                                                                                                                                                                                                                                                            | A fold that is not a disclosure                |
+| `.slot`      | Room of one size for what comes and goes: `--lines` of text, or its owner's size. More scrolls                                                                                                                                                                                                                                   | One line: `.readout`                           |
 | `.truncate`  | One line, clipped (already a shared class)                                                                                                                                                                                                                                                                                       |                                                |
 
 A component may still have a scoped `<style>` for what is true of it alone - a tree's indent, the
@@ -165,13 +166,13 @@ that is a different grey in one pane is the drift this stops. A class that names
 the part: the map's square buttons are `.map-button`, not `.icon`, because the two are different
 things and shared a name for a release.
 
-## Two layout rules worth knowing
+## A layout rule worth knowing
 
-**Panes that scroll set `overscroll-behavior: contain`.** `base.css` stops the window itself rubber-banding; without `contain`, reaching the end of a scrollable pane chains the scroll back up to the document and starts it bouncing anyway.
+**Panes that scroll set `overscroll-behavior: contain`.** Without it, reaching the end of a pane chains the scroll to the document, which bounces.
 
 ## Adding a component
 
-1. Write the markup and the layout in a scoped `<style>` block. 2. Reach for tokens for every colour, size, space and radius. 3. Do not style focus. 4. If a shrinking chain runs through it, put `min-width: 0` on every level. 5. Run `npm test` - the token tests will name anything raw.
+1. Write the markup and the layout in a scoped `<style>` block. 2. Reach for tokens for every colour, size, space and radius. 3. Do not style focus. 4. If a shrinking chain runs through it, put `min-width: 0` on every level. 5. Test a dialog or pane in `ui/still.ui.ts`. 6. Run `npm test` - the token tests will name anything raw.
 
 ## Dark theme
 

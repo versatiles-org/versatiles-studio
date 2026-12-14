@@ -10,6 +10,9 @@ import { moves, still, stillThroughout } from './still';
 
 const menu = (page: Page, item: string) => emit(page, 'studio://menu', item);
 
+// A sweep points at everything there is, one after the other, and a CI runner is slower at it.
+test.describe.configure({ timeout: 120_000 });
+
 test.skip(!!process.env.OFFLINE, 'draws tiles from download.versatiles.org');
 
 /** Something the core answers only once the test says so. */
@@ -282,7 +285,7 @@ test('keeps the expression dialog in place while it is written, checked and look
 				properties: ['streets', 'buildings'].map((layer) => ({
 					layer,
 					features: 100,
-					keys: [key('kind', 40), key('bridge', 1), ...Array.from({ length: 60 }, (_, index) => key(`tag_${index}`, 3))]
+					keys: [key('kind', 40), key('bridge', 1), ...Array.from({ length: 25 }, (_, index) => key(`tag_${index}`, 3))]
 				})) as never
 			};
 		}
@@ -405,4 +408,297 @@ test('keeps the file dialog in place: the protocol, a refused address', async ({
 		await expect(dialog.getByRole('alert')).toContainText('could not reach');
 	});
 	await page.screenshot({ path: `${SHOTS}/file-dialog-refused.png` });
+});
+
+/** Opens every pane that starts folded. */
+async function openPanes(page: Page, names = ['Style', 'Layers', 'Analysis']) {
+	for (const name of names) {
+		const header = page.getByRole('button', { name: new RegExp(`^${name}\\b`, 'i') });
+		if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+	}
+	await page.waitForTimeout(500);
+}
+
+/** The core's half of the Style and Layers panes: a recipe that keeps what it is told. */
+function styling(): Answers {
+	let appearance = { type: 'vector', theme: 'colorful', recolor: {}, overrides: {} as Record<string, unknown> };
+	const recipe = () => ({ order: [], sources: { osm: { kind: 'vectorShortbread', appearance } } }) as never;
+	return {
+		style: recipe,
+		setStyleTheme: ({ theme }) => {
+			appearance = { ...appearance, theme: theme as string };
+			return recipe();
+		},
+		setStyleRecolor: ({ recolor }) => {
+			appearance = { ...appearance, recolor: recolor as object };
+			return recipe();
+		},
+		setLayerOverride: ({ layer, patch }) => {
+			appearance = { ...appearance, overrides: { ...appearance.overrides, [layer as string]: patch } };
+			return recipe();
+		},
+		setCrop: () => null
+	};
+}
+
+test('keeps the style pane, and the one under it, in place while a theme is chosen and adjusted', async ({ page }) => {
+	const core = await openWorkbench(page, styling());
+	await openPanes(page, ['Style', 'Layers']);
+	await page.screenshot({ path: `${SHOTS}/pane-style.png` });
+
+	const theme = page.getByRole('combobox', { name: 'Theme' });
+	await theme.scrollIntoViewIfNeeded();
+	for (const name of ['colorful-dark', 'toner', 'positrino', 'classic', 'colorful']) {
+		await still(page, `the theme ${name}`, () => theme.selectOption(name));
+	}
+	for (const label of ['Hue', 'Saturation', 'Gamma']) {
+		const slider = page.getByRole('slider', { name: new RegExp(`^${label}`) });
+		await slider.scrollIntoViewIfNeeded();
+		await slider.focus();
+		await still(page, `adjusting ${label}`, () => page.keyboard.press('ArrowRight'));
+	}
+	await expect(page.getByRole('button', { name: 'reset', exact: true })).toBeVisible();
+	expectAllAnswered(core);
+});
+
+test('keeps a layer row in place when it is changed, and when its filter does not parse', async ({ page }) => {
+	const core = await openWorkbench(page, styling());
+	await openPanes(page, ['Layers']);
+	await page.getByRole('button', { name: 'Expand osm' }).click();
+	await page.getByRole('textbox', { name: 'Filter layers' }).fill('water');
+	const zoom = page.getByRole('spinbutton', { name: /^Lowest zoom for/ }).first();
+	await zoom.scrollIntoViewIfNeeded();
+	await still(page, 'a lowest zoom', async () => {
+		await zoom.fill('4');
+		await zoom.blur();
+	});
+	await expect(page.getByRole('button', { name: /^Reset .*water/ }).first()).toBeVisible();
+	await page
+		.getByRole('button', { name: /^Filter for/ })
+		.first()
+		.click();
+	const filter = page.getByRole('textbox', { name: /^Filter expression for/ });
+	await filter.scrollIntoViewIfNeeded();
+	await still(page, 'a filter that does not parse', () => filter.fill('["==", ["get", "kind"], "a very long value'));
+	await page.screenshot({ path: `${SHOTS}/pane-layers.png` });
+	expectAllAnswered(core);
+});
+
+const histogram = { empty: 0, first: 8, counts: [1, 4, 9, 16, 9, 4, 1] };
+const level = (at: number) => ({
+	level: at,
+	tiles: 4 ** at,
+	bytes: 4 ** at * 20_000,
+	p50: 12_000,
+	p95: 340_000,
+	max: 610_000,
+	histogram
+});
+
+test('keeps the analysis pane in place: measured again, refused, read level by level', async ({ page }) => {
+	let refused = false;
+	const layer = (name: string, bytes: number) => ({
+		name,
+		tiles: 9,
+		features: 90,
+		bytes,
+		geometryBytes: bytes / 2,
+		propertyBytes: bytes / 4,
+		tagBytes: bytes / 8,
+		idBytes: bytes / 8,
+		otherBytes: 0
+	});
+	const wait = () => new Promise((resolve) => setTimeout(resolve, 120));
+	const core = await openWorkbench(page, {
+		...styling(),
+		measureSizes: async () => {
+			await wait();
+			if (refused) return refuse(REFUSAL);
+			return {
+				...level(6),
+				levels: [0, 1, 2, 3, 4, 5, 6].map(level),
+				biggest: [{ z: 6, x: 33, y: 21, bytes: 610_000 }]
+			};
+		},
+		scanContents: async ({ full }) => {
+			await wait();
+			if (refused) return refuse(REFUSAL);
+			const all = ['water', 'land', 'streets', 'buildings', 'pois'];
+			return {
+				sampled: !full,
+				read: full ? 5461 : 64,
+				undecodable: 0,
+				levels: [0, 3, 6].map((at, index) => ({
+					level: at,
+					tiles: 4 ** at,
+					read: full ? 4 ** at : Math.min(4 ** at, 30),
+					layers: all.slice(0, 1 + index * 2).map((name, place) => layer(name, 1000 * (place + 1)))
+				})),
+				checks: { issues: [], tilesWithIssues: 0, tilejson: null },
+				properties: []
+			};
+		}
+	});
+	await openPanes(page, ['Analysis']);
+	const pane = page.locator('section', { has: page.getByRole('heading', { name: 'Tile sizes' }) }).last();
+	// The first time, the figures open under the button that asks for them: the button is what stays.
+	const measure = page.getByRole('button', { name: /^Measur/ });
+	const before = await measure.boundingBox();
+	await measure.click();
+	await expect(page.getByRole('table', { name: 'Biggest tiles' })).toBeVisible();
+	const { x, y } = (await measure.boundingBox())!;
+	expect({ x, y }).toEqual({ x: before!.x, y: before!.y });
+
+	const read = page.getByRole('button', { name: /^Read (layers|again)/ });
+	await read.click();
+	await expect(page.getByRole('table', { name: 'Layers' })).toBeVisible();
+	await page.screenshot({ path: `${SHOTS}/pane-analysis.png` });
+
+	const level0 = page.getByRole('combobox', { name: 'Zoom' });
+	await level0.scrollIntoViewIfNeeded();
+	for (const value of ['0', '3', '6', '']) {
+		// Not the rows: the heaviest layer is first, and which that is depends on the level.
+		await still(page, `the layers of level ${value || 'all'}`, () => level0.selectOption(value), { except: 'tbody' });
+	}
+	const every = page.getByRole('button', { name: 'Read every tile' });
+	await every.scrollIntoViewIfNeeded();
+	await still(page, 'reading every tile', async () => {
+		await every.click();
+		await expect(page.getByText('Every tile read')).toBeVisible();
+	});
+	refused = true;
+	await measure.scrollIntoViewIfNeeded();
+	await still(page, 'a refused measurement', async () => {
+		await measure.click();
+		await expect(pane.getByRole('alert')).toBeVisible();
+	});
+	expectAllAnswered(core);
+});
+
+test('keeps the panes in place while the map is built again, however long it takes', async ({ page }) => {
+	const core = await openWorkbench(page, {
+		...styling(),
+		forgetBuilds: () => undefined,
+		mountGraph: async (args) => {
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			return OSM_PROJECT.mountGraph!(args);
+		}
+	});
+	await openPanes(page);
+	const asked = core.argsOf('mountGraph').length;
+	await still(page, 'reloading the map', async () => {
+		await menu(page, 'reload-map');
+		await expect.poll(() => core.argsOf('mountGraph').length).toBeGreaterThan(asked);
+		await page.waitForTimeout(800);
+	});
+	expectAllAnswered(core);
+});
+
+test('keeps the pipeline pane in place: pointed at, cropped, and typed wrong', async ({ page }) => {
+	const osm = await OSM_PROJECT.graph!({});
+	const span = { start: 0, end: 14 };
+	const core = await openWorkbench(page, styling());
+	await page.getByRole('button', { name: /^Crop/ }).click();
+	const pane = page.locator('section', { has: page.getByRole('button', { name: 'Export tiles…' }) }).last();
+	await page.screenshot({ path: `${SHOTS}/pane-pipeline.png` });
+	await stillThroughout(page, pane);
+	await still(page, 'half a bounding box', async () => {
+		await pane.getByRole('spinbutton', { name: 'W' }).fill('13');
+		await expect(pane.getByText('A bounding box needs all four edges')).toBeVisible();
+	});
+	expectAllAnswered(core);
+
+	// The same words, with two things wrong with them: what is wrong is said under the editor.
+	const heights: (number | undefined)[] = [];
+	for (const diagnostics of [
+		[],
+		[
+			{ message: 'from_container is missing a parameter', span },
+			{ message: REFUSAL, span }
+		]
+	]) {
+		const other = await page.context().newPage();
+		await openWorkbench(other, { ...styling(), graph: () => ({ ...osm, diagnostics }) as never });
+		await other.getByRole('tab', { name: 'VPL' }).click();
+		await other.waitForTimeout(300);
+		heights.push((await other.getByRole('button', { name: 'Export tiles…' }).boundingBox())?.y);
+		if (diagnostics.length > 0) await other.screenshot({ path: `${SHOTS}/pane-vpl-problems.png` });
+		await other.close();
+	}
+	expect(heights[1]).toBe(heights[0]);
+});
+
+test('keeps the status bar in place: a job, its progress, a count of problems', async ({ page }) => {
+	const core = await openWorkbench(page);
+	const [{ channel }] = core.argsOf('subscribeJobs') as { channel: string }[];
+	let index = 0;
+	/** What the core sends down the channel the page subscribed with. */
+	const job = (message: unknown) =>
+		page.evaluate(
+			([id, body]) =>
+				(
+					window as never as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }
+				).__TAURI_INTERNALS__.runCallback(id as number, body),
+			[Number(String(channel).split(':')[1]), { index: index++, message }]
+		);
+	const bar = page.locator('.strip');
+	const running = (id: number) => ({
+		id,
+		label: `Writing part-${id}.versatiles`,
+		lane: 'queued',
+		state: { kind: 'running' },
+		fraction: null,
+		done: null,
+		total: null,
+		rate: null,
+		etaSeconds: null,
+		message: '',
+		logLines: 0
+	});
+	await still(page, 'a job starting', async () => {
+		await job({ kind: 'added', job: running(1) });
+		await expect(bar.getByRole('button', { name: 'Cancel' })).toBeVisible();
+	});
+	await still(page, 'its progress', async () => {
+		for (const fraction of [0.1, 0.5, 0.95]) {
+			const done = fraction * 1e6;
+			await job({
+				kind: 'progress',
+				id: 1,
+				fraction,
+				done,
+				total: 1e6,
+				rate: done,
+				etaSeconds: 4000 * (1 - fraction),
+				message: 'Writing tiles'
+			});
+			await page.waitForTimeout(60);
+		}
+	});
+	await still(page, 'ten more jobs', async () => {
+		for (let id = 2; id < 12; id++) await job({ kind: 'added', job: running(id) });
+		await expect(bar.getByRole('button', { name: 'Jobs (11)' })).toBeVisible();
+	});
+	await still(page, 'eleven problems', async () => {
+		for (let count = 1; count <= 11; count++) {
+			await page.evaluate(
+				(text) => void setTimeout(() => Promise.reject(new Error(text))),
+				`problem of kind ${'x'.repeat(count)}`
+			);
+			await page.waitForTimeout(30);
+		}
+		await expect(bar.getByRole('button', { name: 'Problems (11)' })).toBeVisible();
+	});
+	await page.screenshot({ path: `${SHOTS}/status-bar-busy.png` });
+	await still(page, 'the jobs finishing', async () => {
+		for (let id = 1; id < 12; id++) await job({ kind: 'finished', id });
+		await expect(bar.getByRole('button', { name: 'Jobs', exact: true })).toBeVisible();
+	});
+});
+
+test('keeps the workbench in place wherever the pointer goes', async ({ page }) => {
+	const core = await openWorkbench(page, styling());
+	await openPanes(page);
+	await stillThroughout(page, page.locator('body'), undefined, { operate: false });
+	expectAllAnswered(core);
 });

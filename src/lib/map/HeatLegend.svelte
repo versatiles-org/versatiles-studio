@@ -15,8 +15,8 @@
 	//
 	// **Zooming never changes the legend's height** (the invariant in docs/ui.md). The legend hangs
 	// from the map's controls, so anything that grew it moved the fields under it - and the figures
-	// came and went with the level, since a level the source has no tiles at has none. Once the
-	// source is measured the three rows are always there, with a dash where a level has nothing; the
+	// came and went with the level, since a level the source has no tiles at has none, and arrived
+	// when it was measured. So the three rows are always there, with a dash where there is nothing; the
 	// source's name and the level are a line each, so a level with one more digit cannot wrap them.
 	let {
 		source,
@@ -25,7 +25,6 @@
 		max,
 		opacity,
 		only,
-		measured = false,
 		figures = null,
 		error = null,
 		onMax = () => {},
@@ -44,8 +43,6 @@
 		opacity: number;
 		/** Whether the source's own layers are hidden. */
 		only: boolean;
-		/** Whether the source has been measured, so there are figures to show for some level. */
-		measured?: boolean;
 		/** The figures of the level a square is now, or `null` when that level has none. */
 		figures?: LevelSizes | null;
 		error?: string | null;
@@ -71,16 +68,16 @@
 			<!-- In whole kilobytes, as the field below sets it. -->
 			<span>{Math.round(max / 1000)} kB and over</span>
 		</div>
-		{#if measured}
-			<dl class="facts">
-				<dt>Median</dt>
-				<dd>{figures ? kilobytes(figures.p50) : '–'}</dd>
-				<dt>95%</dt>
-				<dd>{figures ? kilobytes(figures.p95) : '–'}</dd>
-				<dt>Largest</dt>
-				<dd>{figures ? kilobytes(figures.max) : '–'}</dd>
-			</dl>
-		{/if}
+		<!-- Dashes until the source is measured, which can be while this is up: the controls below would
+		     move down under the pointer. -->
+		<dl class="facts">
+			<dt>Median</dt>
+			<dd>{figures ? kilobytes(figures.p50) : '–'}</dd>
+			<dt>95%</dt>
+			<dd>{figures ? kilobytes(figures.p95) : '–'}</dd>
+			<dt>Largest</dt>
+			<dd>{figures ? kilobytes(figures.max) : '–'}</dd>
+		</dl>
 		{#snippet unit()}kB{/snippet}
 		<Field label="Maximum" trail={unit}>
 			<input

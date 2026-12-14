@@ -220,14 +220,14 @@ describe('the analysis pane', () => {
 
 describe('the heat map switch', () => {
 	/** Only to switch it on: once on, the map's button and legend are where it is switched off. */
-	it('switches it on, and is gone once it is', async () => {
+	it('switches it on, and is faded once it is', async () => {
 		const onToggleHeat = vi.fn();
 		show({ heatOn: false, onToggleHeat });
 		await fireEvent.click(screen.getByRole('button', { name: 'Show the heat map' }));
 		expect(onToggleHeat).toHaveBeenCalledOnce();
 		cleanup();
 		show({ heatOn: true, onToggleHeat });
-		expect(screen.queryByRole('button', { name: /heat map/ })).toBeNull();
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Show the heat map' }).disabled).toBe(true);
 	});
 
 	describe('the layers', () => {

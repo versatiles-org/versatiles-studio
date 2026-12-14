@@ -50,7 +50,6 @@ describe('the heat map legend', () => {
 	it('shows the figures when the source has been measured', () => {
 		render(HeatLegend, {
 			...base,
-			measured: true,
 			figures: {
 				level: 14,
 				tiles: 9,
@@ -67,15 +66,10 @@ describe('the heat map legend', () => {
 
 	// The legend hangs from the map's controls: rows that came and went with the level moved the
 	// fields under them as the map was zoomed.
-	it('keeps the rows of figures at a level without any, with a dash', () => {
-		render(HeatLegend, { ...base, measured: true, figures: null });
+	it('keeps the rows of figures at a level without any and before a measurement, with a dash', () => {
+		render(HeatLegend, { ...base, figures: null });
 		expect(screen.getByText('Median')).toBeTruthy();
 		expect(screen.getAllByText('–')).toHaveLength(3);
-	});
-
-	it('has no rows of figures for a source that has not been measured', () => {
-		render(HeatLegend, base);
-		expect(screen.queryByText('Median')).toBeNull();
 	});
 
 	it('says why there is no heat map instead of a key to nothing', () => {

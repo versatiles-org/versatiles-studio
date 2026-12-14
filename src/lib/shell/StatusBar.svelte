@@ -149,22 +149,12 @@
 {/if}
 
 <!-- Always present, even when idle. A bar that appears and disappears moves everything else with
-     it; a quiet one costs a row and keeps the layout still. -->
-<div class="strip" class:error={line.error}>
-	{#if line.fraction !== undefined || line.cancel !== undefined || line.waiting}
-		<div
-			class="progress"
-			class:indeterminate={line.fraction === undefined}
-			role="progressbar"
-			aria-valuemin={0}
-			aria-valuemax={1}
-			aria-valuenow={line.fraction}
-			aria-label={line.message}
-		>
-			<div class="bar" style:width={line.fraction === undefined ? undefined : `${line.fraction * 100}%`}></div>
-		</div>
-	{/if}
+     it; a quiet one costs a row and keeps the layout still.
 
+     **The message takes what is left, and everything after it has a place of its own** - the progress,
+     the button that answers it, the two ways in - kept whether or not it is there. They used to share
+     the row, so a job pushed its own message aside and a count of ten pushed the button beside it. -->
+<div class="strip" class:error={line.error}>
 	<!-- `alert` only for an error, so a screen reader hears a failure without hearing every step of
 	     a conversion it is not being asked about. -->
 	<!-- The tooltip carries the whole of a chain the line was cut from, so nothing is only in the
@@ -177,39 +167,61 @@
 	     changes with every update, and one string rebuilt from both would flicker in two rhythms. -->
 	{#if line.pace}<span class="pace">{line.pace}</span>{/if}
 
-	{#if line.cancel !== undefined}
-		<button type="button" class="button action" onclick={() => cancelJob(line.cancel!)}>Cancel</button>
-	{/if}
-	{#if line.error && onDismiss}
-		<button type="button" class="button action" onclick={onDismiss}>Dismiss</button>
-	{/if}
+	<span class="place progress-place">
+		{#if line.fraction !== undefined || line.cancel !== undefined || line.waiting}
+			<div
+				class="progress"
+				class:indeterminate={line.fraction === undefined}
+				role="progressbar"
+				aria-valuemin={0}
+				aria-valuemax={1}
+				aria-valuenow={line.fraction}
+				aria-label={line.message}
+			>
+				<div class="bar" style:width={line.fraction === undefined ? undefined : `${line.fraction * 100}%`}></div>
+			</div>
+		{/if}
+	</span>
+
+	<span class="place answer-place">
+		{#if line.cancel !== undefined}
+			<button type="button" class="button action" onclick={() => cancelJob(line.cancel!)}>Cancel</button>
+		{/if}
+		{#if line.error && onDismiss}
+			<button type="button" class="button action" onclick={onDismiss}>Dismiss</button>
+		{/if}
+	</span>
 
 	<!-- The way into what has gone wrong, and how a user gets a report to paste into an issue
 	     (S6.8). Beside Jobs because they are the same question at two scales: what ran, and what
 	     broke. Shown only once something has, so a clean session carries no invitation to worry. -->
-	{#if problems.count > 0}
-		<button
-			type="button"
-			class="action jobs problems"
-			bind:this={problemsButton}
-			aria-expanded={open === 'problems'}
-			onclick={() => panels.toggle('problems')}
-		>
-			Problems ({problems.count})
-		</button>
-	{/if}
+	<span class="place problems-place">
+		{#if problems.count > 0}
+			<button
+				type="button"
+				class="action jobs problems"
+				bind:this={problemsButton}
+				aria-expanded={open === 'problems'}
+				onclick={() => panels.toggle('problems')}
+			>
+				Problems ({problems.count})
+			</button>
+		{/if}
+	</span>
 
 	<!-- The way into the history, and the only thing here that is always visible. Its count is
 	     what is still running, which is the number worth knowing at a glance. -->
-	<button
-		type="button"
-		class="action jobs"
-		bind:this={jobsButton}
-		aria-expanded={open === 'jobs'}
-		onclick={() => panels.toggle('jobs')}
-	>
-		Jobs{waiting > 0 ? ` (${waiting})` : ''}
-	</button>
+	<span class="place jobs-place">
+		<button
+			type="button"
+			class="action jobs"
+			bind:this={jobsButton}
+			aria-expanded={open === 'jobs'}
+			onclick={() => panels.toggle('jobs')}
+		>
+			Jobs{waiting > 0 ? ` (${waiting})` : ''}
+		</button>
+	</span>
 </div>
 
 <style>
@@ -248,8 +260,31 @@
 		color: var(--ink-2);
 	}
 
-	.progress {
+	/* Wide enough for the longest thing each will say, and as wide when it says nothing. */
+	.place {
+		display: flex;
 		flex: none;
+		align-items: center;
+		justify-content: flex-end;
+	}
+
+	.progress-place {
+		width: 7rem;
+	}
+
+	.answer-place {
+		width: 4.5rem;
+	}
+
+	.problems-place {
+		width: 6.5rem;
+	}
+
+	.jobs-place {
+		width: 4.5rem;
+	}
+
+	.progress {
 		width: 7rem;
 		height: 0.3rem;
 		border-radius: var(--radius);

@@ -42,7 +42,8 @@
 
 {#if checks.issues.length === 0}
 	<Note tone="empty">
-		{sampled ? 'No violations of the vector tile spec in the tiles read.' : 'No violations of the vector tile spec.'}
+		<!-- As long either way, so reading the rest does not take a line away. -->
+		No violations of the vector tile spec in {sampled ? 'the tiles read' : 'any of its tiles'}.
 	</Note>
 {:else}
 	<Note tone="problem">

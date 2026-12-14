@@ -185,11 +185,21 @@
 		<span class="chevron" class:open={editing}><Icon name="chevron" size="1em" /></span>
 	</button>
 
-	{#if touched}
-		<button type="button" class="quiet" title="Undo the changes to this layer" onclick={() => onOverride(id, {})}>
-			reset
-		</button>
-	{/if}
+	<!-- Always rendered, hidden when there is nothing to undo, as the sliders' are: it took its room from
+	     the name, and so moved the field that had just been changed. A glyph, because that room is now
+	     kept in every row. -->
+	<button
+		type="button"
+		class="icon undo"
+		class:idle={!touched}
+		tabindex={touched ? 0 : -1}
+		aria-hidden={!touched}
+		aria-label="Reset {id}"
+		title="Undo the changes to this layer"
+		onclick={() => onOverride(id, {})}
+	>
+		<Icon name="undo" size="1em" />
+	</button>
 </div>
 
 {#if editing}
@@ -209,17 +219,19 @@
 				<button type="button" class="quiet" onclick={clearFilter}>use the style’s own</button>
 			{/if}
 		{/snippet}
-		<!-- A live note of the kit: what the box says arrives on its own, and it holds its height so
-		     the row under it does not jump as the message changes length. -->
-		<Note live tone={parsed.ok ? 'hint' : 'problem'} action={useOwn}>
-			{#if !parsed.ok}
-				{parsed.problem}
-			{:else if !settled}
-				applying…
-			{:else}
-				on the map
-			{/if}
-		</Note>
+		<!-- A live note of the kit: what the box says arrives on its own, and the room round it holds its
+		     height so the row under it does not jump as the message changes length. -->
+		<div class="slot" style:--lines={2}>
+			<Note live tone={parsed.ok ? 'hint' : 'problem'} action={useOwn}>
+				{#if !parsed.ok}
+					{parsed.problem}
+				{:else if !settled}
+					applying…
+				{:else}
+					on the map
+				{/if}
+			</Note>
+		</div>
 	</div>
 {/if}
 
@@ -253,6 +265,10 @@
 			&.open {
 				color: var(--ink);
 			}
+		}
+
+		.undo.idle {
+			visibility: hidden;
 		}
 
 		/* Narrow on purpose: two zooms are two characters each, and a row that gave them room would

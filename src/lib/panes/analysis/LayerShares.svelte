@@ -24,7 +24,27 @@
 	let level = $state<number | null>(null);
 	let sort = $state<Sort | null>(null);
 
-	const layers = $derived(combine(contents, level));
+	/// **Every layer, whichever level is picked**, with nothing against the ones it does not hold: the
+	/// table keeps its length, so what is under it stays put - and that a layer is missing is an answer.
+	const layers = $derived.by(() => {
+		const held = combine(contents, level);
+		const names = new Set(held.map((layer) => layer.name));
+		const absent = combine(contents, null).filter((layer) => !names.has(layer.name));
+		return [
+			...held,
+			...absent.map(({ name }) => ({
+				name,
+				tiles: 0,
+				features: 0,
+				bytes: 0,
+				geometryBytes: 0,
+				propertyBytes: 0,
+				tagBytes: 0,
+				idBytes: 0,
+				otherBytes: 0
+			}))
+		];
+	});
 	const rows = $derived(
 		sortRows(
 			layers,
@@ -66,16 +86,18 @@
 	</select>
 </Field>
 
-<Note tone="aside">
-	{#if read.read < read.tiles}
-		A sample: {count(read.read)} of {count(read.tiles)} tiles read.
-	{:else}
-		Every tile read: {count(read.read)}.
-	{/if}
-	{#if contents.undecodable > 0}
-		{count(contents.undecodable)} would not decode as vector tiles.
-	{/if}
-</Note>
+<div class="slot" style:--lines={2}>
+	<Note tone="aside">
+		{#if read.read < read.tiles}
+			A sample: {count(read.read)} of {count(read.tiles)} tiles read.
+		{:else}
+			Every tile read: {count(read.read)}.
+		{/if}
+		{#if contents.undecodable > 0}
+			{count(contents.undecodable)} would not decode as vector tiles.
+		{/if}
+	</Note>
+</div>
 
 {#if layers.length === 0}
 	<Note tone="empty">No layers here.</Note>
@@ -116,6 +138,15 @@
 {/if}
 
 <style>
+	/* Columns by share and not by content, so a header stays where it is from one level to the next. */
+	table {
+		table-layout: fixed;
+	}
+
+	th:first-child {
+		width: 40%;
+	}
+
 	.name {
 		display: block;
 		overflow-wrap: anywhere;

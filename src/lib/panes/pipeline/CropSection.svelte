@@ -166,7 +166,7 @@
 	<div class="toolbar">
 		<button type="button" class="button" onclick={onUseView}>This view</button>
 		<!-- Drawing is a mode the map is in, so the button that put it there stays lit. -->
-		<button type="button" class="button" class:on={drawing} aria-pressed={drawing} onclick={onDraw}>
+		<button type="button" class="button draw" class:on={drawing} aria-pressed={drawing} onclick={onDraw}>
 			{drawing ? 'Drawing…' : 'Draw on map'}
 		</button>
 		<button
@@ -182,7 +182,9 @@
 		</button>
 	</div>
 
-	{#if problem}<Note tone="problem">{problem}</Note>{/if}
+	<div class="slot">
+		{#if problem}<Note tone="problem">{problem}</Note>{/if}
+	</div>
 </Group>
 
 <style>
@@ -191,6 +193,11 @@
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
 		gap: var(--space-1);
+	}
+
+	/* One width for both its words. */
+	.draw {
+		min-width: 6.5rem;
 	}
 
 	.bound {

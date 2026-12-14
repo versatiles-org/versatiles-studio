@@ -53,12 +53,14 @@ True everywhere. These matter more than the arrangement.
 - **Every pane header says what the pane is about.** The chain alternates scope - Sources and Layers
   span the project, Pipeline, Style and the Inspector follow the selected graph - so the header
   carries either the word _project_ or the graph's name, and keeps carrying it while folded (S10.4).
-- **Nothing moves unless the user asked for more or less.** Opening a disclosure or adding a
-  parameter may grow the layout. Pointing at something, a job's progress and data arriving may not:
-  a caption that wraps to a second line on hover moves the table under it while the pointer is
-  still on the chart. So a hover readout is a `.readout`, one line that never wraps; progress shows
-  at the button that started it while the old results stay where they are; and a row whose value
-  is not known yet is drawn with a dash rather than left out.
+- **Nothing moves unless the user opens, closes, adds, removes, resizes or scrolls something.**
+  Choosing a value, hovering, progress, errors and arriving data change what is _inside_ a space,
+  never its size or position. So a dialog has one height; a message that comes and goes has a
+  `.slot`, and a line that follows the pointer is a `.readout`; a value not known yet is a dash; a
+  button with nothing to do is faded, not gone; and one whose word changes is as wide as the longer.
+  Two things count as opening: asking for a report (Measure, Read layers), the first time, and
+  choosing _what_ a pane is about - a source, a tab, what tiles are read as - which replaces what is
+  in it. `ui/still.ui.ts` holds this by operating every pane and dialog: add new ones.
 - **Undo is global** ([Q11](decisions.md) → G6).
 - **Jobs are never modal**, and the job bar expands into a drawer with a per-job log. A conversion
   that fails at minute 40 has to say why; a failed job stays until dismissed.

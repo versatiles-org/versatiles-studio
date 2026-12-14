@@ -58,7 +58,8 @@ function install({ label }: { label: string }): void {
 			window.__studioEmit(event, payload);
 			return null;
 		}
-		const answer = await window.__studioCore(command, args);
+		// As JSON, which is how Tauri sends them: it is what makes a `Channel` the id to answer it by.
+		const answer = await window.__studioCore(command, JSON.parse(JSON.stringify(args)) as Record<string, unknown>);
 		// A refusal is what a `Result` command's error is: a rejection carrying the reason. Nothing but
 		// the reason, because `import_opening` answers with a `refused` of its own beside a `kind`.
 		if (answer && typeof answer === 'object' && Object.keys(answer).join() === 'refused') {

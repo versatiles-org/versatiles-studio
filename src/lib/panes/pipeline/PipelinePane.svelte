@@ -238,14 +238,17 @@
 		</Tabs>
 
 		{#if tab === 'vpl'}
-			{#each problems as problem (problem.span.start + problem.message)}
-				<Note tone="problem">{problem.message}</Note>
-			{/each}
 			<!-- Remounted only when the document changes from outside the editor, which is what lets the
 			     editor own its buffer without the parent fighting it (Q25). -->
 			{#key pipelineRevision}
 				<VplEditor initialText={pipeline?.text ?? ''} {tokens} {problems} onInput={(next) => void type(next)} />
 			{/key}
+			<!-- Under the editor, in room of its own: above it, they pushed the line being typed. -->
+			<div class="slot" style:--lines={3}>
+				{#each problems as problem (problem.span.start + problem.message)}
+					<Note tone="problem">{problem.message}</Note>
+				{/each}
+			</div>
 		{:else if draftError}
 			<!-- Q15: the graph never shows a stale render. While the text does not parse there is no
 			     tree to draw, and the last good one would be a picture of something that is no longer
@@ -300,7 +303,13 @@
 			title={pipeline?.path ?? 'Choose where to save'}
 			onclick={() => documentActions.save(false)}
 		>
-			Save{#if pipeline?.dirty && pipeline.path}<span class="dot" aria-label="unsaved changes">•</span>{/if}
+			<!-- Its room is kept, or the first edit after a save would widen the button. -->
+			Save{#if pipeline?.dirty && pipeline.path}<span class="dot" aria-label="unsaved changes">•</span>{:else}<span
+					class="dot idle"
+					aria-hidden="true"
+				>
+					•
+				</span>{/if}
 		</button>
 		<button type="button" class="button" disabled={!pipeline} onclick={() => documentActions.save(true)}>
 			Save as…
@@ -338,5 +347,9 @@
 	.dot {
 		color: var(--accent);
 		margin-left: 1px;
+
+		&.idle {
+			visibility: hidden;
+		}
 	}
 </style>

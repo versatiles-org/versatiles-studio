@@ -313,52 +313,60 @@
 					</select>
 				</Field>
 
-				{#if !encoding}
-					<!-- Nothing published says how `dem/versatiles` packs elevation, and a guess would draw
-					     convincing relief of the wrong mountains. Better to ask than to invent. -->
+				<!-- Nothing published says how `dem/versatiles` packs elevation, and a guess would draw
+				     convincing relief of the wrong mountains. Better to ask than to invent - and until it is
+				     answered the controls are there and faded, so picking an encoding switches them on
+				     rather than pushing them in. -->
+				<div class="slot" style:--lines={3}>
 					<Note>
-						These tiles do not say how their elevation is packed, so nothing can be shaded yet. Pick the encoding if you
-						know it.
+						{#if encoding}
+							How the tiles pack their elevation.
+						{:else}
+							These tiles do not say how their elevation is packed, so nothing can be shaded yet. Pick the encoding if
+							you know it.
+						{/if}
 					</Note>
-				{:else}
-					<Field label="3D terrain">
+				</div>
+				<Field label="3D terrain">
+					<input
+						type="checkbox"
+						title="Raises the map's ground by this elevation. Tilt the map to see it."
+						checked={shade.terrain !== false}
+						disabled={!encoding}
+						onchange={(event) => setShade({ terrain: event.currentTarget.checked ? undefined : false })}
+					/>
+				</Field>
+				{#each HILLSHADE_SLIDERS as slider (slider.key)}
+					{#snippet trail()}
+						<span class="amount">{shadeValue(slider.key)}{slider.unit}</span>
+						{@render clearer(shade[slider.key] != null, () => clearShade(slider.key), slider.label)}
+					{/snippet}
+					<Field label={slider.label} {trail}>
 						<input
-							type="checkbox"
-							title="Raises the map's ground by this elevation. Tilt the map to see it."
-							checked={shade.terrain !== false}
-							onchange={(event) => setShade({ terrain: event.currentTarget.checked ? undefined : false })}
+							type="range"
+							min={slider.min}
+							max={slider.max}
+							step={slider.step}
+							value={shadeValue(slider.key)}
+							onchange={(event) => setShade({ [slider.key]: Number(event.currentTarget.value) })}
+							disabled={!encoding}
 						/>
 					</Field>
-					{#each HILLSHADE_SLIDERS as slider (slider.key)}
-						{#snippet trail()}
-							<span class="amount">{shadeValue(slider.key)}{slider.unit}</span>
-							{@render clearer(shade[slider.key] != null, () => clearShade(slider.key), slider.label)}
-						{/snippet}
-						<Field label={slider.label} {trail}>
-							<input
-								type="range"
-								min={slider.min}
-								max={slider.max}
-								step={slider.step}
-								value={shadeValue(slider.key)}
-								onchange={(event) => setShade({ [slider.key]: Number(event.currentTarget.value) })}
-							/>
-						</Field>
-					{/each}
+				{/each}
 
-					{#each HILLSHADE_COLOURS as swatch (swatch.key)}
-						{#snippet trail()}
-							{@render clearer(shade[swatch.key] != null, () => clearShade(swatch.key), swatch.label)}
-						{/snippet}
-						<Field label={swatch.label} {trail}>
-							<input
-								type="color"
-								value={shade[swatch.key] ?? token(swatch.token)}
-								onchange={(event) => setShade({ [swatch.key]: event.currentTarget.value })}
-							/>
-						</Field>
-					{/each}
-				{/if}
+				{#each HILLSHADE_COLOURS as swatch (swatch.key)}
+					{#snippet trail()}
+						{@render clearer(shade[swatch.key] != null, () => clearShade(swatch.key), swatch.label)}
+					{/snippet}
+					<Field label={swatch.label} {trail}>
+						<input
+							type="color"
+							value={shade[swatch.key] ?? token(swatch.token)}
+							disabled={!encoding}
+							onchange={(event) => setShade({ [swatch.key]: event.currentTarget.value })}
+						/>
+					</Field>
+				{/each}
 			</Group>
 		{:else if kind === 'rasterImage'}
 			<Group title="Adjust" action={rasterAdjusted ? resetRasterAll : undefined}>
@@ -442,12 +450,6 @@
 						</optgroup>
 					</select>
 				</Field>
-				{#if !knownTheme}
-					<Note tone="aside">
-						This project names a theme ({storedTheme}) this build does not have, so the default is drawn until another
-						is chosen.
-					</Note>
-				{/if}
 			</Group>
 
 			<Group title="Adjust" action={adjusted ? resetRecolor : undefined}>
@@ -481,21 +483,31 @@
 					</Field>
 				{/each}
 
-				<Note>These apply to every colour in the style at once.</Note>
-
-				{#if inert.length > 0}
-					{#snippet pruneInert()}
-						<button type="button" class="quiet" onclick={() => actions.pruneOverrides(presentIds)}>clear</button>
-					{/snippet}
-					<!-- S6.7: the tree lists layers, so an override whose layer this theme does not have is
-					     invisible. It is kept rather than dropped - the themes share a namespace, and it
-					     applies again under one that has the layer - so clearing is offered, never automatic. -->
-					<Note tone="aside" action={pruneInert}>
-						{inert.length}
-						{inert.length === 1 ? 'change applies' : 'changes apply'} to layers this theme does not draw. They come back under
-						a theme that has them.
-					</Note>
-				{/if}
+				<!-- **One place for what there is to say about the picked theme.** Which of these applies
+				     changes with every theme tried, and each used to have a line of its own between the
+				     controls, so trying themes moved the menu they were being picked from. -->
+				<div class="slot" style:--lines={4}>
+					{#if !knownTheme}
+						<Note tone="aside">
+							This project names a theme ({storedTheme}) this build does not have, so the default is drawn until another
+							is chosen.
+						</Note>
+					{:else if inert.length > 0}
+						{#snippet pruneInert()}
+							<button type="button" class="quiet" onclick={() => actions.pruneOverrides(presentIds)}>clear</button>
+						{/snippet}
+						<!-- S6.7: the tree lists layers, so an override whose layer this theme does not have is
+						     invisible. It is kept rather than dropped - the themes share a namespace, and it
+						     applies again under one that has the layer - so clearing is offered, never automatic. -->
+						<Note tone="aside" action={pruneInert}>
+							{inert.length}
+							{inert.length === 1 ? 'change applies' : 'changes apply'} to layers this theme does not draw. They come back
+							under a theme that has them.
+						</Note>
+					{:else}
+						<Note>These apply to every colour in the style at once.</Note>
+					{/if}
+				</div>
 			</Group>
 		{/if}
 
@@ -542,32 +554,35 @@
 			</div>
 
 			<!-- **Beside the buttons, before anyone presses one** (S14.9): a style MapLibre refuses is
-			     worth knowing about before it is written, not after it fails to load somewhere else. -->
-			{#if problems && problems.length === 0}
-				<Note tone="aside">The style passes the MapLibre style spec.</Note>
-			{:else if problems}
-				{@const errors = problems.filter((problem) => problem.severity === 'error').length}
-				<Note tone="problem">
-					{problems.length}
-					{problems.length === 1 ? 'problem' : 'problems'} against the MapLibre style spec{errors > 0
-						? ' - MapLibre will refuse the file'
-						: ''}.
-				</Note>
-				<ul class="problems" aria-label="Style problems">
-					{#each problems.slice(0, SHOWN) as problem, i (i)}
-						<li class:warning={problem.severity === 'warning'}>{problem.message}</li>
-					{/each}
-				</ul>
-				{#if problems.length > SHOWN}
-					<Note>And {problems.length - SHOWN} more.</Note>
+			     worth knowing about before it is written, not after it fails to load somewhere else. In room
+			     of its own: the verdict arrives after every change, and the Layers pane is under it. -->
+			<div class="slot" style:--lines={5}>
+				{#if problems && problems.length === 0}
+					<Note tone="aside">The style passes the MapLibre style spec.</Note>
+				{:else if problems}
+					{@const errors = problems.filter((problem) => problem.severity === 'error').length}
+					<Note tone="problem">
+						{problems.length}
+						{problems.length === 1 ? 'problem' : 'problems'} against the MapLibre style spec{errors > 0
+							? ' - MapLibre will refuse the file'
+							: ''}.
+					</Note>
+					<ul class="problems" aria-label="Style problems">
+						{#each problems.slice(0, SHOWN) as problem, i (i)}
+							<li class:warning={problem.severity === 'warning'}>{problem.message}</li>
+						{/each}
+					</ul>
+					{#if problems.length > SHOWN}
+						<Note>And {problems.length - SHOWN} more.</Note>
+					{/if}
 				{/if}
-			{/if}
 
-			{#if missingFonts.length > 0}
-				<Note>
-					No glyphs were found for {missingFonts.join(', ')} - install the family under Assets, or MapLibre will fall back.
-				</Note>
-			{/if}
+				{#if missingFonts.length > 0}
+					<Note>
+						No glyphs were found for {missingFonts.join(', ')} - install the family under Assets, or MapLibre will fall back.
+					</Note>
+				{/if}
+			</div>
 		</Group>
 	</div>
 {/if}

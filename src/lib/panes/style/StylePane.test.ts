@@ -194,8 +194,9 @@ describe('what the pane offers for each kind of tileset', () => {
 
 		expect(screen.getByText(/do not say how their elevation is packed/)).toBeTruthy();
 		expect(screen.getByText('Encoding')).toBeTruthy();
-		// No sliders until something can decode the pixels.
-		expect(screen.queryByText('Light from')).toBeNull();
+		// The sliders are there and do nothing until something can decode the pixels: picking the encoding
+		// switches them on, rather than pushing them in under the picker.
+		expect(screen.getByLabelText<HTMLInputElement>(/^Light from/).disabled).toBe(true);
 	});
 });
 

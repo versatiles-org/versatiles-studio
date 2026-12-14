@@ -148,6 +148,9 @@ function empty() {
 
 let held = $state(empty());
 
+/** The sources `syncContainers` is to read again, though it has them - see `rereadContainers`. */
+let outdated: string[] = [];
+
 /**
  * Opens a container and remembers it.
  *
@@ -262,11 +265,15 @@ export const preview = {
 	forget,
 
 	/**
-	 * Forgets the containers this window opened, so `syncContainers` reads each of them again - for
-	 * a reload, after which what the inspector says about one must be what the file says now.
+	 * Has `syncContainers` read every container again - for a reload, after which what the inspector
+	 * says about one must be what the file says now.
+	 *
+	 * **What is known stays up until the new answer is in** (the invariant in docs/ui.md): forgetting
+	 * them here took the inspector's inputs away for as long as the files took to open, and moved
+	 * everything under them twice.
 	 */
-	forgetContainers(): void {
-		held.containers = [];
+	rereadContainers(): void {
+		outdated = held.containers.map((c) => c.info.source);
 	},
 
 	/** Opens a container and remembers it. See `mount`. */
@@ -407,9 +414,23 @@ export const preview = {
 		held.containers = held.containers.filter((c) => wanted.has(c.info.source));
 
 		for (const source of wanted) {
-			if (held.containers.some((c) => c.info.source === source)) continue;
+			const known = held.containers.some((c) => c.info.source === source);
+			if (known && !outdated.includes(source)) continue;
 			onOpening(source);
-			await mount(source, onProgress);
+			if (!known) {
+				await mount(source, onProgress);
+				continue;
+			}
+			outdated = outdated.filter((other) => other !== source);
+			try {
+				const again = await openContainer(source, onProgress);
+				// In its place, so the order of several is the same after a reload as before it.
+				held.containers = held.containers.map((c) => (c.info.source === source ? again : c));
+			} catch (error) {
+				// A file that has gone is not an input any more, whatever was known about it.
+				held.containers = held.containers.filter((c) => c.info.source !== source);
+				throw error;
+			}
 		}
 	},
 
@@ -456,9 +477,11 @@ export const preview = {
 	 * **Every field, and it cannot be otherwise now.** This used to list them by hand and got it
 	 * wrong once: `built` arrived with the source stack (S6.5) and was not added here, so graphs
 	 * mounted by one case were still in the stack for the next - which a test only notices if it
-	 * happens to assert on the whole of it. `empty()` is the one list, and this is the one line.
+	 * happens to assert on the whole of it. `empty()` is the one list of
+	 * what is held.
 	 */
 	reset(): void {
 		held = empty();
+		outdated = [];
 	}
 };
