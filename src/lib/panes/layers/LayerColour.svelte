@@ -2,8 +2,9 @@
 	import { untrack } from 'svelte';
 	import type { Map as MaplibreMap } from 'maplibre-gl';
 	import { composition } from '../../map/composition.svelte';
-	import { featuresInView, type Properties } from '../../map/features-in-view';
+	import { featuresInView, whyNothing, type Properties } from '../../map/features-in-view';
 	import { colouring, type Colouring } from '../../state/colouring.svelte';
+	import { preview } from '../../state/preview.svelte';
 	import { style } from '../../state/style.svelte';
 	import ColourPanel from './ColourPanel.svelte';
 	import { valueKey } from './by-value';
@@ -27,8 +28,12 @@
 	}));
 
 	let features = $state.raw<Properties[]>(untrack(read));
+	let nothing = $state(untrack(why));
 	function read(): Properties[] {
 		return map && row ? featuresInView(map, row.id) : [];
+	}
+	function why(): string | undefined {
+		return map && row ? whyNothing(map, row.id, preview.built[target.source]?.info.minZoom) : undefined;
 	}
 
 	/// The layer can go while its colour is being chosen: another theme, a source removed, a crop that
@@ -73,6 +78,7 @@
 			colour={paintedColour(spec, opened.paint)}
 			byValue={valueKey(spec.type) !== null}
 			{features}
+			{nothing}
 			onChoose={(next) =>
 				style.previewPaint({
 					graph: target.graph,
@@ -80,7 +86,10 @@
 					layer: target.layer,
 					paint: repaint(spec, opened.paint, next)
 				})}
-			onRead={() => (features = read())}
+			onRead={() => {
+				nothing = why();
+				features = read();
+			}}
 			onDone={() => void colouring.done()}
 			onCancel={() => colouring.cancel()}
 		/>
@@ -91,7 +100,7 @@
 	/* As far down as the swatch, but never past the window's end: the last line is Done, and the status
 	   bar is under it. Above the map's own controls and under that bar. */
 	.place {
-		--panel-height: min(34rem, 100vh - 4rem);
+		--panel-height: min(37rem, 100vh - 4rem);
 		position: fixed;
 		z-index: 40;
 		top: clamp(var(--space-4), var(--at) - 2rem, 100vh - var(--panel-height) - 3rem);

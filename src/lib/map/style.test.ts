@@ -210,6 +210,21 @@ describe('overrides on every basis the layer tree is offered on', () => {
 		expect(layerNamed(patched, id).minzoom).toBe(7);
 	});
 
+	// Left in the old colour it is a net over the areas, and over those left out, where it is all there is.
+	it('gives an outline the colours of its area, when those go by a value', () => {
+		const target = { kind: 'vectorOther' as const, tileFormat: 'mvt', layers: OWN, mountedLayers: OWN_NAMES };
+		const byValue = ['case', ['has', 'n'], ['step', ['get', 'n'], '#000000', 5, '#ffffff'], 'transparent'];
+		const area = { 'derived:parcels': { paint: { 'fill-color': byValue } } };
+		const outline = (overrides: object) => {
+			const { style } = styleFor(inspector(overrides as never), target, SOURCES, BASE);
+			expect(validateStyleMin(style!)).toEqual([]);
+			return layerNamed(style!, 'derived:parcels:edge').paint!['line-color'];
+		};
+		expect(outline(area)).toEqual(byValue);
+		expect(outline({ ...area, 'derived:parcels:edge': { paint: { 'line-color': '#ff0000' } } })).toBe('#ff0000');
+		expect(outline({ 'derived:parcels': { paint: { 'fill-color': '#ff0000' } } })).toBe(outline({}));
+	});
+
 	it('leaves the layers nobody touched exactly as they were', () => {
 		const { plain, hidden, id } = hideFirstLayer('inspector', OWN_NAMES);
 		const others = (style: StyleSpecification) => JSON.stringify(style.layers.filter((l) => l.id !== id));

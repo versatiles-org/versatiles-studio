@@ -34,6 +34,8 @@ export interface ByValue {
 	colours: string[];
 	/** What a feature without the value gets. `transparent` leaves it out. */
 	missing: string;
+	/** Numbers that say there is no value: the -999 of many a table. */
+	except?: number[];
 }
 
 /** Where the boundaries go: as many features between each two, or as much of the range. */
@@ -48,7 +50,7 @@ export function valueKey(type: string): string | null {
 	return ['fill', 'line', 'circle', 'fill-extrusion'].includes(type) ? `${type}-color` : null;
 }
 
-export function toExpression({ field, smooth, stops, colours, missing }: ByValue): unknown[] {
+export function toExpression({ field, smooth, stops, colours, missing, except = [] }: ByValue): unknown[] {
 	const value = ['get', field];
 	const scale = smooth
 		? ['interpolate', ['linear'], value, ...stops.flatMap((stop, index) => [stop, colours[index]])]
@@ -56,7 +58,9 @@ export function toExpression({ field, smooth, stops, colours, missing }: ByValue
 			['step', value, colours[0], ...stops.slice(1).flatMap((stop, index) => [stop, colours[index + 1]])];
 	// **Asked for first**, because a feature without the value - a cell the table has no row for - makes
 	// the rest an error, and an error is drawn in the property's default: black.
-	return ['case', ['==', ['typeof', value], 'number'], scale, missing];
+	const number = ['==', ['typeof', value], 'number'];
+	const known = except.length > 0 ? ['all', number, ['!', ['in', value, ['literal', except]]]] : number;
+	return ['case', known, scale, missing];
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -68,7 +72,10 @@ const HEX = /^#[0-9a-f]{6}$/i;
  */
 export function fromExpression(expression: unknown, lowest = -Infinity): ByValue | null {
 	if (!Array.isArray(expression) || expression[0] !== 'case' || expression.length !== 4) return null;
-	const [, , scale, missing] = expression;
+	const [, known, scale, missing] = expression;
+	// As `toExpression` nests it; anything else there fails the comparison at the end.
+	const except: unknown = known?.[0] === 'all' ? known[2]?.[1]?.[2]?.[1] : undefined;
+	if (except !== undefined && !(Array.isArray(except) && except.every(Number.isFinite))) return null;
 	if (!Array.isArray(scale)) return null;
 
 	const smooth = scale[0] === 'interpolate';
@@ -86,7 +93,7 @@ export function fromExpression(expression: unknown, lowest = -Infinity): ByValue
 		colours.unshift(scale[2] as string);
 	}
 
-	const found = { field, smooth, stops, colours, missing } as ByValue;
+	const found = { field, smooth, stops, colours, missing, ...(except ? { except } : {}) } as ByValue;
 	if (stops.length < 2 || stops.length !== colours.length) return null;
 	if (!colours.every((colour) => typeof colour === 'string' && HEX.test(colour))) return null;
 	if (typeof missing !== 'string' || (missing !== 'transparent' && !HEX.test(missing))) return null;
@@ -103,11 +110,37 @@ export function numericFields(features: readonly Properties[]): string[] {
 	return [...found];
 }
 
-/** A property's numbers, ascending. */
-export function valuesOf(features: readonly Properties[], field: string): number[] {
+/** The properties that hold no number, and what they hold: there to be seen, and not to be chosen. */
+export function otherFields(features: readonly Properties[]): { name: string; holds: string }[] {
+	const numeric = new Set(numericFields(features));
+	const found = new Map<string, string>();
+	for (const properties of features) {
+		for (const [name, value] of Object.entries(properties)) {
+			if (!numeric.has(name) && value !== null) found.set(name, typeof value === 'boolean' ? 'yes or no' : 'text');
+		}
+	}
+	return [...found].map(([name, holds]) => ({ name, holds }));
+}
+
+/** Numbers that name something, or date it: `id`, `osm_id`, `cellId`, `AGS`, `year`. */
+const NAMES = /(^|[^a-z])(id|fid|gid|uid|key|code|ags|rs|plz|zip|year|jahr)$|[a-z](Id|ID|Key|Code|Year)$/;
+
+/**
+ * The property to start with: the first that measures something, as far as its name and values tell.
+ * One that is the same everywhere has nothing to show, and an id has no more and less.
+ */
+export function likelyField(features: readonly Properties[]): string {
+	const fields = numericFields(features);
+	const varies = fields.filter((field) => new Set(valuesOf(features, field)).size > 1);
+	const measures = (field: string) => !NAMES.test(field) && !NAMES.test(field.toLowerCase());
+	return varies.find(measures) ?? varies[0] ?? fields[0] ?? '';
+}
+
+/** A property's numbers, ascending, without those that say there is none. */
+export function valuesOf(features: readonly Properties[], field: string, except: readonly number[] = []): number[] {
 	return features
 		.map((properties) => properties[field])
-		.filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+		.filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && !except.includes(value))
 		.sort((a, b) => a - b);
 }
 
@@ -121,8 +154,7 @@ export function boundaries(values: readonly number[], count: number, spacing: Sp
 	if (values.length === 0) return [];
 	const lowest = values[0];
 	const span = values[values.length - 1] - lowest;
-	// About a thousandth of the range is finer than anyone reads off a map, and 1207 can be typed over where
-	// 1206.8000000000002 cannot.
+	// The ends are what the values are, to about a thousandth of the range: nobody reads more off a map.
 	const decimals = span > 0 ? Math.min(Math.max(Math.floor(-Math.log10(span / 1000)), 0), 12) : 0;
 	// A gradient's last colour is at the highest value; a class's is where the last class starts.
 	const parts = smooth ? count - 1 : count;
@@ -131,7 +163,21 @@ export function boundaries(values: readonly number[], count: number, spacing: Sp
 		if (spacing === 'steps') return lowest + span * share;
 		return values[Math.min(Math.floor(share * values.length), values.length - 1)];
 	});
-	return [...new Set(found.map((value) => Number(value.toFixed(decimals))))].sort((a, b) => a - b);
+	const exact = [...new Set(found)];
+	return [
+		...new Set(
+			exact.map((value, index) => {
+				if (index === 0 || (smooth && index === exact.length - 1)) return Number(value.toFixed(decimals));
+				// **Between them, numbers fit for a legend**: 390000 and not 390654. A tenth of the way to the
+				// nearest neighbour is as coarse as it gets, so few features change class and none of the
+				// boundaries meet.
+				const next = exact[index + 1] ?? values[values.length - 1];
+				const room = Math.min(value - exact[index - 1], next > value ? next - value : Infinity);
+				const unit = 10 ** Math.floor(Math.log10(room / 10));
+				return Number((Math.round(value / unit) * unit).toPrecision(12));
+			})
+		)
+	].sort((a, b) => a - b);
 }
 
 /** How many of the values are in each class. */

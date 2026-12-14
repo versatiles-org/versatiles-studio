@@ -70,7 +70,7 @@ describe('by a value', () => {
 		expect(last().smooth).toBe(true);
 		expect(last().stops).toEqual([1, 3, 6, 8, 1000]);
 		await press('Equal steps');
-		expect(last().stops).toEqual([1, 251, 501, 750, 1000]);
+		expect(last().stops).toEqual([1, 250, 500, 750, 1000]);
 		expect(last().smooth).toBe(true);
 		await press('Classes');
 		expect(last().smooth).toBe(false);
@@ -125,7 +125,7 @@ describe('by a value', () => {
 			[[{ name: 'a' }], /no property that is a number/],
 			[[{ n: 4 }, { n: 4 }], /Every value in view is the same/]
 		] as const) {
-			const { onChoose } = open({ features });
+			const { onChoose } = open({ features, nothing: 'Nothing of this layer is in view. Move the map.' });
 			await tab('By a value');
 			expect(screen.getByRole('alert').textContent).toMatch(says);
 			expect(onChoose).not.toHaveBeenCalled();
@@ -278,7 +278,56 @@ describe('colours of one’s own', () => {
 	});
 });
 
+describe('what the numbers are and where they come from', () => {
+	it('heads them for each type', async () => {
+		open();
+		await tab('By a value');
+		expect(screen.getByText('from')).toBeTruthy();
+		await press('Smooth');
+		expect(screen.getByText('exactly at')).toBeTruthy();
+	});
+
+	it('lists the properties that are no number, not to be chosen', async () => {
+		open({ features: CELLS.map((cell) => ({ ...cell, name: 'a' })) });
+		await tab('By a value');
+		expect(screen.getByRole<HTMLOptionElement>('option', { name: 'name (text)' }).disabled).toBe(true);
+	});
+
+	// How a table looks that was joined on the wrong column.
+	it('says so when most features have no value', async () => {
+		open({ features: [...CELLS, ...Array.from({ length: 20 }, () => ({ area: 1 }))] });
+		await tab('By a value');
+		expect(screen.getByText(/Of the 30 features in view, 20 have no value/)).toBeTruthy();
+	});
+
+	it('takes numbers that say there is no value, and nothing else', async () => {
+		const { last } = open({ features: [{ population: -999 }, ...CELLS] });
+		await tab('By a value');
+		expect(last().stops[0]).toBe(-999);
+		const field = screen.getByLabelText<HTMLInputElement>('Also no value');
+		await fireEvent.change(field, { target: { value: '-999; 1000' } });
+		expect(last()).toMatchObject({ except: [-999, 1000] });
+		expect(last().stops[0]).toBe(1);
+		expect(field.value).toBe('-999, 1000');
+		await fireEvent.change(field, { target: { value: 'none' } });
+		expect(field.value).toBe('-999, 1000');
+		await fireEvent.change(field, { target: { value: '' } });
+		expect(last()).not.toHaveProperty('except');
+	});
+});
+
 describe('reading again', () => {
+	// The boundaries went with the features, and Done could not be pressed.
+	it('keeps the classes when the map has moved away from the layer', async () => {
+		const { rerender, last } = open();
+		await tab('By a value');
+		const before = last().stops;
+		await press('read again');
+		await rerender({ features: [] });
+		expect(last().stops).toEqual(before);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Done' }).disabled).toBe(false);
+	});
+
 	const OTHERS = CELLS.map(({ population }) => ({ population: population * 10 }));
 
 	it('works the boundaries out anew', async () => {

@@ -150,6 +150,28 @@ function byType(style: StyleSpecification, overrides: VectorAppearance['override
 }
 
 /**
+ * A derived style whose outlines go with their areas, where those are coloured by a value (#44).
+ *
+ * An area and its outline are two layers in one colour. Five colours on the first and the old one on the
+ * second is a net over the map - and over the features without a value, which are left out, the net is
+ * all there is. In the area's own colours it is gone from both. One given a colour keeps it.
+ */
+function outlined(style: StyleSpecification, overrides: VectorAppearance['overrides']): StyleSpecification {
+	const colourOf = (id: string) => style.layers.find((layer) => layer.id === id && layer.type === 'fill')?.paint;
+	const layers = style.layers.map((layer) => {
+		if (layer.type !== 'line' || !layer.id.endsWith(EDGE)) return layer;
+		const area = (colourOf(layer.id.slice(0, -EDGE.length)) as Record<string, unknown> | undefined)?.['fill-color'];
+		const own = (overrides[layer.id]?.paint as Record<string, unknown> | undefined)?.['line-color'];
+		if (!Array.isArray(area) || own !== undefined) return layer;
+		return { ...layer, paint: { ...layer.paint, 'line-color': area } } as LayerSpecification;
+	});
+	return { ...style, layers };
+}
+
+/** What the id of a derived area's outline ends in, after the area's own. */
+const EDGE = ':edge';
+
+/**
  * The paint an adjustment means, with everything untouched left out
  * ([S6.3](../../../docs/history.md), D11).
  *
@@ -360,9 +382,9 @@ export function styleFor(
 	const overrides = appearance.type === 'vector' || appearance.type === 'inspector' ? appearance.overrides : {};
 	const inspect = (basis: StyleBasis): { style: StyleSpecification | null; basis: StyleBasis } => {
 		const drawn = deriveStyle(layers, sources, serverBaseUrl);
-		return drawn
-			? { style: declaringEncoding(withOverrides(drawn, byType(drawn, overrides)), tileFormat), basis }
-			: { style: null, basis: 'none' };
+		if (!drawn) return { style: null, basis: 'none' };
+		const changes = byType(drawn, overrides);
+		return { style: declaringEncoding(outlined(withOverrides(drawn, changes), changes), tileFormat), basis };
 	};
 
 	// **The kind picks the editor** ([S11.2]). Tiles of no schema a builder knows are drawn as the
@@ -465,7 +487,7 @@ function paint(layer: DerivableLayer, source: string): LayerSpecification[] {
 	const fill = { ...common, type: 'fill', paint: { 'fill-color': colour, 'fill-opacity': 0.35 } };
 	const edge = {
 		...common,
-		id: `${common.id}:edge`,
+		id: `${common.id}${EDGE}`,
 		type: 'line',
 		paint: { 'line-color': colour, 'line-width': 0.8 }
 	};

@@ -590,6 +590,10 @@ test('keeps the colour panel in place, and records one change when it is done', 
 		await panel.getByLabel('Start of class 2').fill('100000');
 		await panel.getByLabel('Start of class 2').blur();
 	});
+	await still(page, 'a number that is no value', async () => {
+		await panel.getByLabel('Also no value').fill('-999');
+		await panel.getByLabel('Also no value').blur();
+	});
 	await page.screenshot({ path: `${SHOTS}/pane-layer-colour-own.png` });
 	expect(await panel.boundingBox()).toEqual(box);
 	expect(recorded).toEqual([]);

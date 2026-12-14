@@ -170,6 +170,8 @@ Boundaries are either worked out, and then follow the controls they depend on, o
 then only change where someone changes them. The same goes for colours: a gradient's, or one's own.
 Saving records a colour still being chosen, since `style.json` is what the map shows.
 
+An outline Studio drew itself goes with its area, so cells without a value leave nothing behind.
+
 ## Putting a reorder on a live map
 
 **`setStyle` cannot express a reorder.** The style specification's own diff has no `moveLayer`

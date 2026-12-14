@@ -13,8 +13,10 @@
 		fromExpression,
 		blended,
 		grounded,
+		likelyField,
 		merge,
 		moved,
+		otherFields,
 		resized,
 		split,
 		swatch,
@@ -45,6 +47,7 @@
 		colour,
 		byValue,
 		features,
+		nothing = 'Nothing of this layer is in view.',
 		onChoose,
 		onRead,
 		onDone,
@@ -58,6 +61,8 @@
 		byValue: boolean;
 		/** What the layer's features hold, where the map is looking. */
 		features: Properties[];
+		/** Why that is nothing, when it is. */
+		nothing?: string;
 		/** Puts a colour on the map, without recording it. */
 		onChoose: (next: string | ByValue) => void;
 		/** Reads the features in view again. */
@@ -71,7 +76,7 @@
 
 	const opening = untrack(() => {
 		const found = fromExpression(colour);
-		return found && fromExpression(colour, valuesOf(features, found.field)[0]);
+		return found && fromExpression(colour, valuesOf(features, found.field, found.except)[0]);
 	});
 
 	let tab = $state(untrack(() => (opening ? 'value' : 'one')));
@@ -83,10 +88,11 @@
 		})
 	);
 
-	let field = $state(untrack(() => opening?.field ?? numericFields(features)[0] ?? ''));
+	let field = $state(untrack(() => opening?.field ?? likelyField(features)));
 	let smooth = $state(opening?.smooth ?? false);
 	let classes = $state(opening?.stops.length ?? 5);
 	let missing = $state(opening && opening.missing !== 'transparent' ? opening.missing : PURE.gray);
+	let except = $state.raw<number[]>(opening?.except ?? []);
 	let drawMissing = $state(opening ? opening.missing !== 'transparent' : false);
 
 	/// **The colours are one of the gradients, or somebody's own**, which are kept while a gradient is tried
@@ -113,12 +119,16 @@
 		const from = smooth ? 0 : 1;
 		const written = stops.slice(from).join();
 		return (['counts', 'steps'] as const).find(
-			(each) => boundaries(valuesOf(features, field), stops.length, each, smooth).slice(from).join() === written
+			(each) =>
+				boundaries(valuesOf(features, field, except), stops.length, each, smooth)
+					.slice(from)
+					.join() === written
 		);
 	}
 
 	const fields = $derived([...new Set([...(opening ? [opening.field] : []), ...numericFields(features)])]);
-	const values = $derived(valuesOf(features, field));
+	const others = $derived(otherFields(features).filter(({ name }) => !fields.includes(name)));
+	const values = $derived(valuesOf(features, field, except));
 	let stops = $state.raw<number[]>(untrack(() => opening?.stops ?? spaced('counts')));
 	const counts = $derived(tally(values, stops));
 	/// **Boundaries are worked out from values, so without any there is nothing to work out.** A choropleth
@@ -142,7 +152,7 @@
 	}
 
 	function spaced(by: Spacing): number[] {
-		return boundaries(valuesOf(features, field), classes, by, smooth);
+		return boundaries(valuesOf(features, field, except), classes, by, smooth);
 	}
 
 	/// Puts what the controls say on the map - after working the boundaries out anew, when a control they
@@ -152,10 +162,18 @@
 			onChoose(flat);
 			return;
 		}
-		if (anew && spacing !== 'hand') stops = spaced(spacing);
+		// Without any values the ones there are stay: the map moved away, and they are no worse for it.
+		if (anew && spacing !== 'hand' && !unread) stops = spaced(spacing);
 		if (stops.length < 2) return;
 		if (smooth && !Number.isFinite(stops[0])) stops = grounded(stops, values[0]);
-		onChoose({ field, smooth, stops, colours, missing: drawMissing ? missing : 'transparent' });
+		onChoose({
+			field,
+			smooth,
+			stops,
+			colours,
+			missing: drawMissing ? missing : 'transparent',
+			...(except.length > 0 ? { except } : {})
+		});
 	}
 
 	function show(next: string): void {
@@ -188,8 +206,24 @@
 		if (left[next]) {
 			stops = left[next];
 			spacing = 'hand';
-		} else if (spacing === 'hand') spacing = 'counts';
+		} else {
+			if (spacing === 'hand') spacing = 'counts';
+			stops = [];
+		}
 		choose(true);
+	}
+
+	/// The numbers that say there is no value. What is not a list of numbers is not taken.
+	function exclude(input: HTMLInputElement): void {
+		const next = input.value
+			.split(/[\s,;]+/)
+			.filter(Boolean)
+			.map(Number);
+		if (next.every(Number.isFinite) && next.join() !== except.join()) {
+			except = [...new Set(next)];
+			choose(true);
+		}
+		input.value = except.join(', ');
 	}
 
 	/// One colour, which makes all of them somebody's own.
@@ -254,18 +288,30 @@
 		untrack(() => {
 			if (!reading) return;
 			reading = false;
-			if (!field) field = numericFields(features)[0] ?? '';
+			if (!field) field = likelyField(features);
 			if (spacing !== 'hand' && tab === 'value') choose(true);
 		});
 	});
 
 	const problem = $derived.by(() => {
-		if (features.length === 0) return 'Nothing of this layer is in view. Move the map to it, then read again.';
+		if (features.length === 0) return nothing;
 		if (fields.length === 0) return 'The features in view have no property that is a number.';
 		if (values.length === 0) return `No feature in view has a number in “${field}”. Move the map, then read again.`;
 		if (values[0] === values[values.length - 1])
 			return 'Every value in view is the same, so there is nothing to tell apart.';
 		return null;
+	});
+
+	/// Where the numbers come from - and, when most features have none, that: it is how a table looks that was
+	/// joined on the wrong column.
+	const said = $derived.by(() => {
+		const without = features.length - values.length;
+		const from =
+			without > features.length / 2
+				? `Of the ${count(features.length)} features in view, ${count(without)} have no value.`
+				: `From the ${count(features.length)} features in view.`;
+		const fewer = stops.length < classes && spacing !== 'hand';
+		return fewer ? `${from} Their values make only ${stops.length} classes.` : from;
 	});
 
 	let panel = $state<HTMLElement>();
@@ -318,10 +364,12 @@
 			<select
 				aria-label="Value"
 				value={field}
-				disabled={fields.length === 0}
+				disabled={fields.length + others.length === 0}
 				onchange={(event) => pick(event.currentTarget.value)}
 			>
+				{#if field === ''}<option value="" disabled>{others.length > 0 ? 'none is a number' : 'none'}</option>{/if}
 				{#each fields as name (name)}<option value={name}>{name}</option>{/each}
+				{#each others as { name, holds } (name)}<option value={name} disabled>{name} ({holds})</option>{/each}
 			</select>
 		</Field>
 
@@ -419,6 +467,11 @@
 
 		<div class="preview" data-testid="by-value-preview" style:background-image={gradientPreview}></div>
 
+		<!-- What the numbers are is the one thing the two types disagree on, and why they differ. -->
+		<div class="heading" aria-hidden="true">
+			<span>{smooth ? 'exactly at' : 'from'}</span>
+			{#if !smooth}<span>in view</span>{/if}
+		</div>
 		<ol class="rest">
 			{#each stops as stop, index (index)}
 				{@const lowest = index === 0 && !smooth}
@@ -473,13 +526,20 @@
 			/>
 		</Field>
 
+		<Field label="Also no value">
+			<input
+				type="text"
+				value={except.join(', ')}
+				placeholder="such as -999"
+				spellcheck="false"
+				onchange={(event) => exclude(event.currentTarget)}
+			/>
+		</Field>
+
 		<div class="slot" style:--lines={2}>
 			{#snippet again()}<button type="button" class="quiet" onclick={read}>read again</button>{/snippet}
 			<Note tone={problem ? 'problem' : 'hint'} action={again}>
-				{problem ??
-					`From the ${count(features.length)} features in view${
-						stops.length < classes && spacing !== 'hand' ? `, whose values make only ${stops.length} classes` : ''
-					}.`}
+				{problem ?? said}
 			</Note>
 		</div>
 	{/if}
@@ -524,6 +584,16 @@
 		flex: none;
 		height: 1rem;
 		border: 1px solid var(--rule);
+	}
+
+	/* Over the column of numbers, which starts past the colours. */
+	.heading {
+		display: flex;
+		justify-content: space-between;
+		margin-bottom: calc(-1 * var(--space-2));
+		padding-left: calc(1.4rem + var(--space-3));
+		color: var(--ink-2);
+		font-size: var(--text-xs);
 	}
 
 	li {

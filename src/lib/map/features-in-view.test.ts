@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Map as MaplibreMap } from 'maplibre-gl';
-import { featuresInView } from './features-in-view';
+import { featuresInView, whyNothing } from './features-in-view';
 
 const map = (features: { id?: number; properties: Record<string, unknown> }[]) =>
 	({ queryRenderedFeatures: () => features }) as unknown as MaplibreMap;
@@ -31,4 +31,29 @@ it('finds nothing while the map has no such layer', () => {
 		}
 	} as unknown as MaplibreMap;
 	expect(featuresInView(refusing, 'l')).toEqual([]);
+});
+
+describe('why there is nothing', () => {
+	const at = (zoom: number, over: object = {}) =>
+		({
+			getLayer: () => ({ source: 's', minzoom: 3, maxzoom: 12 }),
+			getLayoutProperty: () => undefined,
+			getZoom: () => zoom,
+			areTilesLoaded: () => true,
+			...over
+		}) as unknown as MaplibreMap;
+
+	// A grid of small cells has no tiles for a whole country, and moving the map does not find any.
+	it('is the zoom, of the layer or of its tiles', () => {
+		expect(whyNothing(at(6), 'l', 9)).toMatch('starts at zoom 9. Zoom in');
+		expect(whyNothing(at(2), 'l')).toMatch('starts at zoom 3');
+		expect(whyNothing(at(13), 'l')).toMatch('ends at zoom 12. Zoom out');
+	});
+
+	it('is the eye, or the map still loading, or where it looks', () => {
+		expect(whyNothing(at(10, { getLayoutProperty: () => 'none' }), 'l')).toMatch('hidden');
+		expect(whyNothing(at(10, { getLayer: () => undefined }), 'l')).toMatch('hidden');
+		expect(whyNothing(at(10, { areTilesLoaded: () => false }), 'l')).toMatch('still loading');
+		expect(whyNothing(at(10), 'l')).toMatch('Nothing of this layer is in view');
+	});
 });
