@@ -454,6 +454,25 @@ pub fn vpl_add_source(text: String, span: Span, operation: String) -> Result<Str
 	Ok(document.text().to_string())
 }
 
+/// Makes everything up to the node whose name occupies `span` the first source of a new `operation`. See
+/// `Document::combine`.
+#[tauri::command]
+#[specta::specta]
+pub fn vpl_combine(text: String, span: Span, operation: String) -> Result<String, VplError> {
+	let mut document = Document::parse(text)?;
+	document.combine(span, &operation)?;
+	Ok(document.text().to_string())
+}
+
+/// Puts the only source of the node whose name occupies `span` in its place.
+#[tauri::command]
+#[specta::specta]
+pub fn vpl_keep_source(text: String, span: Span) -> Result<String, VplError> {
+	let mut document = Document::parse(text)?;
+	document.keep_source(span)?;
+	Ok(document.text().to_string())
+}
+
 /// Moves a source of the node whose name occupies `span` to another place among them. Refused for the
 /// branches of a `vector_branch`; see `Document::move_source`.
 #[tauri::command]

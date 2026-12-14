@@ -836,6 +836,51 @@ test('keeps the sources of a stack in place while pointed at, and moves one with
 	expectAllAnswered(core);
 });
 
+test('combines a source with another from the rail, and asks for the second at once', async ({ page }) => {
+	const osm = await OSM_PROJECT.graph!({});
+	let files: string[] = [];
+	const marked = [{ message: "'from_stacked' needs at least two sources", span: { start: 0, end: 12 } }];
+	const view = () =>
+		(files.length === 0
+			? osm
+			: { ...osm, ...stackOf(files), tokens: [], diagnostics: files.length < 2 ? marked : [] }) as never;
+	const become = (next: string[]) => () => stackOf((files = next)).text;
+	const core = await openWorkbench(page, {
+		graph: view,
+		vplCombine: become(['osm.versatiles']),
+		vplAddSource: become(['osm.versatiles', 'more.versatiles']),
+		vplRemoveSource: become(['osm.versatiles']),
+		vplKeepSource: () => {
+			files = [];
+			return 'from_container';
+		},
+		setGraph: view
+	});
+	const pane = page.locator('section', { has: page.getByRole('button', { name: 'Export tiles…' }) }).last();
+	await pane.getByRole('button', { name: '+ operation…' }).click();
+	await page.getByRole('option', { name: 'from_stacked', exact: true }).hover();
+	await page.screenshot({ path: `${SHOTS}/combine-menu.png` });
+	await page.getByRole('option', { name: 'from_stacked', exact: true }).click();
+
+	const menu = page.getByRole('listbox', { name: '+ source…' });
+	await expect(menu).toBeInViewport({ ratio: 0.99 });
+	await expect(page.getByRole('textbox', { name: '+ source…' })).toBeFocused();
+	await expect(pane.getByRole('img', { name: /two sources/ })).toHaveCount(0);
+	// What the map and the other panes do with the edit comes after it, and must not take the list away.
+	await page.waitForTimeout(800);
+	await page.screenshot({ path: `${SHOTS}/combine-second.png` });
+	await menu.getByRole('option', { name: 'from_container', exact: true }).click();
+	await expect(pane.getByRole('region', { name: 'source 2' })).toBeVisible();
+
+	await pane.getByRole('button', { name: 'Remove source 2' }).click();
+	await expect(pane.getByRole('img', { name: /two sources/ })).toBeVisible();
+	await expect(menu, 'nobody asked for a source this time').toHaveCount(0);
+	await page.screenshot({ path: `${SHOTS}/combine-alone.png` });
+	await pane.getByRole('button', { name: 'Keep source 1 alone' }).click();
+	await expect(pane.getByRole('region', { name: 'source 1' })).toHaveCount(0);
+	expectAllAnswered(core);
+});
+
 test('keeps the status bar in place: a job, its progress, a count of problems', async ({ page }) => {
 	const core = await openWorkbench(page);
 	const [{ channel }] = core.argsOf('subscribeJobs') as { channel: string }[];

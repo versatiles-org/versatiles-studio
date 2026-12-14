@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { grouped, matching, pickable, type PickerItem } from './picker';
 	import { place, windowSize } from './popup';
+	import { untrack } from 'svelte';
 	import { help } from '../state/help.svelte';
 	import Note from './Note.svelte';
 	// The "add something" picker, in place of a `<select>`.
@@ -24,12 +25,18 @@
 		items,
 		onPick,
 		/** Shown in the filter box. */
-		placeholder = 'Type to filter…'
+		placeholder = 'Type to filter…',
+		opened = false,
+		onClose
 	}: {
 		label: string;
 		items: PickerItem[];
 		onPick: (value: string) => void;
 		placeholder?: string;
+		/** Opens by itself while this is true: for the question that follows from the last answer. */
+		opened?: boolean;
+		/** Closed, with or without something picked. */
+		onClose?: () => void;
 	} = $props();
 
 	/// Breathing room between the list, the tip and the window's edges.
@@ -67,6 +74,7 @@
 	}
 
 	function hide() {
+		if (open) onClose?.();
 		open = false;
 		rect = null;
 	}
@@ -74,6 +82,13 @@
 	// **Not `autofocus`**, which Svelte carries out only while nothing has the focus: opened with the
 	// keyboard, or right after another list gave it back to its button, the filter was left without.
 	$effect(() => filter?.focus());
+
+	$effect(() => {
+		if (!opened || !trigger) return;
+		// It may be further down the pane than was in sight, and the list hangs from it.
+		trigger.scrollIntoView?.({ block: 'nearest' });
+		untrack(show);
+	});
 
 	function choose(item: PickerItem) {
 		if (item.unavailable) return;

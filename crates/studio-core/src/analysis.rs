@@ -726,7 +726,8 @@ pub struct Fit {
 	pub reason: Option<String>,
 }
 
-/// Which transforms can be appended to `source`, and why the rest cannot (S2.14).
+/// Which transforms can be appended to `source`, which operations can combine it with another source, and
+/// why the rest cannot (S2.14).
 ///
 /// **Upstream's answer, not ours.** Studio asked for this as
 /// [vt#235](https://github.com/versatiles-org/versatiles-rs/issues/235) rather than reimplementing
@@ -737,7 +738,31 @@ pub struct Fit {
 /// Cheap enough to run on every preview: each check is a comparison against the source's declared
 /// tile type, so nothing here reads a tile.
 pub async fn fitting(source: &SharedTileSource) -> Vec<Fit> {
-	fits_of(versatiles_pipeline::compatible_transforms(source.as_ref()).await)
+	let mut fits = fits_of(versatiles_pipeline::compatible_transforms(source.as_ref()).await);
+	fits.extend(combining(source));
+	fits
+}
+
+/// Which operations can take `source` as one of theirs.
+///
+/// **The one answer of this kind that is ours**: upstream has it for transforms only. It is the tile type
+/// again, and a test builds each of them to hold this against what upstream really does.
+fn combining(source: &SharedTileSource) -> Vec<Fit> {
+	use versatiles_core::TileType;
+	let format = *source.metadata().tile_format();
+	[
+		("from_merged_vector", Some((TileType::Vector, "vector"))),
+		("from_stacked", None),
+		("from_stacked_raster", Some((TileType::Raster, "raster"))),
+	]
+	.into_iter()
+	.map(|(name, needs)| Fit {
+		name: name.to_string(),
+		reason: needs
+			.filter(|(tiles, _)| *tiles != format.to_type())
+			.map(|(_, kind)| format!("{name} requires {kind} tiles, but the source provides {format}")),
+	})
+	.collect()
 }
 
 /// Which transforms can be a step of a `vector_branch` branch on `source`, and why the rest cannot.
@@ -816,6 +841,30 @@ mod fit_tests {
 		);
 		let same = raster.iter().find(|fit| fit.name == refused.name).unwrap();
 		assert_eq!(same.reason, None, "{} was refused for raster tiles too", same.name);
+	}
+
+	/// What is said about combining is what upstream does: each is built from two of the same.
+	#[tokio::test]
+	async fn combining_is_offered_where_it_can_be_built() {
+		for read in ["from_debug format=pbf", "from_debug format=png"] {
+			let fits = fits_for(read).await;
+			let composites: Vec<_> = crate::vpl::operations()
+				.into_iter()
+				.filter(|operation| operation.fields.iter().any(|field| field.sources && !field.branches))
+				.collect();
+			assert!(composites.len() >= 3);
+			for operation in composites {
+				let fit = (fits.iter().find(|fit| fit.name == operation.name))
+					.unwrap_or_else(|| panic!("nothing is said about {}", operation.name));
+				let vpl = format!("{} [ {read}, {read} ]", operation.name);
+				let document = crate::vpl::Document::parse(&vpl).unwrap();
+				let runtime = versatiles::runtime::create_runtime_builder()
+					.silent_progress(true)
+					.build();
+				let built = crate::preview::build(&runtime, document.to_pipeline(), std::path::Path::new(".")).await;
+				assert_eq!(fit.reason.is_none(), built.is_ok(), "{vpl}: {:?}", fit.reason);
+			}
+		}
 	}
 
 	/// Inside a branch, what reads other tiles is refused even where the tiles fit it, and what

@@ -459,15 +459,17 @@ impl Document {
 	/// it off bypasses it, and a branch with nothing left stays, empty, in its place - its position
 	/// is what it means, `then` or `else`.
 	///
+	/// **A composite with one source too few runs that source**, whether the others are switched off or
+	/// not there: `from_stacked` refuses to be built from one, and that is where it is between being made
+	/// and being given the second. One source stacked is that source. `validate` still marks it, so the
+	/// document is not taken for finished.
+	///
 	/// Paths are the ones [`Pipeline::node_at`] produces: a node index, then pairs of source and
 	/// node index.
 	///
 	/// [Q49]: ../../../docs/decisions.md
 	#[must_use]
 	pub fn to_pipeline_without(&self, off: &BTreeSet<Vec<usize>>) -> Option<VPLPipeline> {
-		if off.is_empty() {
-			return Some(self.to_pipeline());
-		}
 		strip(self.to_pipeline(), &mut Vec::new(), off, false)
 	}
 }
@@ -519,8 +521,12 @@ fn strip(
 				}
 			})
 			.collect();
-		kept.push(node);
 		path.pop();
+		if !branches && node.sources.len() == 1 && min_sources(&node.name) > 1 {
+			kept.extend(node.sources.remove(0).pipeline);
+		} else {
+			kept.push(node);
+		}
 	}
 	if branch {
 		return Some(VPLPipeline::new(kept));

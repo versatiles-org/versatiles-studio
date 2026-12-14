@@ -94,6 +94,10 @@
 			moveSource: (nameSpan: Span, from: number, to: number) => void;
 			/** Takes a source out of that node, with everything in it. */
 			removeSource: (nameSpan: Span, index: number) => void;
+			/** Makes everything up to that node the first source of a new operation. */
+			combine: (nameSpan: Span, operation: string) => void;
+			/** Puts that node's only source in its place. */
+			keepSource: (nameSpan: Span) => void;
 			remove: (span: Span) => void;
 			commitValue: (span: Span, value: string) => void;
 			removeProperty: (span: Span) => void;
@@ -282,6 +286,8 @@
 				onAddSource={nodeActions.addSource}
 				onMoveSource={nodeActions.moveSource}
 				onRemoveSource={nodeActions.removeSource}
+				onCombine={nodeActions.combine}
+				onKeepSource={nodeActions.keepSource}
 			/>
 		{/if}
 	</div>

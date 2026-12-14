@@ -1,4 +1,4 @@
-//! Putting the sources of an operation in another order, and taking one out.
+//! The sources of an operation: making a chain into one, putting them in order, and taking one out.
 //!
 //! **Textual, like the other structural edits** (see [`Document::insert_after`]): the block is written
 //! again from the pieces the author wrote, so a list laid out over lines stays laid out that way. What is
@@ -22,6 +22,57 @@ struct Source {
 }
 
 impl Document {
+	/// Makes the chain up to and including the node whose name occupies `span` the first source of a new
+	/// `operation`. What comes after the node comes after the operation.
+	///
+	/// The second source is added next ([`add_source`](Self::add_source)); until then the one there is runs
+	/// alone, so nothing about the tiles has changed yet (see `to_pipeline_without`).
+	///
+	/// Refused in a branch, which does not read and so is nothing a source could be.
+	pub fn combine(&mut self, span: Span, operation: &str) -> Result<(), ParseError> {
+		let missing = || ParseError::at("no operation at that position".to_string(), span);
+		let pipeline = self.pipeline();
+		let (path, node) = pipeline.node_at(span.start).ok_or_else(missing)?;
+		if let [above @ .., _, _] = path.as_slice()
+			&& let Some(holder) = pipeline.at_path(above)
+			&& sources_are_branches(&holder.name)
+		{
+			return Err(ParseError::at(
+				format!("a branch of '{}' does not read tiles of its own", holder.name),
+				span,
+			));
+		}
+		let (chain, _) = pipeline.parent_of(&path).ok_or_else(missing)?;
+		let all = Span {
+			start: chain.nodes[0].span.start,
+			end: node.span.end,
+		};
+		let source = self.text()[all.start..all.end].to_string();
+		self.replace(all, &format!("{operation} [ {source} ]"))
+	}
+
+	/// Puts the only source of the node whose name occupies `span` in the place of the node: the way back
+	/// from [`combine`](Self::combine). What the operation was told about its sources goes with it.
+	pub fn keep_source(&mut self, span: Span) -> Result<(), ParseError> {
+		let (name, count, block) = self.sources_of(span)?;
+		if sources_are_branches(&name) {
+			return Err(ParseError::at(
+				format!("a branch of '{name}' does not read tiles of its own"),
+				span,
+			));
+		}
+		if count != 1 {
+			return Err(ParseError::at(format!("'{name}' does not have just one source"), span));
+		}
+		let whole = self.pipeline().node_at(span.start).map_or(span, |(_, node)| node.span);
+		let inside = self.text()[block.start + 1..block.end - 1].trim();
+		let end = self.text()[..block.end - 1].trim_end().len();
+		let commented = (self.comments().iter()).any(|comment| comment.span.start < end && comment.span.end >= end);
+		// A comment at the end would take what follows the operation along.
+		let source = format!("{inside}{}", if commented { "\n" } else { "" });
+		self.replace(whole, &source)
+	}
+
 	/// Moves the source at `from` of the node whose name occupies `span` to `to`, and the ones between
 	/// them up or down by one.
 	///
@@ -285,6 +336,54 @@ mod tests {
 			without("from_stacked auto=true [ b ] | raster_levels", 0),
 			"from_stacked auto=true | raster_levels"
 		);
+	}
+
+	/// A chain becomes a source, gets company, loses it again, and is what it was.
+	#[test]
+	fn a_chain_is_combined_and_kept_alone_again() {
+		let text = "# the base\nfrom_debug # plain\n| raster_flatten | raster_levels";
+		let mut document = Document::parse(text).unwrap();
+		let name = |document: &Document, index: usize| document.pipeline().nodes[index].name_span;
+
+		document.combine(name(&document, 1), "from_stacked").unwrap();
+		let combined = "# the base\nfrom_stacked [ from_debug # plain\n| raster_flatten ] | raster_levels";
+		assert_eq!(document.text(), combined);
+
+		document.add_source(name(&document, 0), "from_color").unwrap();
+		assert!(document.keep_source(name(&document, 0)).is_err(), "which of the two");
+		document.remove_source(name(&document, 0), 1).unwrap();
+		assert_eq!(document.text(), combined);
+		document.keep_source(name(&document, 0)).unwrap();
+		assert_eq!(document.text(), text);
+	}
+
+	#[test]
+	fn a_chain_in_a_source_is_combined_where_it_is() {
+		let mut document = Document::parse("from_stacked [ a | x, b | y ]").unwrap();
+		let b = document.pipeline().nodes[0].sources[1].nodes[0].name_span;
+		document.combine(b, "from_stacked_raster").unwrap();
+		assert_eq!(document.text(), "from_stacked [ a | x, from_stacked_raster [ b ] | y ]");
+	}
+
+	#[test]
+	fn keeping_a_source_never_hides_what_follows_in_its_comment() {
+		let mut document = Document::parse("from_stacked auto=1 [ # one\n a # two\n] | raster_flatten").unwrap();
+		let span = document.pipeline().nodes[0].name_span;
+		document.keep_source(span).unwrap();
+		assert_eq!(document.text(), "# one\n a # two\n | raster_flatten");
+		assert_eq!(document.pipeline().nodes.len(), 2);
+	}
+
+	#[test]
+	fn a_branch_is_not_a_source() {
+		let text = "from_debug | vector_branch expr='$zoom > 3' [ vector_repair ]";
+		let mut document = Document::parse(text).unwrap();
+		let branch = document.pipeline().nodes[1].name_span;
+		let inside = document.pipeline().nodes[1].sources[0].nodes[0].name_span;
+		assert!(document.combine(inside, "from_stacked").is_err());
+		assert!(document.keep_source(branch).is_err());
+		document.combine(branch, "from_stacked").unwrap();
+		assert_eq!(document.text(), format!("from_stacked [ {text} ]"));
 	}
 
 	#[test]

@@ -150,6 +150,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 		commands::vpl::vpl_check_expression,
 		commands::vpl::vpl_insert_node_before,
 		commands::vpl::vpl_add_source,
+		commands::vpl::vpl_combine,
+		commands::vpl::vpl_keep_source,
 		commands::vpl::vpl_move_source,
 		commands::vpl::vpl_remove_source,
 		commands::vpl::vpl_remove_node,

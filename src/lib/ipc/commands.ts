@@ -502,6 +502,14 @@ export const vplInsertNodeBefore = (
 export const vplAddSource = (text: string, span: Parameters<typeof commands.vplAddSource>[1], operation: string) =>
 	unwrap(commands.vplAddSource(text, span, operation));
 
+/** Makes everything up to the node whose name occupies `span` the first source of a new `operation`. */
+export const vplCombine = (text: string, span: Parameters<typeof commands.vplCombine>[1], operation: string) =>
+	unwrap(commands.vplCombine(text, span, operation));
+
+/** Puts a node's only source in the place of the node. */
+export const vplKeepSource = (text: string, span: Parameters<typeof commands.vplKeepSource>[1]) =>
+	unwrap(commands.vplKeepSource(text, span));
+
 /** Puts a node's source in another place among them. Refused for the branches of a `vector_branch`. */
 export const vplMoveSource = (
 	text: string,

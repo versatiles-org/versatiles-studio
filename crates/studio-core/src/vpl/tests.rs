@@ -871,14 +871,48 @@ fn switching_off_several_leaves_the_rest_in_order() {
 	);
 }
 
-/// **The case the cut point could not express.** One branch of a composite leaves, the composite
+/// **The case the cut point could not express.** One source of a composite leaves, the composite
 /// still runs, and so does everything after it.
 #[test]
 fn switching_off_a_branch_head_drops_that_source_and_keeps_the_rest() {
-	let vpl = "from_stacked [ from_debug format=png, from_color color=ff0000 ] | raster_overview level=2";
+	let vpl = "from_stacked [ from_debug, from_color, from_h3 ] | raster_overview level=2";
 	assert_eq!(
 		without(vpl, &[&[0, 1, 0]]).unwrap(),
-		"from_stacked [ from_debug format=png ] | raster_overview level=2"
+		"from_stacked [ from_debug, from_h3 ] | raster_overview level=2"
+	);
+}
+
+/// A stack of one is that one: upstream refuses to build it, and a stack just made has no second yet.
+#[test]
+fn a_composite_with_one_source_runs_the_source() {
+	let alone = "from_debug format=png | raster_flatten | raster_overview level=2";
+	assert_eq!(
+		without(
+			"from_stacked [ from_debug format=png | raster_flatten ] | raster_overview level=2",
+			&[]
+		)
+		.unwrap(),
+		alone
+	);
+	assert_eq!(
+		without(
+			"from_stacked [ from_debug format=png | raster_flatten, from_color ] | raster_overview level=2",
+			&[&[0, 1, 0]]
+		)
+		.unwrap(),
+		alone
+	);
+	// Two deep, and where one is enough for upstream it is left alone: it may change the format.
+	assert_eq!(
+		without("from_merged_vector [ from_stacked [ from_debug ] ]", &[]).unwrap(),
+		"from_debug"
+	);
+	let blended = "from_stacked_raster format=webp [ from_debug format=png ]";
+	assert_eq!(without(blended, &[]).unwrap(), blended);
+	// It is still said to be unfinished.
+	assert_eq!(
+		crate::vpl::validate(&Document::parse("from_stacked [ from_debug ]").unwrap()).len(),
+		1
 	);
 }
 

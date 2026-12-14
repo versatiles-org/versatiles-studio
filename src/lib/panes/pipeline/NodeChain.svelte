@@ -44,7 +44,9 @@
 		onAddOperationBefore,
 		onAddSource,
 		onMoveSource,
-		onRemoveSource
+		onRemoveSource,
+		onCombine,
+		onKeepSource
 	}: {
 		pipeline: VplPipeline;
 		/** Where this chain is: the path of the node whose slot holds it, then the slot's index. */
@@ -95,6 +97,10 @@
 		onMoveSource?: (nameSpan: Span, from: number, to: number) => void;
 		/** Takes a source out of a node, with everything in it. */
 		onRemoveSource?: (nameSpan: Span, index: number) => void;
+		/** Makes everything up to a node the first source of a new operation. */
+		onCombine?: (nameSpan: Span, operation: string) => void;
+		/** Puts a node's only source in the place of the node. */
+		onKeepSource?: (nameSpan: Span) => void;
 	} = $props();
 
 	/// Where each node is, and whether it runs.
@@ -226,6 +232,35 @@
 		return slots;
 	}
 
+	// -- combining with another source -----------------------------------------------------------
+
+	/// What takes this chain as one of its sources. Not for a branch, which reads nothing of its own.
+	const composites = $derived(
+		kind === 'branch' || !onCombine
+			? []
+			: operations
+					.filter(({ name }) => sourcesOf.get(name) && !sourcesOf.get(name)?.branches)
+					.sort((a, b) => a.name.localeCompare(b.name))
+	);
+
+	/// The operation picked to combine with, until the document has it.
+	let combining: string | null = null;
+	/// **The second source is asked for at once**: one is half of what was picked. It is the first node
+	/// then, since everything before it is in its source.
+	let asking = $state(false);
+	$effect.pre(() => {
+		const [first] = pipeline.nodes;
+		if (!combining) return;
+		asking = first?.name === combining && first.sources.length === 1;
+		combining = null;
+	});
+
+	function add(node: VplNode, name: string) {
+		if (!composites.some((composite) => composite.name === name)) return onAddOperation(node.nameSpan, name);
+		combining = name;
+		onCombine?.(node.nameSpan, name);
+	}
+
 	// -- folding a slot -------------------------------------------------------------------------
 
 	/// **A slot folds to one line**, for the branch nobody is editing: its operations' names, how
@@ -285,11 +320,14 @@
 	/// **Unknown counts as fitting.** Before the first preview `fits` is empty, and an operation the
 	/// core did not mention is one nothing is known about - offering it is the honest default, and
 	/// it is what the picker did before it could ask.
-	function choicesFor(fits: Fit[]) {
+	///
+	/// Combining is a group of its own, after the steps: it is the chain that goes in there, and the
+	/// rest of it that comes after.
+	function choicesFor(fits: Fit[], composites: OperationInfo[] = []) {
 		const refusal = new Map(fits.map((fit) => [fit.name, fit.reason]));
 		const reasonFor = (name: string): string | null => refusal.get(name) ?? null;
 		const fitting = transforms.filter((operation) => reasonFor(operation.name) === null);
-		const misfits = transforms.filter((operation) => reasonFor(operation.name) !== null);
+		const misfits = [...transforms, ...composites].filter((operation) => reasonFor(operation.name) !== null);
 		// Group only when there is something to group by, so an ungrouped list is never labelled as
 		// having been checked.
 		const grouped = misfits.length > 0;
@@ -299,6 +337,13 @@
 				description: operation.summary,
 				group: grouped ? 'Fits these tiles' : undefined
 			})),
+			...composites
+				.filter((operation) => reasonFor(operation.name) === null)
+				.map((operation) => ({
+					value: operation.name,
+					description: `${operation.summary} Combines what is above, as source 1, with another.`,
+					group: 'Combine with another source'
+				})),
 			...misfits.map((operation) => ({
 				value: operation.name,
 				unavailable: reasonFor(operation.name) ?? undefined,
@@ -308,7 +353,7 @@
 	}
 
 	/// For this chain's rails.
-	const choices = $derived(choicesFor(fits));
+	const choices = $derived(choicesFor(fits, composites));
 	/// For an empty branch of a node in this chain, which is inside that branch.
 	const branchChoices = $derived(choicesFor(branchFits));
 </script>
@@ -440,6 +485,8 @@
 									{onAddSource}
 									{onMoveSource}
 									{onRemoveSource}
+									{onCombine}
+									{onKeepSource}
 								/>
 							</div>
 						{:else if !slot.source}
@@ -451,9 +498,22 @@
 										placeholder="Filter operations…"
 										items={reads}
 										onPick={(name) => onAddSource(node.nameSpan, name)}
+										opened={asking && index === 0}
+										onClose={() => (asking = false)}
 									/>
 								{/if}
-								<span class="says">{slot.empty}</span>
+								{#if slot.fill === 'read' && node.sources.length === 1 && onKeepSource}
+									<button
+										type="button"
+										class="link says"
+										title="Put source 1 in the place of {node.name}"
+										onclick={() => onKeepSource(node.nameSpan)}
+									>
+										Keep source 1 alone
+									</button>
+								{:else}
+									<span class="says">{slot.empty}</span>
+								{/if}
 								{#if slot.fill === 'transform' && onAddSource && transforms.length > 0}
 									<Picker
 										label="+ operation…"
@@ -478,7 +538,7 @@
 				{operations}
 				{properties}
 				suggestions={suggestions[here.join('.')] ?? {}}
-				problems={problemsAt(node, problems)}
+				problems={asking && index === 0 ? [] : problemsAt(node, problems)}
 				{onToggle}
 				{onCommit}
 				{onRemove}
@@ -499,7 +559,7 @@
 						label="+ operation…"
 						placeholder="Filter operations…"
 						items={choices}
-						onPick={(name) => onAddOperation(node.nameSpan, name)}
+						onPick={(name) => add(node, name)}
 					/>
 				{/if}
 			</div>

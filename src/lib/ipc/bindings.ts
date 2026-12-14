@@ -592,6 +592,13 @@ export const commands = {
 	 */
 	vplAddSource: (text: string, span: Span, operation: string) => typedError<string, VplError>(__TAURI_INVOKE("vpl_add_source", { text, span, operation })),
 	/**
+	 *  Makes everything up to the node whose name occupies `span` the first source of a new `operation`. See
+	 *  `Document::combine`.
+	 */
+	vplCombine: (text: string, span: Span, operation: string) => typedError<string, VplError>(__TAURI_INVOKE("vpl_combine", { text, span, operation })),
+	/**  Puts the only source of the node whose name occupies `span` in its place. */
+	vplKeepSource: (text: string, span: Span) => typedError<string, VplError>(__TAURI_INVOKE("vpl_keep_source", { text, span })),
+	/**
 	 *  Moves a source of the node whose name occupies `span` to another place among them. Refused for the
 	 *  branches of a `vector_branch`; see `Document::move_source`.
 	 */

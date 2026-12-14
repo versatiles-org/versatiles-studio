@@ -199,7 +199,9 @@ function show(input: VplPipeline) {
 		onAddOperationBefore: vi.fn(),
 		onAddSource: vi.fn(),
 		onMoveSource: vi.fn(),
-		onRemoveSource: vi.fn()
+		onRemoveSource: vi.fn(),
+		onCombine: vi.fn(),
+		onKeepSource: vi.fn()
 	};
 	const { rerender } = render(NodeChain, {
 		pipeline: input,
@@ -502,5 +504,85 @@ describe('putting sources in order', () => {
 		await fireEvent.click(button('Move source 2 up'));
 		await rerender({ pipeline: of('from_stacked', two, one) });
 		expect(document.activeElement).toBe(document.body);
+	});
+});
+
+/** A chain becomes the first source of an operation picked from its rail, and the second is asked for. */
+describe('combining with another source', () => {
+	beforeEach(() => {
+		Element.prototype.scrollIntoView = () => {};
+	});
+	const chain = pipeline([node('from_debug'), node('vector_repair')]);
+	/** With its one source where it is in the text, so that a problem of the stack is not the source's too. */
+	const read = { ...node('from_debug'), nameSpan: { start: 15, end: 25 }, span: { start: 15, end: 25 } };
+	const half = pipeline([
+		{ ...node('from_stacked', [pipeline([read])]), sourcesSpan: { start: 13, end: 27 }, span: { start: 0, end: 27 } },
+		{ ...node('vector_repair'), nameSpan: { start: 30, end: 43 }, span: { start: 30, end: 43 } }
+	]);
+	const rail = (index: number) => screen.getAllByRole('button', { name: '+ operation…' })[index];
+	const menu = () => screen.queryByRole('listbox', { name: '+ source…' });
+
+	it('is offered after the steps, with what it does to the chain', async () => {
+		const { onCombine, onAddOperation } = show(chain);
+		rail(0).focus();
+		rail(0).click();
+		const list = await screen.findByRole('listbox');
+		expect(list.textContent).toMatch(/vector_repair.*Combine with another source.*from_stacked/);
+		expect(within(list).queryByRole('option', { name: 'from_debug' }), 'a plain read').toBeNull();
+		const filter = screen.getByRole('textbox', { name: '+ operation…' });
+		expect(document.activeElement, 'even with the focus on the button before').toBe(filter);
+		await fireEvent.input(filter, { target: { value: 'combine' } });
+		within(list).getByRole('option', { name: 'from_stacked' }).click();
+		expect(onCombine).toHaveBeenCalledWith(span('from_debug'), 'from_stacked');
+		expect(onAddOperation).not.toHaveBeenCalled();
+	});
+
+	it('refuses what cannot take these tiles, with the reason', async () => {
+		const { rerender } = show(chain);
+		await rerender({ fits: [{ name: 'from_stacked', reason: 'not these' }] });
+		rail(0).click();
+		const option = await screen.findByRole('option', { name: 'from_stacked' });
+		expect(option.getAttribute('aria-disabled')).toBe('true');
+		expect(screen.getByRole('listbox').textContent).not.toContain('Combine with another source');
+	});
+
+	// One source is an error, but not while the other is being chosen.
+	it('asks for the second source at once, and marks the box only if there is none', async () => {
+		const problems = [{ message: 'needs at least two sources', span: span('from_stacked') }];
+		const { onAddSource, rerender } = show(chain);
+		await pick(rail(0), 'from_stacked');
+		expect(menu()).toBeNull();
+
+		await rerender({ pipeline: half, problems });
+		expect(menu()).toBeTruthy();
+		expect(screen.queryByRole('img', { name: /two sources/ })).toBeNull();
+		await fireEvent.keyDown(screen.getByRole('textbox', { name: '+ source…' }), { key: 'Escape' });
+		expect(menu()).toBeNull();
+		expect(screen.getByRole('img', { name: /two sources/ })).toBeTruthy();
+
+		await pick(screen.getByRole('button', { name: '+ source…' }), 'from_debug');
+		expect(onAddSource).toHaveBeenCalledWith(span('from_stacked'), 'from_debug');
+	});
+
+	it('asks nothing when a stack of one comes from elsewhere', async () => {
+		const { rerender } = show(chain);
+		await rerender({ pipeline: half });
+		expect(menu()).toBeNull();
+	});
+
+	it('keeps the only source alone, and only an only one', async () => {
+		const { onKeepSource, rerender } = show(half);
+		await fireEvent.click(screen.getByRole('button', { name: 'Keep source 1 alone' }));
+		expect(onKeepSource).toHaveBeenCalledWith(span('from_stacked'));
+
+		await rerender({ pipeline: stacked });
+		expect(screen.queryByRole('button', { name: 'Keep source 1 alone' })).toBeNull();
+	});
+
+	it('is not offered in a branch, which reads nothing of its own', async () => {
+		show(oneBranch);
+		within(slot('then')).getAllByRole('button', { name: '+ operation…' })[1].click();
+		expect(await screen.findByRole('option', { name: 'vector_repair' })).toBeTruthy();
+		expect(screen.queryByRole('option', { name: 'from_stacked' })).toBeNull();
 	});
 });
