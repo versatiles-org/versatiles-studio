@@ -72,7 +72,9 @@ describe('exporting a graph', () => {
 			bounds: { bbox: [-180, -85, 180, 85], minZoom: 0, maxZoom: 6 },
 			// The dialog's default, and the one that changes nothing: this story is about the events
 			// surviving the trip, not about re-encoding.
-			compression: 'source'
+			compression: 'source',
+			// Only an image has its lower levels built.
+			buildLevels: false
 		});
 
 		// Quickly, because this is the one assertion with a job racing it.
