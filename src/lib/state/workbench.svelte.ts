@@ -205,6 +205,8 @@ export const workbench = {
 	 * is bound to, and the one status bar the outcome has to be reported in.
 	 */
 	async refresh(): Promise<void> {
+		// Read before the build, which another graph can be selected during.
+		const graph = document.graph;
 		try {
 			const done = await preview.refresh({
 				map: mapOf(),
@@ -222,15 +224,15 @@ export const workbench = {
 				case 'nothing':
 					return status.settle();
 				case 'unrenderable':
-					return status.fail(done.message);
+					return status.fail(done.message, graph);
 				case 'shown':
-					return status.settle();
+					return status.settle(graph);
 				// No map or no graph: nothing happened, and whatever the bar says still stands.
 				case 'unavailable':
 					return;
 			}
 		} catch (error) {
-			status.fail(error);
+			status.fail(error, graph);
 		}
 	},
 

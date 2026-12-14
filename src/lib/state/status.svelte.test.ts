@@ -90,6 +90,23 @@ describe('what the bar says', () => {
 		expect(status.current).toEqual({ kind: 'error', message: 'it broke' });
 	});
 
+	// A build that failed and then succeeded: the error was right at the time, and is not any more (#41).
+	it('takes back the failure of a build once that graph builds', () => {
+		status.fail('no georeferencing', 1);
+		status.settle();
+		status.settle(2);
+		expect(status.current).toEqual({ kind: 'error', message: 'no georeferencing' });
+		status.settle(1);
+		expect(status.current).toEqual({ kind: 'idle' });
+	});
+
+	it('keeps a failure from elsewhere whatever builds, also one that came after a failed build', () => {
+		status.fail('no georeferencing', 1);
+		status.fail('could not save');
+		status.settle(1);
+		expect(status.current).toEqual({ kind: 'error', message: 'could not save' });
+	});
+
 	it('records every failure it shows, with the detail the bar has no room for', async () => {
 		status.fail(new Error('opening berlin.mbtiles'));
 

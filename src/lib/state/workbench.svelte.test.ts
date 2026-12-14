@@ -27,6 +27,9 @@ const note = (what: string, answer?: unknown) => () => {
 /** The same, for the two where the wording matters: what the bar said is part of the behaviour. */
 const says = (what: string) => (message: unknown) => void calls.push(`${what}(${String(message)})`);
 
+/** The graph a build was of, where the bar is told one (#41). */
+const of = (graph?: number | null) => (graph == null ? '' : ` of ${graph}`);
+
 const doc = (graph: number, name = 'berlin', diagnostics: unknown[] = []) => ({
 	graph,
 	name,
@@ -119,12 +122,13 @@ vi.mock('./status.svelte', () => ({
 	status: {
 		busy: says('status.busy'),
 		waiting: says('status.waiting'),
-		settle: note('status.settle'),
-		fail: says('status.fail')
+		settle: (graph?: number | null) => void calls.push(`status.settle${of(graph)}`),
+		fail: (message: unknown, graph?: number | null) => void calls.push(`status.fail(${String(message)})${of(graph)}`)
 	}
 }));
 
 const { workbench } = await import('./workbench.svelte');
+const { preview } = await import('./preview.svelte');
 
 beforeEach(() => {
 	calls.length = 0;
@@ -149,8 +153,27 @@ describe('applying a document', () => {
 			'graphs.refresh',
 			'preview.syncContainers',
 			'preview.refresh',
-			'status.settle'
+			'status.settle of 1'
 		]);
+	});
+});
+
+// A failed build is taken back by the next one that works, and only for the same graph (#41) - so
+// each outcome has to name the graph it is about, as it was when the build started.
+describe('saying what came of a build', () => {
+	it.each([
+		['shown', () => Promise.resolve({ kind: 'shown' }), 'status.settle of 3'],
+		['not drawable', () => Promise.resolve({ kind: 'unrenderable', message: 'pbf' }), 'status.fail(pbf) of 3'],
+		['refused', () => Promise.reject(new Error('no crs')), 'status.fail(Error: no crs) of 3'],
+		['nothing to build', () => Promise.resolve({ kind: 'nothing' }), 'status.settle']
+	])('names the graph when it is %s', async (_, outcome, said) => {
+		state.graph = 3;
+		vi.spyOn(preview, 'refresh').mockImplementationOnce((() => {
+			state.graph = 4;
+			return outcome();
+		}) as never);
+		await workbench.refresh();
+		expect(calls).toEqual([said]);
 	});
 });
 
@@ -173,7 +196,7 @@ describe('reloading the map', () => {
 			'preview.syncContainers',
 			'graphs.remountAll(2)',
 			'preview.refresh',
-			'status.settle'
+			'status.settle of 2'
 		]);
 	});
 

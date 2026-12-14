@@ -4,7 +4,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { FakeCore, OSM_PROJECT, type Answers } from './core';
+import { FakeCore, OSM_PROJECT, refuse, type Answers } from './core';
 import { SHOTS, expectAllAnswered, open, openWorkbench } from './harness';
 
 test.skip(!!process.env.OFFLINE, 'draws tiles from download.versatiles.org');
@@ -181,6 +181,34 @@ for (const delay of [0, 1500]) {
 		expectAllAnswered(core);
 	});
 }
+
+// A build that fails while a node is being filled in, and works once it is (#41): the error was right
+// when it was said, and beside a map that draws it reads as if something were still broken.
+test('takes a build error out of the bar once the same pipeline builds', async ({ page }) => {
+	const message = 'Failed to get geo transform from GDAL dataset';
+	const osm = await OSM_PROJECT.graph!({});
+	let broken = false;
+	const core = await openWorkbench(page, {
+		vplReview: () => ({ tokens: [], diagnostics: [] }),
+		setGraph: ({ text }) => ({ ...osm, text, tokens: [] }) as never,
+		mountGraph: (args) => (broken ? refuse(message) : OSM_PROJECT.mountGraph!(args))
+	});
+	const error = page.locator('.strip').getByText(message);
+	await page.getByRole('tab', { name: 'VPL' }).click();
+	const editor = page.locator('textarea').first();
+
+	broken = true;
+	await editor.press('End');
+	await editor.pressSequentially(' ');
+	await expect(error).toBeVisible();
+
+	broken = false;
+	await editor.pressSequentially(' ');
+	await expect(error).toBeHidden();
+	// The record of it stays.
+	await expect(page.getByRole('button', { name: 'Problems (1)' })).toBeVisible();
+	expect(core.unanswered).toEqual([]);
+});
 
 // The bar's button is not always there to close a panel with - the problem count's goes once the
 // list is cleared - so each carries an × in its top right corner, which stays there however far the

@@ -19,6 +19,9 @@ import { headline } from '../common/message';
 
 let current = $state<Status>({ kind: 'idle' });
 
+/** The graph whose build the error in the bar came from, or `null` for any other failure (#41). */
+let failed: number | null = null;
+
 export const status = {
 	get current(): Status {
 		return current;
@@ -63,9 +66,14 @@ export const status = {
 	 * **Only a busy one.** An error is a state somebody has to read and dismiss, and an operation
 	 * finishing after one has landed must not wipe it - the failure is the more important of the two
 	 * things the bar could be saying.
+	 *
+	 * **Except the failure this operation has put right** (#41). `built` is the graph that has just
+	 * been built: an error from an earlier build of it is no longer true, and beside a map that draws
+	 * it reads as if something were still broken. The problems panel keeps the record.
 	 */
-	settle(): void {
-		if (current.kind === 'busy') current = { kind: 'idle' };
+	settle(built: number | null = null): void {
+		const resolved = current.kind === 'error' && built !== null && failed === built;
+		if (current.kind === 'busy' || resolved) current = { kind: 'idle' };
 	},
 
 	/**
@@ -83,8 +91,11 @@ export const status = {
 	 * already comes here, so this is where a failure can be kept without nineteen call sites each
 	 * remembering to keep it - and the bar shows one line and then loses it to the next failure,
 	 * which is no use to anybody writing an issue an hour later (S6.8).
+	 *
+	 * `graph` is the graph whose build failed, so that building it can take this back - see `settle`.
 	 */
-	fail(error: unknown): void {
+	fail(error: unknown, graph: number | null = null): void {
+		failed = graph;
 		const { message, detail } = describe(error);
 		// **The bar gets the cause; the panel gets the chain** ([Q59]). The core's errors arrive as a
 		// context stack joined with `": "`, and a bar that fits eighty characters was keeping the
