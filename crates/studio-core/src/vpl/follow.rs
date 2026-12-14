@@ -196,7 +196,7 @@ fn all(node: &Node) -> Vec<Place<'_, Node>> {
 }
 
 /// Every node of a pipeline, an outer one before those inside it.
-fn all_in(pipeline: &Pipeline) -> Vec<Place<'_, Node>> {
+pub(crate) fn all_in(pipeline: &Pipeline) -> Vec<Place<'_, Node>> {
 	places(&[], &pipeline.nodes)
 		.into_iter()
 		.flat_map(|(at, node)| {

@@ -161,9 +161,22 @@ impl Graph {
 	fn put(&mut self, document: Document, moved: &BTreeMap<Vec<usize>, Vec<usize>>) {
 		// The first operation has no switch of its own (see `set_node_enabled`), so one that became the first
 		// when those before it were taken out could not be switched on again by anybody.
-		let (kept, lost): (BTreeSet<_>, BTreeSet<_>) = std::mem::take(&mut self.disabled)
+		let (mut kept, mut lost): (BTreeSet<_>, BTreeSet<_>) = std::mem::take(&mut self.disabled)
 			.into_iter()
 			.partition(|path| moved.get(path).is_some_and(|there| there != &[0]));
+		// And one of a composite's sources is on, which the last one that was may have been taken out of.
+		for (path, node) in crate::vpl::all_in(document.pipeline()) {
+			let head = |source: usize| [path.as_slice(), &[source, 0]].concat();
+			let is_off = |source: usize| kept.iter().any(|old| moved[old] == head(source));
+			if !node.sources.is_empty()
+				&& !crate::vpl::sources_are_branches(&node.name)
+				&& (0..node.sources.len()).all(is_off)
+				&& let Some(first) = kept.iter().find(|old| moved[*old] == head(0)).cloned()
+			{
+				kept.remove(&first);
+				lost.insert(first);
+			}
+		}
 		if lost.is_empty() {
 			self.lost.remove(self.document.text());
 		} else {
@@ -326,9 +339,9 @@ impl Graphs {
 	/// * The node the whole graph starts with. Switching that off is switching the graph off, which
 	///   [`set_enabled`](Self::set_enabled) is for - and an alias would be a second place for the
 	///   same fact to be stored.
-	/// * A source a composite cannot spare. `from_stacked [ a, b, c ]` may lose `c`; it may not lose
-	///   `b` as well, because upstream refuses a `from_stacked` with fewer than two sources, and
-	///   what an operation needs is upstream's to say ([`min_sources`](crate::vpl::min_sources)).
+	/// * The last source of a composite that is on. `from_stacked [ a, b ]` without `b` is `a` - upstream
+	///   refuses a `from_stacked` of one, so `Document::to_pipeline_without` runs the one alone - and
+	///   without both it is nothing.
 	///
 	/// Switching one *on* is never refused: the set only ever shrinks, and a path that names
 	/// nothing is a document that has moved on.
@@ -366,13 +379,11 @@ impl Graphs {
 						!graph.disabled.contains(&head)
 					})
 					.count();
-				let needs = crate::vpl::min_sources(&parent.name);
-				let count = match needs {
-					1 => "one source".to_string(),
-					2 => "two sources".to_string(),
-					n => format!("{n} sources"),
-				};
-				ensure!(left >= needs, "'{}' needs at least {count}", parent.name);
+				ensure!(
+					left > 0,
+					"'{}' needs at least one source that is switched on",
+					parent.name
+				);
 			}
 		}
 
@@ -563,25 +574,41 @@ mod tests {
 		);
 	}
 
-	/// A composite keeps as many branches as upstream says it needs: two, for `from_stacked`.
+	/// Either of two can go, to look at the other one, and not both.
 	#[test]
-	fn a_composite_keeps_the_sources_it_needs() {
+	fn a_composite_keeps_one_source() {
+		for (name, alone) in [
+			("from_stacked", "from_color"),
+			("from_stacked_raster", "from_stacked_raster [ from_color ]"),
+		] {
+			let mut graphs = graphs();
+			let vpl = format!("{name} [ from_debug format=png, from_color ]");
+			let id = graphs.add("a", doc(&vpl), None);
+			graphs.set_node_enabled(id, &[0, 0, 0], false).unwrap();
+			assert_eq!(runs(&graphs, id).unwrap(), alone);
+
+			let refused = graphs.set_node_enabled(id, &[0, 1, 0], false).unwrap_err();
+			assert!(format!("{refused:#}").contains("at least one source"), "{refused:#}");
+			assert_eq!(runs(&graphs, id).unwrap(), alone);
+		}
+	}
+
+	#[test]
+	fn the_only_source_left_is_switched_on() {
 		let mut graphs = graphs();
-		let vpl = "from_stacked [ from_debug format=png, from_color color=ff0000, from_color ]";
-		let id = graphs.add("a", doc(vpl), None);
-		graphs.set_node_enabled(id, &[0, 0, 0], false).unwrap();
+		let both = "from_stacked [ from_debug | raster_flatten, from_color ]";
+		let id = graphs.add("a", doc(both), None);
+		graphs.set_node_enabled(id, &[0, 1, 0], false).unwrap();
+		let graph = graphs.get_mut(id).unwrap();
 
-		let refused = graphs.set_node_enabled(id, &[0, 1, 0], false).unwrap_err();
-
-		assert!(format!("{refused:#}").contains("at least two sources"), "{refused:#}");
-		assert_eq!(
-			runs(&graphs, id).unwrap(),
-			"from_stacked [ from_color color=ff0000, from_color ]"
-		);
+		graph.edit(doc("from_stacked [ from_color ]"));
+		assert_eq!(graph.to_pipeline().unwrap().to_string(), "from_color");
+		graph.restore(doc(both));
+		assert_eq!(graph.to_pipeline().unwrap().to_string(), "from_debug | raster_flatten");
 	}
 
 	/// A branch is not a source a composite can run short of: switching off its first node bypasses
-	/// it, so `vector_branch`'s only branch may be emptied - which `min_sources` would have refused.
+	/// it, so `vector_branch`'s only branch may be emptied - which would be refused of a source.
 	#[test]
 	fn the_first_node_of_a_vector_branch_can_be_switched_off() {
 		let mut graphs = graphs();

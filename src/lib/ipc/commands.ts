@@ -614,7 +614,7 @@ export const setGraphEnabled = (graph: number, enabled: boolean) => unwrap(comma
 
 /**
  * Switches one node on or off ([Q49]). Session-only, and refused for the node a chain starts with
- * and for a source a composite cannot spare - `from_stacked` needs two.
+ * and for the last source of a composite that is on.
  */
 export const setNodeEnabled = (graph: number, path: number[], enabled: boolean) =>
 	unwrap(commands.setNodeEnabled(graph, path, enabled));

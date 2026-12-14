@@ -34,6 +34,7 @@ pub use ast::{Comment, LineCol, Node, Pipeline, Property, Quote, Span, Str, Toke
 pub use expression::{
 	ExpressionCheck, ExpressionProblem, ExpressionReads, ExpressionScope, ExpressionToken, check_expression,
 };
+pub(crate) use follow::all_in;
 pub use follow::follow;
 pub use operations::{Control, FieldInfo, OperationInfo, max_sources, min_sources, operations, sources_are_branches};
 // The registry itself stays inside the crate: `suggest` reads a node's declared fields, and
