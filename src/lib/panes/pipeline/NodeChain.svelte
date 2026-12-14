@@ -1,5 +1,14 @@
 <script lang="ts">
-	import type { Diagnostic, FieldInfo, Fit, OperationInfo, Span, VplNode, VplPipeline } from '../../ipc/commands';
+	import type {
+		Diagnostic,
+		FieldInfo,
+		Fit,
+		OperationInfo,
+		Span,
+		Tiles,
+		VplNode,
+		VplPipeline
+	} from '../../ipc/commands';
 	import { isChainHead, isOn, problemsAt } from '../../vpl/nodes';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Icon from '../../common/Icon.svelte';
@@ -33,6 +42,7 @@
 		properties = [],
 		fits = [],
 		branchFits = [],
+		tiles = null,
 		suggestions = {},
 		problems = [],
 		onToggle,
@@ -82,6 +92,8 @@
 		 * for the branches it holds empty.
 		 */
 		branchFits?: Fit[];
+		/** The tiles this chain ends in, which are what `fits` is about. `null` before the first build. */
+		tiles?: Tiles | null;
 		/** By node path, then by field. Each node is handed only its own. */
 		suggestions?: Record<string, Record<string, string[]>>;
 		/** Switches a node on or off. The head's eye is the graph's - see `NodeCard`. */
@@ -362,8 +374,7 @@
 	///
 	/// Combining is a group of its own, after the steps: it is the chain that goes in there, and the
 	/// rest of it that comes after.
-	function choicesFor(fits: Fit[], composites: OperationInfo[] = []) {
-		const refusal = new Map(fits.map((fit) => [fit.name, fit.reason]));
+	function choicesFor(refusal: Map<string, string | null>, composites: OperationInfo[] = []) {
 		const reasonFor = (name: string): string | null => refusal.get(name) ?? null;
 		const fitting = transforms.filter((operation) => reasonFor(operation.name) === null);
 		const misfits = [...transforms, ...composites].filter((operation) => reasonFor(operation.name) !== null);
@@ -391,10 +402,45 @@
 		];
 	}
 
-	/// For this chain's rails.
-	const choices = $derived(choicesFor(fits, composites));
+	const refusals = (fits: Fit[]) => new Map(fits.map((fit) => [fit.name, fit.reason]));
+
+	/// For this chain's rails, by the tiles that are there.
+	///
+	/// **Only where they are what the chain ends in does the build have the answer.** Before a
+	/// `dem_contour` they are images and after it vector tiles, so there it is what each operation says it
+	/// needs.
+	const choicesAt = $derived.by(() => {
+		const atEnd = choicesFor(refusals(fits), composites);
+		const among = (there: Tiles) =>
+			choicesFor(
+				new Map(
+					operations.map(({ name, tiles: needed }) => [
+						name,
+						needed && needed !== there ? `\`${name}\` needs ${needed} tiles; here they are ${there}` : null
+					])
+				),
+				composites
+			);
+		const inside = { vector: among('vector'), raster: among('raster') };
+		return (there: Tiles | null) => {
+			const said = fits.length > 0 && there === tiles;
+			return there === null || said ? atEnd : inside[there];
+		};
+	});
 	/// For an empty branch of a node in this chain, which is inside that branch.
-	const branchChoices = $derived(choicesFor(branchFits));
+	const branchChoices = $derived(choicesFor(refusals(branchFits)));
+
+	const needs = $derived(new Map(operations.map((operation) => [operation.name, operation.tiles])));
+
+	/// The tiles before the first node and after each, found from the end: an operation that needs one type
+	/// is given it, and one that takes any passes on what it gets. A node that is off passes on everything.
+	const tilesAt = $derived.by(() => {
+		const found: (Tiles | null)[] = [tiles];
+		for (const { node, here } of [...placed].reverse()) {
+			found.unshift((isOn(here, disabled) ? needs.get(node.name) : null) ?? found[0]);
+		}
+		return found;
+	});
 </script>
 
 <!-- A graph that is off is a chain that is not running, whatever each node's own eye says - the
@@ -408,7 +454,7 @@
 			<Picker
 				label="+ operation…"
 				placeholder="Filter operations…"
-				items={choices}
+				items={choicesAt(tilesAt[0])}
 				onPick={(name) => onAddOperationBefore(placed[0].node.nameSpan, name)}
 			/>
 		</div>
@@ -417,6 +463,8 @@
 	{#each placed as { node, here, on }, index (index)}
 		{@const field = sourcesOf.get(node.name)}
 		{@const slots = node.sources.length > 0 || field ? slotsOf(node, field, keys[index].ids) : []}
+		<!-- What its sources end in: what it needs, or, where it takes any, what comes out of it. -->
+		{@const ends = needs.get(node.name) ?? tilesAt[index + 1]}
 
 		{#snippet box()}
 			<div class="slots">
@@ -510,8 +558,9 @@
 									{enabled}
 									{operations}
 									{properties}
-									fits={field?.branches ? branchFits : fits}
+									fits={ends !== tiles ? [] : field?.branches ? branchFits : fits}
 									{branchFits}
+									tiles={ends}
 									{suggestions}
 									{problems}
 									{onToggle}
@@ -599,7 +648,7 @@
 					<Picker
 						label="+ operation…"
 						placeholder="Filter operations…"
-						items={choices}
+						items={choicesAt(tilesAt[index + 1])}
 						onPick={(name) => add(node, name)}
 					/>
 				{/if}

@@ -499,6 +499,21 @@ pub struct OperationInfo {
 	/// [vt#229]: https://github.com/versatiles-org/versatiles-rs/issues/229
 	pub details: String,
 	pub fields: Vec<FieldInfo>,
+	/// The tiles it needs, or `None` when any will do - and for a read operation, which needs none.
+	///
+	/// What fits the tiles of a build is asked of the build (`analysis::fitting`). This answers for the
+	/// places inside a chain, whose tiles can be of the other type since `dem_contour` draws lines from
+	/// images.
+	pub tiles: Option<Tiles>,
+}
+
+/// The two types of tiles there are to work on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub enum Tiles {
+	Vector,
+	Raster,
 }
 
 /// Every operation, sorted by name.
@@ -529,6 +544,7 @@ pub fn operations() -> Vec<OperationInfo> {
 					default: field.default.clone(),
 				})
 				.collect(),
+			tiles: crate::analysis::needs(&meta.tag_name),
 		})
 		.collect();
 	all.sort_by(|a, b| a.name.cmp(&b.name));

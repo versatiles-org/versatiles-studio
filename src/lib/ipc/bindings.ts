@@ -2268,6 +2268,14 @@ export type OperationInfo = {
 	 */
 	details: string,
 	fields: FieldInfo[],
+	/**
+	 *  The tiles it needs, or `None` when any will do - and for a read operation, which needs none.
+	 * 
+	 *  What fits the tiles of a build is asked of the build (`analysis::fitting`). This answers for the
+	 *  places inside a chain, whose tiles can be of the other type since `dem_contour` draws lines from
+	 *  images.
+	 */
+	tiles: Tiles | null,
 };
 
 /**
@@ -3042,6 +3050,9 @@ export type TileSummary = {
 	/**  Its layers, the heaviest first; none for a raster tile. */
 	layers: LayerSummary[],
 };
+
+/**  The two types of tiles there are to work on. */
+export type Tiles = "vector" | "raster";
 
 /**  A highlighted span. Whitespace is simply absent. */
 export type Token = {

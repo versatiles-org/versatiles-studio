@@ -36,6 +36,7 @@ const DEM_SLOPE: OperationInfo = {
 	kind: 'transform',
 	summary: '',
 	details: '',
+	tiles: null,
 	fields: [
 		field('unit', { kind: 'choice', options: ['degree', 'percent'] }),
 		field('ramp', { kind: 'ramp', presets: [{ name: 'default', stops: '0:000004,90:fcfdbf' }], quantity: 'slope' })

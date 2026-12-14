@@ -173,12 +173,18 @@ const sources = (branches: boolean, maxSources: number | null = null): FieldInfo
 	accepts: [],
 	default: null
 });
-const operation = (name: string, kind: string, fields: FieldInfo[] = []): OperationInfo => ({
+const operation = (
+	name: string,
+	kind: string,
+	fields: FieldInfo[] = [],
+	tiles: OperationInfo['tiles'] = null
+): OperationInfo => ({
 	name,
 	kind,
 	summary: '',
 	details: '',
-	fields
+	fields,
+	tiles
 });
 const OPERATIONS = [
 	operation('vector_branch', 'transform', [sources(true, 2)]),
@@ -615,5 +621,77 @@ describe('combining with another source', () => {
 		within(slot('then')).getAllByRole('button', { name: '+ operation…' })[1].click();
 		expect(await screen.findByRole('option', { name: 'vector_repair' })).toBeTruthy();
 		expect(screen.queryByRole('option', { name: 'from_stacked' })).toBeNull();
+	});
+});
+
+/** `dem_contour` draws vector tiles from images, so one chain can hold both. */
+describe('what fits where the tiles change', () => {
+	const MIXED = [
+		operation('from_dem', 'read'),
+		operation('from_stacked', 'read', [sources(false)]),
+		operation('from_merged_vector', 'read', [sources(false)], 'vector'),
+		operation('dem_contour', 'transform', [], 'raster'),
+		operation('dem_overscale', 'transform', [], 'raster'),
+		operation('vector_repair', 'transform', [], 'vector'),
+		operation('filter', 'transform')
+	];
+	// What the build says, which is about its end: these are vector tiles.
+	const fits = [
+		{ name: 'dem_contour', reason: 'this source is mvt' },
+		{ name: 'dem_overscale', reason: 'this source is mvt' },
+		{ name: 'vector_repair', reason: null },
+		{ name: 'filter', reason: null }
+	];
+	const draw = (
+		pipeline: VplPipeline,
+		disabled: number[][] = [],
+		tiles: OperationInfo['tiles'] = 'vector',
+		said = fits
+	) =>
+		render(NodeChain, {
+			...{ pipeline, disabled, enabled: true, operations: MIXED, fits: said, tiles },
+			...{ onToggle: noop, onCommit: noop, onRemove: noop, onSet: noop, onRemoveNode: noop, onAddOperation: noop }
+		});
+
+	/** What each `+ operation…` refuses, from the top. */
+	async function refused(): Promise<string[][]> {
+		const found: string[][] = [];
+		for (const button of screen.getAllByRole('button', { name: '+ operation…' })) {
+			button.click();
+			const options = within(await screen.findByRole('listbox')).getAllByRole('option');
+			const off = options.filter((option) => option.getAttribute('aria-disabled') === 'true');
+			found.push(
+				MIXED.map(({ name }) => name).filter((name) => off.some((option) => option.textContent?.includes(name)))
+			);
+			button.click();
+			await vi.waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+		}
+		return found;
+	}
+	const ELEVATION = ['vector_repair'];
+	const LINES = ['dem_contour', 'dem_overscale'];
+	beforeEach(() => {
+		Element.prototype.scrollIntoView = () => {};
+	});
+
+	it('offers what works on images before the contours, and on vector tiles after them', async () => {
+		draw(pipeline([node('from_dem'), node('filter'), node('dem_contour'), node('filter')]));
+		expect(await refused()).toEqual([ELEVATION, ELEVATION, LINES, LINES]);
+	});
+
+	it('does so inside a source', async () => {
+		const contours = pipeline([node('from_dem'), node('dem_contour')]);
+		draw(pipeline([node('from_merged_vector', [contours])]));
+		expect(await refused()).toEqual([ELEVATION, LINES, LINES]);
+	});
+
+	it('knows what comes out of a stack of images', async () => {
+		draw(pipeline([node('from_stacked', [pipeline([node('from_dem')])]), node('dem_contour')]));
+		expect(await refused()).toEqual([ELEVATION, ELEVATION, LINES]);
+	});
+
+	it('passes on the images where the contours are switched off', async () => {
+		draw(pipeline([node('from_dem'), node('dem_contour')]), [[1]], 'raster', []);
+		expect(await refused()).toEqual([ELEVATION, ELEVATION]);
 	});
 });

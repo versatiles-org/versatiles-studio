@@ -11,6 +11,7 @@
 		type Fit,
 		type OperationInfo,
 		type GraphInfo,
+		type Tiles,
 		type Bounds
 	} from '../../ipc/commands';
 	import CropSection from './CropSection.svelte';
@@ -35,6 +36,7 @@
 		properties = [],
 		fits = [],
 		branchFits = [],
+		tiles = null,
 		suggestions = {},
 		graph = null,
 		others = [],
@@ -54,6 +56,8 @@
 		fits?: Fit[];
 		/** What can be a step inside a `vector_branch` branch of it. */
 		branchFits?: Fit[];
+		/** The tiles the pipeline ends in. */
+		tiles?: Tiles | null;
 		/** Per-field values read from what a node points at, by node path then by field (S3.4). */
 		suggestions?: Record<string, Record<string, string[]>>;
 		/** The graph being edited, as the sources list holds it - its eyes and its counts ([Q49]). */
@@ -279,6 +283,7 @@
 				{properties}
 				{fits}
 				{branchFits}
+				{tiles}
 				{suggestions}
 				{problems}
 				onToggle={nodeActions.setEnabled}

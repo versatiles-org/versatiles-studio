@@ -6,6 +6,7 @@
 //!
 //! [Q4]: ../../../docs/decisions.md
 
+use crate::vpl::Tiles;
 use anyhow::{Context, Result};
 use serde::Serialize;
 use versatiles_container::{SharedTileSource, SourceType, TilesRuntime};
@@ -750,19 +751,61 @@ pub async fn fitting(source: &SharedTileSource) -> Vec<Fit> {
 fn combining(source: &SharedTileSource) -> Vec<Fit> {
 	use versatiles_core::TileType;
 	let format = *source.metadata().tile_format();
-	[
-		("from_merged_vector", Some((TileType::Vector, "vector"))),
-		("from_stacked", None),
-		("from_stacked_raster", Some((TileType::Raster, "raster"))),
-	]
-	.into_iter()
-	.map(|(name, needs)| Fit {
-		name: name.to_string(),
-		reason: needs
-			.filter(|(tiles, _)| *tiles != format.to_type())
-			.map(|(_, kind)| format!("{name} requires {kind} tiles, but the source provides {format}")),
-	})
-	.collect()
+	COMBINING
+		.into_iter()
+		.map(|(name, needs)| Fit {
+			name: name.to_string(),
+			reason: needs
+				.map(|tiles| match tiles {
+					Tiles::Vector => (TileType::Vector, "vector"),
+					Tiles::Raster => (TileType::Raster, "raster"),
+				})
+				.filter(|(tiles, _)| *tiles != format.to_type())
+				.map(|(_, kind)| format!("{name} requires {kind} tiles, but the source provides {format}")),
+		})
+		.collect()
+}
+
+/// The operations that combine sources, and what tiles those need.
+const COMBINING: [(&str, Option<Tiles>); 3] = [
+	("from_merged_vector", Some(Tiles::Vector)),
+	("from_stacked", None),
+	("from_stacked_raster", Some(Tiles::Raster)),
+];
+
+/// The tiles an operation needs, or `None` when it takes any, or reads its own.
+///
+/// Upstream's answer for a transform, asked once about a source of each type: one it refuses for one of
+/// them needs the other. The type is all its answer depends on.
+pub(crate) fn needs(operation: &str) -> Option<Tiles> {
+	use versatiles_core::TileFormat;
+	static REFUSED: std::sync::LazyLock<[std::collections::HashSet<String>; 2]> = std::sync::LazyLock::new(|| {
+		[TileFormat::PNG, TileFormat::MVT].map(|format| {
+			let source = crate::preview::stand_in_for(format);
+			let verdicts = at_once(versatiles_pipeline::compatible_transforms(source.as_ref()));
+			let refused = verdicts.into_iter().filter(|(_, verdict)| !verdict.fits());
+			refused.map(|(meta, _)| meta.tag_name).collect()
+		})
+	});
+	if let Some((_, needs)) = COMBINING.iter().find(|(name, _)| *name == operation) {
+		return *needs;
+	}
+	let [by_raster, by_vector] = &*REFUSED;
+	match (by_raster.contains(operation), by_vector.contains(operation)) {
+		(true, false) => Some(Tiles::Vector),
+		(false, true) => Some(Tiles::Raster),
+		_ => None,
+	}
+}
+
+/// What a future comes to that has nothing to wait for. Upstream's check is `async` for the operations
+/// that could one day look at a tile, and the list of operations is not.
+fn at_once<T>(future: impl Future<Output = T>) -> T {
+	let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+	match std::pin::pin!(future).poll(&mut context) {
+		std::task::Poll::Ready(answer) => answer,
+		std::task::Poll::Pending => unreachable!("a source without tiles has nothing to wait for"),
+	}
 }
 
 /// Which transforms can be a step of a `vector_branch` branch on `source`, and why the rest cannot.
@@ -772,8 +815,8 @@ fn combining(source: &SharedTileSource) -> Vec<Fit> {
 /// ([vt#324](https://github.com/versatiles-org/versatiles-rs/issues/324)), with the words that
 /// failure would use.
 ///
-/// Asked of the output rather than of each step. Upstream wants the tiles arriving at the step,
-/// but no transform changes the tile type, and the type is all either answer compares against.
+/// Asked of the output rather than of each step. Upstream wants the tiles arriving at the step, but the
+/// type is all either answer compares against, and a branch has vector tiles from its start to its end.
 pub async fn fitting_in_branch(source: &SharedTileSource) -> Vec<Fit> {
 	fits_of(versatiles_pipeline::compatible_branch_transforms(source.as_ref()).await)
 }
@@ -841,6 +884,38 @@ mod fit_tests {
 		);
 		let same = raster.iter().find(|fit| fit.name == refused.name).unwrap();
 		assert_eq!(same.reason, None, "{} was refused for raster tiles too", same.name);
+	}
+
+	/// What is said about an operation anywhere is what is said about it at the end of a build.
+	#[tokio::test]
+	async fn what_an_operation_needs_is_what_it_fits() {
+		for (read, tiles) in [
+			("from_debug format=pbf", Tiles::Vector),
+			("from_debug format=png", Tiles::Raster),
+		] {
+			for fit in fits_for(read).await {
+				let fits = needs(&fit.name).is_none_or(|needed| needed == tiles);
+				assert_eq!(fits, fit.reason.is_none(), "{} on {read}", fit.name);
+			}
+		}
+		assert_eq!(needs("dem_contour"), Some(Tiles::Raster));
+		assert_eq!(needs("vector_overzoom"), Some(Tiles::Vector));
+		assert_eq!(needs("filter"), None);
+		assert_eq!(needs("from_debug"), None);
+	}
+
+	/// **The one operation that turns images into vector tiles**, which is why [`needs`] exists: what fits
+	/// its result is not what fits before it.
+	#[tokio::test]
+	async fn contours_are_vector_tiles_drawn_from_images() {
+		let dem = r#"from_debug format=png | meta_update schema="dem/mapbox""#;
+		let fit = |fits: &[Fit], name: &str| fits.iter().find(|fit| fit.name == name).unwrap().reason.is_none();
+
+		let before = fits_for(dem).await;
+		let after = fits_for(&format!("{dem} | dem_contour")).await;
+
+		assert!(fit(&before, "dem_contour") && fit(&before, "dem_overscale") && !fit(&before, "from_merged_vector"));
+		assert!(!fit(&after, "dem_contour") && !fit(&after, "dem_overscale") && fit(&after, "from_merged_vector"));
 	}
 
 	/// What is said about combining is what upstream does: each is built from two of the same.

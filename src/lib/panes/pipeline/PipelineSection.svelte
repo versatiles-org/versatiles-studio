@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PipelinePane from './PipelinePane.svelte';
 	import { composition } from '../../map/composition.svelte';
+	import { renderableAs } from '../../map/tile-format';
 	import { document } from '../../state/document.svelte';
 	import { exporting } from '../../state/export.svelte';
 	import { graphs } from '../../state/graphs.svelte';
@@ -68,6 +69,7 @@
 	properties={producedProperties}
 	fits={composition.editedBuild?.fits ?? []}
 	branchFits={composition.editedBuild?.branchFits ?? []}
+	tiles={renderableAs(composition.editedBuild?.info.tileFormat ?? '')}
 	{suggestions}
 	crop={document.current ? { bounds: workbench.crop, drawing: workbench.drawing } : null}
 	cropActions={{

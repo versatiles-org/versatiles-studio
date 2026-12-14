@@ -36,7 +36,9 @@ pub use expression::{
 };
 pub(crate) use follow::all_in;
 pub use follow::follow;
-pub use operations::{Control, FieldInfo, OperationInfo, max_sources, min_sources, operations, sources_are_branches};
+pub use operations::{
+	Control, FieldInfo, OperationInfo, Tiles, max_sources, min_sources, operations, sources_are_branches,
+};
 // The registry itself stays inside the crate: `suggest` reads a node's declared fields, and
 // `operations()` would rebuild and sort the whole list once per node to answer that.
 pub(crate) use operations::registry;

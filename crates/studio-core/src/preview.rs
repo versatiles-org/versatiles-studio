@@ -25,9 +25,14 @@ pub use versatiles_pipeline::VPLPipeline;
 /// A source with no tiles, for the command layer's tests to put where a build would be - it cannot
 /// name the container crate that makes one.
 pub fn stand_in() -> SharedTileSource {
+	stand_in_for(versatiles_core::TileFormat::MVT)
+}
+
+/// The same with tiles of a format, for asking upstream what it says about them.
+pub(crate) fn stand_in_for(format: versatiles_core::TileFormat) -> SharedTileSource {
 	Arc::new(Nothing {
 		metadata: versatiles_container::TileSourceMetadata::new(
-			versatiles_core::TileFormat::MVT,
+			format,
 			versatiles_core::TileCompression::Uncompressed,
 			versatiles_container::Traversal::ANY,
 			None,
