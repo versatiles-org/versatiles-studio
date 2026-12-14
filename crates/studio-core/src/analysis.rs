@@ -467,10 +467,9 @@ pub async fn probe_layers(source: &SharedTileSource, info: &ContainerInfo) -> Ve
 		};
 		match inspect_tile(source, coord.level, coord.x, coord.y).await {
 			Ok(Some(tile)) if !tile.layers.is_empty() => return tile.layers,
-			// A raster tile does not decode as a vector, and that is not news - it is the answer, and
-			// it will be the same answer at every other zoom.
-			Ok(None) => return Vec::new(),
-			Ok(Some(_)) | Err(_) => continue,
+			// No tile here is the sparse case too, not an answer about the source: two places far apart
+			// have nothing between them until the zoom where one tile holds both.
+			Ok(_) | Err(_) => continue,
 		}
 	}
 	Vec::new()
@@ -516,6 +515,27 @@ mod probe_tests {
 			);
 			assert!(layers[0].feature_count > 0);
 		}
+		Ok(())
+	}
+
+	/// **A middle without a tile is not a source without layers.** Between two places there is no tile
+	/// until the zoom where one holds both, and the contour lines of the whole world start in an ocean.
+	#[tokio::test]
+	async fn a_source_with_nothing_in_its_middle_still_reports_its_layers() -> Result<()> {
+		let dir = crate::testing::dir("sparse-layers");
+		std::fs::write(
+			dir.join("places.csv"),
+			"name,lon,lat\nBerlin,13.4,52.5\nParis,2.35,48.86\n",
+		)?;
+		let runtime = versatiles::runtime::create_runtime();
+		let document = crate::vpl::Document::parse("from_csv filename=places.csv lon_column=lon lat_column=lat")?;
+		let source = crate::preview::build(&runtime, document.to_pipeline(), &dir).await?;
+		let info = describe(&source, "preview").await?;
+
+		let layers = probe_layers(&source, &info).await;
+		assert_eq!(layers.len(), 1, "{layers:?}");
+		assert_eq!(layers[0].geometry, "point");
+		assert!(layers[0].property_keys.contains(&"name".to_string()));
 		Ok(())
 	}
 
