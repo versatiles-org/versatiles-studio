@@ -421,9 +421,9 @@ dependencies = [
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "av-scenechange"
@@ -3055,9 +3055,9 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "httpdate"
-version = "1.0.3"
+version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
 
 [[package]]
 name = "hybrid-array"
@@ -3464,9 +3464,9 @@ dependencies = [
 
 [[package]]
 name = "itertools"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
 dependencies = [
  "either",
 ]
@@ -3862,9 +3862,9 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.40.0"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
 dependencies = [
  "cc",
  "pkg-config",
@@ -4113,9 +4113,9 @@ dependencies = [
 
 [[package]]
 name = "mlt-core"
-version = "0.26.0"
+version = "0.28.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7661cb09e0b13515017c4379abe73f37d18348aaf40389e4744aa9cb8b2f9ac7"
+checksum = "a8afc2a1616910c0b870c43e83a4a59e843e0459c4d8933f0856538464217060"
 dependencies = [
  "bitvec",
  "bytemuck",
@@ -5297,9 +5297,9 @@ dependencies = [
 
 [[package]]
 name = "pxfm"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5688da11ccf90d77535f99e6ea6db13c1c8930cfd0f48a28e00127750724006d"
+checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "quick-error"
@@ -5794,9 +5794,9 @@ dependencies = [
 
 [[package]]
 name = "rusqlite"
-version = "0.43.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f172c4812a19b26d1c23cdb0070e69db335503dfa378b910eb857386e5b8beba"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
 dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator",
@@ -8106,9 +8106,9 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "versatiles"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d894bc89bca0d9102345f8d49241df5c4fcf5f6b1812b57bf098223befbb097"
+checksum = "1249079378f8998cef267e673c330649af60bb0f8c9c56969292ebe207c19e52"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -8164,9 +8164,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_container"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d567b5d7f7ff0ed7ba130e323fe76c35636d18334a2c57b039e314decbbd51c4"
+checksum = "6cadd62bb43cf69600b26c9a75eb47a7c2daf7c103a1076d424d8f6769675152"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -8176,7 +8176,7 @@ dependencies = [
  "dashmap",
  "enumset",
  "futures",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "libc",
  "log",
  "moka",
@@ -8199,9 +8199,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_core"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3334b9fae7ea2516cf0ecbf566fbfd22275586703de64da494c09f8c1b2b78be"
+checksum = "e0c90ad8c0c59414c7efb3780527799432ff8726a9414fd06217a989aa110dc3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8213,7 +8213,7 @@ dependencies = [
  "flate2",
  "futures",
  "getrandom 0.4.4",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "libc",
  "log",
  "lru",
@@ -8234,9 +8234,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_derive"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8bf06ee8e46d21be58ebfa7a78763b49db47e6df803f718e33a28f3f451aa3b"
+checksum = "ea24d9b8ba4e1dd368e87fc68c13cec866d78c1e9908468937c55942db55e387"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8245,9 +8245,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_geometry"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf6668f37059070566d3c3cdc5f26a655d16b8c480f328c0080ae15acd754638"
+checksum = "e69f8d06b3c66c8b9df04bd83ba137a587dbc0e9b7c8bdc75b2d9ae97eb5cc04"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -8267,9 +8267,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_image"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "158e1c6fc2be28555c29a552a6eb19a1bb7e7fd6040d94c82c1f6826167c1b37"
+checksum = "297aa2771e4de27958832de57ff7c8a748f8310d7c5e2aacfaabd1b020609e84"
 dependencies = [
  "anyhow",
  "avif-parse",
@@ -8285,9 +8285,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_pipeline"
-version = "5.17.1"
+version = "5.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "777a87547c12a2990ecf054114722ead0609786d952da434cfdc418a3b1b6247"
+checksum = "491a46ad547077fb52a4bff73e542adcc269c128ace0a2efb06740eed748cf99"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -8301,7 +8301,7 @@ dependencies = [
  "geo-types",
  "h3o",
  "imageproc",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "log",
  "moka",
  "nom 8.0.0",
@@ -9129,9 +9129,9 @@ dependencies = [
 
 [[package]]
 name = "yuv"
-version = "0.8.22"
+version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ba8997bf61a5e358bc9c30df59c3a2e8463bfde59623ef5805235ca2fc789f4"
+checksum = "617aa725cf8a3c24f6d1664de9f8f778335e82c07f3e6ecf5630cb7bf2df8810"
 dependencies = [
  "num-traits",
 ]

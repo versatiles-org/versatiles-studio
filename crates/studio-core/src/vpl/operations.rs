@@ -667,6 +667,8 @@ mod tests {
 			// Lists of numbers of no fixed length - which bands to read, what counts as nodata.
 			"BandIndices",
 			"NodataValues",
+			// `dem_contour`'s heights by zoom level, `12:100/500`. Text until it has a helper.
+			"ContourIntervals",
 		];
 
 		let unrecognised: Vec<String> = registry()

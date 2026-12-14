@@ -18,6 +18,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [dev-dependencies]
 # Pinned, because each release requires one exact `specta`, so these can only move together with
 # `specta` and `tauri-specta`.
+#
+# Held at rc.25 until `tauri` moves to 2.13, which `tauri-specta` rc.30 needs. rc.29 is the newest that
+# works with 2.12, and generates worse types: every type with an `Option` in it comes in two forms, or,
+# with `disable_serde_phases`, fields the core always sends become optional. It also needs
+# `error_handling(ErrorHandlingMode::Result)`, which used to be the default.
 specta-typescript = "=0.0.12"
 specta-serde = "=0.0.12"
 
