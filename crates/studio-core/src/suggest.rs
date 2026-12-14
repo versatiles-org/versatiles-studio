@@ -33,7 +33,7 @@ use crate::vpl::{Node, Pipeline, registry};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
-use versatiles_pipeline::vpl::FieldReference;
+use versatiles_pipeline::{OperationMeta, vpl::FieldReference};
 
 /// What one field could be set to.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +53,9 @@ pub fn for_node(node: &Node, dir: &Path) -> Vec<FieldSuggestion> {
 	let Some(meta) = registry().get(&node.name) else {
 		return Vec::new();
 	};
+	if !reads_delimited(meta) {
+		return Vec::new();
+	}
 
 	// One read per file, not per field: `from_csv` has five fields naming a column of the same
 	// `filename`, and the header is the same header for all of them.
@@ -77,6 +80,22 @@ pub fn for_node(node: &Node, dir: &Path) -> Vec<FieldSuggestion> {
 		}
 	}
 	out
+}
+
+/// Whether an operation's file is a table, whose header names its columns.
+///
+/// `from_geo` names the properties of its file the same way `from_csv` names columns, and its file is
+/// GeoJSON or a shapefile: read as a table, the first line of a GeoJSON is a list of "columns" like
+/// `features:[{"type":"Feature"`. Without an answer from here the form offers the properties found in
+/// the tiles, which are the right ones.
+///
+/// Told by the separator: an operation takes one exactly when it reads a delimited file.
+fn reads_delimited(meta: &OperationMeta) -> bool {
+	meta.fields.iter().any(|field| {
+		["SeparatorChar", "CsvDelimiter"]
+			.iter()
+			.any(|name| field.rust_type.contains(name))
+	})
 }
 
 /// The header of the delimited file a sibling field points at, or `None` when there is not one.
@@ -372,7 +391,7 @@ mod tests {
 		let dir = crate::testing::dir("column-roles");
 		let mut unoffered = Vec::new();
 
-		for meta in crate::vpl::registry().values() {
+		for meta in crate::vpl::registry().values().filter(|meta| reads_delimited(meta)) {
 			// The sibling fields naming a file, filled in with a real one so a suggestion is possible.
 			let mut vpl = meta.tag_name.clone();
 			let mut wanted = Vec::new();
@@ -406,6 +425,21 @@ mod tests {
 			"the role table calls these a column of a sibling file, and nothing offers their values: \
 			 {unoffered:?}"
 		);
+	}
+
+	/// The properties of a GeoJSON are not in its first line, so none are made up from it.
+	#[test]
+	fn a_file_that_is_no_table_is_not_read_as_one() {
+		let dir = crate::testing::dir("geojson-columns");
+		let text = r#"{"type":"Feature","properties":{"name":"here"},"geometry":{"type":"Point","coordinates":[1,2]}}"#;
+		std::fs::write(dir.join("a.geojson"), text).unwrap();
+		assert_eq!(for_node(&node_of("from_geo filename=a.geojson"), &dir), []);
+
+		let tables: Vec<&str> = ["from_csv", "from_geo", "vector_update_properties"]
+			.into_iter()
+			.filter(|name| reads_delimited(&registry()[*name]))
+			.collect();
+		assert_eq!(tables, ["from_csv", "vector_update_properties"]);
 	}
 
 	#[test]
