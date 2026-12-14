@@ -40,6 +40,7 @@
 	let active = $state(0);
 	let trigger = $state<HTMLButtonElement>();
 	let list = $state<HTMLElement>();
+	let filter = $state<HTMLInputElement>();
 	let rect = $state<DOMRect | null>(null);
 	/// The row being examined - pointed at, or walked to with the arrows. `null` when neither.
 	///
@@ -69,6 +70,10 @@
 		open = false;
 		rect = null;
 	}
+
+	// **Not `autofocus`**, which Svelte carries out only while nothing has the focus: opened with the
+	// keyboard, or right after another list gave it back to its button, the filter was left without.
+	$effect(() => filter?.focus());
 
 	function choose(item: PickerItem) {
 		if (item.unavailable) return;
@@ -195,12 +200,11 @@
 			if (!event.currentTarget.contains(event.relatedTarget as Node)) hide();
 		}}
 	>
-		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			type="text"
 			class="filter"
 			{placeholder}
-			autofocus
+			bind:this={filter}
 			bind:value={query}
 			oninput={() => {
 				// Filtering moves the rows out from under both the highlight and the pointer: the
