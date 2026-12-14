@@ -198,8 +198,16 @@ export const writableFormats = () => commands.writableFormats();
  * offer to cancel. A rejection here means it never started: a target Studio cannot write, or a graph
  * that has since been removed.
  */
-export const exportGraph = (graph: number, target: string, bounds: Bounds = {}, compression: Compression = 'source') =>
-	unwrap(commands.exportGraph(graph, target, bounds, compression));
+export const exportGraph = (
+	graph: number,
+	target: string,
+	bounds: Bounds = {},
+	compression: Compression = 'source',
+	buildLevels = false
+) => unwrap(commands.exportGraph(graph, target, bounds, compression, buildLevels));
+
+/** The two ways an export of this graph can get its lower zoom levels, or `null` without a choice. */
+export const lowerLevels = (graph: number, bounds: Bounds = {}) => unwrap(commands.lowerLevels(graph, bounds));
 
 /**
  * What that export would cost, before it is started (S3.7, C6).

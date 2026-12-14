@@ -452,8 +452,8 @@
 		onEstimate={(compression) => exporting.estimate(document.graph, workbench.crop, compression)}
 		onCancel={() => exporting.close()}
 		produces={exporting.producing}
-		onExport={({ format, compression }) =>
-			void exporting.start(document.graph, document.current?.name ?? '', workbench.crop, format, compression)}
+		levels={exporting.levels}
+		onExport={(choice) => void exporting.start(document.graph, document.current?.name ?? '', workbench.crop, choice)}
 	/>
 {/if}
 

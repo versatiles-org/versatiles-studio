@@ -6,6 +6,7 @@ use studio_core::estimate::Estimate;
 use studio_core::export::{Bounds, Compression};
 use studio_core::graphs::{Graph, GraphId};
 use studio_core::jobs::{JobId, Lane};
+use studio_core::overview::LowerLevels;
 use tauri::State;
 
 /// The container formats Studio can write.
@@ -35,6 +36,9 @@ pub fn writable_formats() -> Vec<String> {
 /// rather than a correction of the first - unlike a preview, which stops mattering the moment the
 /// pipeline changes.
 ///
+/// `build_levels` is the dialog's choice for an image: its lower zoom levels built from the detailed
+/// ones rather than read from the image ([`lower_levels`]). It means nothing for any other pipeline.
+///
 /// [Q27]: ../../../docs/decisions.md
 #[tauri::command]
 #[specta::specta]
@@ -45,6 +49,7 @@ pub async fn export_graph(
 	target: String,
 	bounds: Bounds,
 	compression: Compression,
+	build_levels: bool,
 ) -> Result<JobId, String> {
 	// The pipeline and the directory it resolves against come out of the project together, under one
 	// lock: they are two halves of one answer, and reading them separately would let an `open_project`
@@ -61,6 +66,11 @@ pub async fn export_graph(
 		// Relative paths in the VPL resolve against the project directory, exactly as they do for a
 		// preview - an export must not mean something different by `filename='berlin.mbtiles'`.
 		(pipeline, project.dir.clone())
+	};
+
+	let pipeline = match studio_core::overview::built(&pipeline) {
+		Some(built) if build_levels => built,
+		_ => pipeline,
 	};
 
 	let target = PathBuf::from(target);
@@ -95,6 +105,26 @@ pub async fn export_graph(
 	))
 }
 
+/// The choice an export of this graph has about its lower zoom levels: the two pipelines it can run.
+///
+/// `None` for a graph that does not start at an image, or has nothing to choose. Asked before the
+/// dialog opens, so that the dialog knows its layout from the start: it costs no build and reads no
+/// file.
+#[tauri::command]
+#[specta::specta]
+pub async fn lower_levels(
+	window: tauri::Window,
+	state: State<'_, AppState>,
+	graph: GraphId,
+	bounds: Bounds,
+) -> Result<Option<LowerLevels>, String> {
+	let project = state.project(&window).await;
+	let Some(pipeline) = project.lock().await.graphs.get(graph).and_then(Graph::to_pipeline) else {
+		return Ok(None);
+	};
+	studio_core::overview::lower_levels(&pipeline, bounds).map_err(|error| format!("{error:#}"))
+}
+
 /// What an export would cost, before one is started (S3.7, C6).
 ///
 /// **Awaited rather than run as a job**, unlike [`export_graph`]. A job is the right shape for
@@ -106,6 +136,9 @@ pub async fn export_graph(
 /// **The refusals are the same as the export's**, and arrive here first: an absurd pyramid and a
 /// bounding box that is inside out are both things the dialog can say next to the field that causes
 /// them, rather than after a filename has been chosen.
+///
+/// **Always the pipeline as it is**, whatever the dialog says about the lower levels: a few sampled
+/// tiles are exactly what building them is slow at, and the two come to the same size.
 #[tauri::command]
 #[specta::specta]
 pub async fn estimate_export(

@@ -122,6 +122,7 @@ const DEFAULTS: Answers = {
 	importKinds: () => CORE.importKinds,
 	vplOperations: () => CORE.vplOperations,
 	writableFormats: () => CORE.writableFormats,
+	lowerLevels: () => null,
 	layout: () => CORE.layout,
 	style: () => CORE.style,
 	serverBaseUrl: () => TILES,

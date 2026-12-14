@@ -92,6 +92,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 		commands::diagnostics::environment,
 		commands::export::export_graph,
 		commands::export::estimate_export,
+		commands::export::lower_levels,
 		commands::export::set_crop,
 		commands::export::writable_formats,
 		commands::jobs::subscribe_jobs,

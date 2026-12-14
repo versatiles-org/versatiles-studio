@@ -2,7 +2,8 @@
 	import Modal from '../../common/Modal.svelte';
 	import Group from '../../common/Group.svelte';
 	import Note from '../../common/Note.svelte';
-	import type { Bounds, Compression, Estimate, Preview } from '../../ipc/commands';
+	import LowerLevels from './LowerLevels.svelte';
+	import type { Bounds, Compression, Estimate, LowerLevels as Levels, Preview } from '../../ipc/commands';
 	import { bytes, count } from '../../common/format';
 	import { untrack } from 'svelte';
 
@@ -29,6 +30,7 @@
 		formats,
 		crop,
 		produces,
+		levels = null,
 		onEstimate,
 		onCancel,
 		onExport
@@ -45,13 +47,16 @@
 		 *  **The graph's, not the map's.** With a node pinned, the preview describes that node
 		 *  ([Q32]) and the export still writes the graph, so the caller asks for this one by name. */
 		produces: Preview | null;
+		/** The choice about an image's lower zoom levels, or null for a graph without one. Known before
+		 *  the dialog is up, so it decides the layout and nothing has to make room for it later. */
+		levels?: Levels | null;
 		/** Runs the estimate and resolves with it (S3.7, C6). Asked for, not arrived at: see the note
 		 *  on `asked` below. Takes the encoding because the size depends on it. */
 		onEstimate: (compression: Compression) => Promise<Estimate>;
 		onCancel: () => void;
 		/** Runs when the file may be chosen; picking it is the caller's next step. The container and
 		 *  the encoding are settled here, so they go with it. */
-		onExport: (choice: { format: string; compression: Compression }) => void;
+		onExport: (choice: { format: string; compression: Compression; buildLevels: boolean }) => void;
 	} = $props();
 
 	/// The crop in a sentence - "zoom 4-12, 13.0 −52.3 → 13.8 52.7" - or what it means to have none.
@@ -78,6 +83,10 @@
 
 	/// How the tiles are encoded in the file. `source` keeps whatever the pipeline produces.
 	let compression = $state<Compression>('source');
+
+	/// Whether an image's lower levels are built from its detailed ones. On, because an export wants every
+	/// level and reading the image for each tile is several times slower.
+	let build = $state(true);
 
 	/// **MBTiles stores one encoding per tile format** - gzip for `pbf`, uncompressed for the rest -
 	/// and its writer re-encodes to that whatever it is handed, logging that it did. Offering a
@@ -142,7 +151,8 @@
 
 <!-- **One height, whatever is known yet** (the invariant in docs/ui.md). The preview arrives after the
      dialog is up, and it used to more than double the dialog's height under the pointer: every row is
-     there from the start, with a dash for what is not known, and the layers take the room left over. -->
+     there from the start, with a dash for what is not known, and the layers take the room left over.
+     An image has no layers, and its choice about zoom levels takes their place. -->
 <Modal title="Export {name}" width="32rem" height="35rem" onClose={onCancel}>
 	<dl class="facts">
 		<dt>Produces</dt>
@@ -192,24 +202,28 @@
 		</dd>
 	</dl>
 
-	<!-- Probed from one tile, so the counts are that tile's. Said here rather than left to be inferred
-	     from a number that looks like a total and is not. A group of the kit (S13): its heading is
-	     sentence case like every heading inside a dialog or a pane. -->
-	<Group title={layersTitle} fill>
-		<ul class="layers">
-			{#each produces?.layers ?? [] as layer (layer.name)}
-				<li>
-					<span class="name truncate" title={layer.name}>{layer.name}</span>
-					<span class="count">{layer.featureCount}</span>
-					{#if layer.propertyKeys.length > 0}
-						<span class="keys truncate" title={layer.propertyKeys.join(', ')}>
-							{layer.propertyKeys.join(', ')}
-						</span>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	</Group>
+	{#if levels}
+		<LowerLevels {levels} bind:build />
+	{:else}
+		<!-- Probed from one tile, so the counts are that tile's. Said here rather than left to be
+		     inferred from a number that looks like a total and is not. A group of the kit (S13): its
+		     heading is sentence case like every heading inside a dialog or a pane. -->
+		<Group title={layersTitle} fill>
+			<ul class="layers">
+				{#each produces?.layers ?? [] as layer (layer.name)}
+					<li>
+						<span class="name truncate" title={layer.name}>{layer.name}</span>
+						<span class="count">{layer.featureCount}</span>
+						{#if layer.propertyKeys.length > 0}
+							<span class="keys truncate" title={layer.propertyKeys.join(', ')}>
+								{layer.propertyKeys.join(', ')}
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</Group>
+	{/if}
 
 	<!-- Directly above the button that commits the run, which is the only place it can change a
 		     decision. `aria-live` because the answer arrives while this is open, replacing the button
@@ -235,7 +249,11 @@
 
 	{#snippet actions()}
 		<button type="button" class="button" onclick={onCancel}>Cancel</button>
-		<button type="button" class="button primary" onclick={() => onExport({ format, compression: wanted })}>
+		<button
+			type="button"
+			class="button primary"
+			onclick={() => onExport({ format, compression: wanted, buildLevels: levels !== null && build })}
+		>
 			Choose file…
 		</button>
 	{/snippet}

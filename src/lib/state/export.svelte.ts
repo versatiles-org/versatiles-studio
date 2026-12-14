@@ -17,11 +17,13 @@ import { save } from '@tauri-apps/plugin-dialog';
 import {
 	estimateExport,
 	exportGraph,
+	lowerLevels,
 	mountGraph,
 	writableFormats,
 	type Bounds,
 	type Compression,
 	type Estimate,
+	type LowerLevels,
 	type Preview
 } from '../ipc/commands';
 import { status } from './status.svelte';
@@ -42,6 +44,9 @@ let open = $state(false);
  */
 let producing = $state<Preview | null>(null);
 
+/** The choice about an image's lower zoom levels, or `null` for a graph that has none. */
+let levels = $state<LowerLevels | null>(null);
+
 /** What Studio can write, for the modal's wording and the dialog's filters. Fetched once. */
 let formats = $state<string[]>([]);
 
@@ -52,6 +57,10 @@ export const exporting = {
 
 	get producing(): Preview | null {
 		return producing;
+	},
+
+	get levels(): LowerLevels | null {
+		return levels;
 	},
 
 	get formats(): string[] {
@@ -72,10 +81,16 @@ export const exporting = {
 	 *
 	 * A build that fails is not a reason to refuse the dialog: what it must say is what will be
 	 * written and what that costs, and both come from elsewhere. This is confirmation.
+	 *
+	 * **Whether there is a choice about zoom levels is asked first**, and it is why the dialog opens
+	 * after an answer rather than at once: it decides what the dialog is made of, and nothing in it may
+	 * move once it is up (docs/ui.md). The core reads it off the pipeline, so there is nothing to wait
+	 * for. With no answer there is no choice, and the export runs the pipeline as it is.
 	 */
-	async show(graph: number | null): Promise<void> {
-		open = true;
+	async show(graph: number | null, crop: Bounds): Promise<void> {
+		levels = graph === null ? null : await lowerLevels(graph, crop).catch(() => null);
 		producing = null;
+		open = true;
 		if (graph === null) return;
 		// The variant is not this caller's business: a graph that is switched off and one whose build
 		// was superseded both produce nothing to describe, and the dialog says the same either way.
@@ -115,8 +130,7 @@ export const exporting = {
 		graph: number | null,
 		name: string,
 		crop: Bounds,
-		format: string,
-		compression: Compression
+		{ format, compression, buildLevels }: { format: string; compression: Compression; buildLevels: boolean }
 	): Promise<void> {
 		open = false;
 		if (graph === null) return;
@@ -129,7 +143,7 @@ export const exporting = {
 				filters: [{ name: format, extensions: [format] }]
 			});
 			if (!target) return; // cancelled
-			await exportGraph(graph, withExtension(target, format), crop, compression);
+			await exportGraph(graph, withExtension(target, format), crop, compression, buildLevels);
 		} catch (error) {
 			status.fail(error);
 		}

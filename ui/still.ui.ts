@@ -46,6 +46,49 @@ test('sees what moves, on the way as well as at the end', async ({ page }) => {
 	expect(await moves(page, async () => {})).toEqual([]);
 });
 
+// An image has a choice where everything else has its layers. The dialog knows which it is before it is
+// up, and the choice shows what it does without changing size.
+test('keeps the export dialog of an image in place while its zoom levels are chosen', async ({ page }) => {
+	const image =
+		'from_gdal_raster bounds="391000,5817000,394600,5820600" crs=25833 filename="/Users/anna/maps/plan.jpg"';
+	const answer = gate();
+	let built: unknown;
+	const core = await openWorkbench(page, {
+		lowerLevels: async () => {
+			await answer.opened;
+			return { built: `${image}\n| raster_overview`, read: `${image} level_min=0` };
+		},
+		exportGraph: ({ buildLevels }) => {
+			built = buildLevels;
+			return 1;
+		}
+	});
+	core.plugins['plugin:dialog|save'] = () => '/tmp/plan.versatiles';
+	await page.getByRole('button', { name: 'Export tiles…' }).click();
+	await page.waitForTimeout(200);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await answer.open();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toBeVisible();
+
+	const build = dialog.getByRole('checkbox', { name: 'Build each level from the one above it' });
+	const pipeline = dialog.getByLabel('The pipeline this export runs');
+	await expect(build).toBeChecked();
+	await expect(pipeline).toContainText('| raster_overview');
+	await page.screenshot({ path: `${SHOTS}/export-image.png` });
+	// All of it in sight, but for the fraction of a pixel that rounding takes.
+	await expect(pipeline).toBeInViewport({ ratio: 0.99 });
+	await still(page, 'reading every level', () => build.uncheck());
+	await expect(pipeline).toContainText('level_min=0');
+	await page.screenshot({ path: `${SHOTS}/export-image-read.png` });
+	await stillThroughout(page, dialog);
+
+	await build.setChecked(true);
+	await dialog.getByRole('button', { name: 'Choose file…' }).click();
+	await expect.poll(() => built).toBe(true);
+	expectAllAnswered(core);
+});
+
 test('keeps the export dialog in place: the preview, the container, the estimate', async ({ page }) => {
 	const preview = gate();
 	const measured = gate();

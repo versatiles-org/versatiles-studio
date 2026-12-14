@@ -113,9 +113,12 @@ export const commands = {
 	 *  rather than a correction of the first - unlike a preview, which stops mattering the moment the
 	 *  pipeline changes.
 	 * 
+	 *  `build_levels` is the dialog's choice for an image: its lower zoom levels built from the detailed
+	 *  ones rather than read from the image ([`lower_levels`]). It means nothing for any other pipeline.
+	 * 
 	 *  [Q27]: ../../../docs/decisions.md
 	 */
-	exportGraph: (graph: number, target: string, bounds: Bounds, compression: Compression) => typedError<number, string>(__TAURI_INVOKE("export_graph", { graph, target, bounds, compression })),
+	exportGraph: (graph: number, target: string, bounds: Bounds, compression: Compression, buildLevels: boolean) => typedError<number, string>(__TAURI_INVOKE("export_graph", { graph, target, bounds, compression, buildLevels })),
 	/**
 	 *  What an export would cost, before one is started (S3.7, C6).
 	 * 
@@ -128,8 +131,24 @@ export const commands = {
 	 *  **The refusals are the same as the export's**, and arrive here first: an absurd pyramid and a
 	 *  bounding box that is inside out are both things the dialog can say next to the field that causes
 	 *  them, rather than after a filename has been chosen.
+	 * 
+	 *  **Always the pipeline as it is**, whatever the dialog says about the lower levels: a few sampled
+	 *  tiles are exactly what building them is slow at, and the two come to the same size.
 	 */
 	estimateExport: (graph: number, bounds: Bounds, compression: Compression) => typedError<Estimate, string>(__TAURI_INVOKE("estimate_export", { graph, bounds, compression })),
+	/**
+	 *  The choice an export of this graph has about its lower zoom levels: the two pipelines it can run.
+	 * 
+	 *  `None` for a graph that does not start at an image, or has nothing to choose. Asked before the
+	 *  dialog opens, so that the dialog knows its layout from the start: it costs no build and reads no
+	 *  file.
+	 */
+	lowerLevels: (graph: number, bounds: Bounds) => typedError<{
+	/**  Each level built from the one above it. */
+	built: string,
+	/**  Every level read from the image - the pipeline as it is. */
+	read: string,
+} | null, string>(__TAURI_INVOKE("lower_levels", { graph, bounds })),
 	/**
 	 *  Narrows what an export of this graph writes (F2, S5.2, S5.4).
 	 * 
@@ -2091,6 +2110,17 @@ export type Listing = {
 	/**  The folder above it, to list for "up" - `None` at the top. */
 	parent: string | null,
 	entries: Entry[],
+};
+
+/**
+ *  The two pipelines an export of an image can run, as the dialog shows them: the crop included, one
+ *  operation a line.
+ */
+export type LowerLevels = {
+	/**  Each level built from the one above it. */
+	built: string,
+	/**  Every level read from the image - the pipeline as it is. */
+	read: string,
 };
 
 /**

@@ -14,6 +14,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => dialog);
 const ipc = vi.hoisted(() => ({
 	estimateExport: vi.fn(),
 	exportGraph: vi.fn(),
+	lowerLevels: vi.fn(),
 	mountGraph: vi.fn(),
 	writableFormats: vi.fn()
 }));
@@ -29,6 +30,7 @@ beforeEach(async () => {
 	ipc.writableFormats.mockResolvedValue(['versatiles', 'mbtiles', 'pmtiles']);
 	ipc.mountGraph.mockResolvedValue({ type: 'tiles', preview: { name: 'berlin' } });
 	ipc.exportGraph.mockResolvedValue(1);
+	ipc.lowerLevels.mockResolvedValue(null);
 	dialog.save.mockResolvedValue('/tmp/out.versatiles');
 	await exporting.loadFormats();
 	exporting.close();
@@ -37,7 +39,7 @@ beforeEach(async () => {
 
 describe('opening the dialog', () => {
 	it('asks what the graph produces', async () => {
-		await exporting.show(3);
+		await exporting.show(3, CROP);
 		expect(exporting.open).toBe(true);
 		expect(exporting.producing).toEqual({ name: 'berlin' });
 		expect(ipc.mountGraph).toHaveBeenCalledWith(3);
@@ -47,16 +49,34 @@ describe('opening the dialog', () => {
 	// written and what that costs, and both come from elsewhere. This is confirmation.
 	it('still opens when the graph will not build', async () => {
 		ipc.mountGraph.mockRejectedValue(new Error('from_csv: lon_column is not set'));
-		await exporting.show(3);
+		await exporting.show(3, CROP);
 		expect(exporting.open).toBe(true);
 		expect(exporting.producing).toBeNull();
+	});
+
+	// The dialog is laid out by it, and nothing in an open dialog may move: an answer that came in later
+	// would have to push its way in.
+	it('knows whether there is a choice about zoom levels before it is up', async () => {
+		const choice = { built: 'from_gdal_raster | raster_overview', read: 'from_gdal_raster level_min=0' };
+		ipc.lowerLevels.mockImplementation(() => {
+			expect(exporting.open).toBe(false);
+			return Promise.resolve(choice);
+		});
+		await exporting.show(3, CROP);
+		expect(ipc.lowerLevels).toHaveBeenCalledWith(3, CROP);
+		expect(exporting.levels).toEqual(choice);
+
+		ipc.lowerLevels.mockRejectedValue(new Error('no'));
+		await exporting.show(3, CROP);
+		expect(exporting.open).toBe(true);
+		expect(exporting.levels).toBeNull();
 	});
 
 	// Asked for by name rather than taken from the last preview, which follows the pin - with a node
 	// pinned that describes an intermediate step, and the export writes the graph regardless.
 	it('forgets the previous answer while the new one is fetched', async () => {
-		await exporting.show(3);
-		await exporting.show(null);
+		await exporting.show(3, CROP);
+		await exporting.show(null, CROP);
 		expect(exporting.producing).toBeNull();
 		expect(ipc.mountGraph).toHaveBeenCalledTimes(1);
 	});
@@ -78,29 +98,29 @@ describe('the estimate', () => {
 
 describe('starting the export', () => {
 	it('closes the dialog before the file picker opens', async () => {
-		await exporting.show(3);
-		await exporting.start(3, 'berlin', CROP, 'versatiles', 'source');
+		await exporting.show(3, CROP);
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'source', buildLevels: false });
 		expect(exporting.open).toBe(false);
 	});
 
 	// **The picker decides the container, so the file dialog follows it** rather than offering all
 	// three and letting whatever gets typed win.
 	it('offers the graph’s name and only the chosen format', async () => {
-		await exporting.start(3, 'berlin', CROP, 'pmtiles', 'source');
+		await exporting.start(3, 'berlin', CROP, { format: 'pmtiles', compression: 'source', buildLevels: false });
 		const options = dialog.save.mock.calls[0][0];
 		expect(options.defaultPath).toBe('berlin.pmtiles');
 		expect(options.filters[0].extensions).toEqual(['pmtiles']);
 	});
 
 	it('submits the job to the core', async () => {
-		await exporting.start(3, 'berlin', CROP, 'versatiles', 'source');
-		expect(ipc.exportGraph).toHaveBeenCalledWith(3, '/tmp/out.versatiles', CROP, 'source');
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'source', buildLevels: false });
+		expect(ipc.exportGraph).toHaveBeenCalledWith(3, '/tmp/out.versatiles', CROP, 'source', false);
 	});
 
 	// Cancelling a file picker is an ordinary thing to do, not a failure to report.
 	it('writes nothing and says nothing when the picker is cancelled', async () => {
 		dialog.save.mockResolvedValue(null);
-		await exporting.start(3, 'berlin', CROP, 'versatiles', 'source');
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'source', buildLevels: false });
 		expect(ipc.exportGraph).not.toHaveBeenCalled();
 		expect(status.current.kind).toBe('idle');
 	});
@@ -108,18 +128,23 @@ describe('starting the export', () => {
 	// **No status message on success.** The job *is* the status: the bar prefers a running job, so a
 	// message set here would be invisible while the export ran and surface once it had stopped.
 	it('leaves the bar to the job it just submitted', async () => {
-		await exporting.start(3, 'berlin', CROP, 'versatiles', 'source');
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'source', buildLevels: false });
 		expect(status.current.kind).toBe('idle');
 	});
 
 	it('sends the chosen compression to the core', async () => {
-		await exporting.start(3, 'berlin', CROP, 'versatiles', 'brotli');
-		expect(ipc.exportGraph).toHaveBeenCalledWith(3, '/tmp/out.versatiles', CROP, 'brotli');
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'brotli', buildLevels: false });
+		expect(ipc.exportGraph).toHaveBeenCalledWith(3, '/tmp/out.versatiles', CROP, 'brotli', false);
+	});
+
+	it('sends the choice about zoom levels to the core', async () => {
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'source', buildLevels: true });
+		expect(ipc.exportGraph).toHaveBeenCalledWith(3, '/tmp/out.versatiles', CROP, 'source', true);
 	});
 
 	it('reports a failure from the core', async () => {
 		ipc.exportGraph.mockRejectedValue(new Error('no such directory'));
-		await exporting.start(3, 'berlin', CROP, 'versatiles', 'source');
+		await exporting.start(3, 'berlin', CROP, { format: 'versatiles', compression: 'source', buildLevels: false });
 		expect(status.current).toEqual({ kind: 'error', message: 'no such directory' });
 	});
 });

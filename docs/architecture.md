@@ -69,7 +69,7 @@ versatiles-studio/
 │           ├── vpl/            document model; several named graphs      (Q11, Q32)
 │           ├── project.rs      project.yaml, load and save a directory   (G1, Q6)
 │           ├── bundle.rs       a copy that runs elsewhere: folder or zip (G1)
-│           ├── archive.rs      writing either of those; both bundles use it
+│           ├── archive.rs      writing either of those
 │           ├── graphs.rs       the set of graphs a project holds         (Q32)
 │           ├── history.rs      one undo stack across all of them         (G6)
 │           ├── jobs.rs         runner, progress, cancellation, log       (E7)
@@ -77,6 +77,7 @@ versatiles-studio/
 │           ├── preview.rs      running a graph so the map can show it    (C3)
 │           ├── export.rs       writing the result to a container         (F2)
 │           ├── estimate.rs     what that write will cost, before it runs (C6)
+│           ├── overview.rs     an image's lower levels, built
 │           ├── style/          the recipe, and the bundle a style ships in (Q36, D8)
 │           ├── import.rs       the catalogue of ways in, what a .json holds (E1-E3)
 │           ├── tabular.rs      a delimited file's header                 (E2)

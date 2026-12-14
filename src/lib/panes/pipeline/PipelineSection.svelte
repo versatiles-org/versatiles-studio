@@ -87,6 +87,6 @@
 		redo: () => void workbench.stepHistory(false),
 		format: () => void workbench.format(),
 		save: (chooseFile) => void workbench.save(chooseFile),
-		export: () => void exporting.show(selected?.id ?? null)
+		export: () => void exporting.show(selected?.id ?? null, workbench.crop)
 	}}
 />
