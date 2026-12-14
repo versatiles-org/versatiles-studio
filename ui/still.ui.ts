@@ -762,6 +762,44 @@ test('keeps the pipeline pane in place: pointed at, cropped, and typed wrong', a
 	expect(heights[1]).toBe(heights[0]);
 });
 
+/** `from_stacked [ from_container filename=a, … ]`, as the core draws the tree of it. */
+function stackOf(files: string[]) {
+	const head = 'from_stacked [ ';
+	let at = head.length;
+	const sources = files.map((file) => {
+		const start = at;
+		const value = start + 'from_container filename='.length;
+		const span = { start, end: value + file.length };
+		at = span.end + 2;
+		const property = {
+			key: 'filename',
+			keySpan: { start: start + 15, end: value - 1 },
+			value: { kind: 'single', quote: 'none', value: file, span: { start: value, end: span.end } },
+			span: { start: start + 15, end: span.end }
+		};
+		const nameSpan = { start, end: start + 14 };
+		const node = { name: 'from_container', nameSpan, span, properties: [property], sources: [], sourcesSpan: null };
+		return { nodes: [node], span };
+	});
+	const text = `${head}${files.map((file) => `from_container filename=${file}`).join(', ')} ]`;
+	const span = { start: 0, end: text.length };
+	const nameSpan = { start: 0, end: 12 };
+	const node = { name: 'from_stacked', nameSpan, span, properties: [], sources, sourcesSpan: { start: 13, end: at } };
+	return { text, pipeline: { nodes: [node], span } };
+}
+
+test('draws the sources of a stack whole', async ({ page }) => {
+	const osm = await OSM_PROJECT.graph!({});
+	const stack = stackOf(['aerial.versatiles', 'satellite.versatiles']);
+	await openWorkbench(page, { graph: () => ({ ...osm, ...stack, tokens: [] }) as never });
+	for (const name of ['source 1', 'source 2', 'another source']) {
+		const source = page.getByRole('region', { name, exact: true });
+		await expect(source).toBeVisible();
+		const cut = await source.evaluate((element) => element.scrollHeight - element.clientHeight);
+		expect(cut, `${name} has room for what is in it`).toBe(0);
+	}
+});
+
 test('keeps the status bar in place: a job, its progress, a count of problems', async ({ page }) => {
 	const core = await openWorkbench(page);
 	const [{ channel }] = core.argsOf('subscribeJobs') as { channel: string }[];

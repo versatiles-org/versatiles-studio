@@ -292,7 +292,7 @@
 					{@const key = `${index}:${slot.index}`}
 					{@const shut = folded.has(key)}
 					{@const id = `${uid}-${index}-${slot.index}`}
-					<section class="slot" aria-label={slot.name || 'another source'}>
+					<section class="input" aria-label={slot.name || 'another source'}>
 						{#if slot.source}
 							{@const trouble = problemsIn(slot.source)}
 							<button
@@ -450,7 +450,9 @@
 		padding: var(--space-2) var(--space-3) var(--space-3);
 	}
 
-	.slot {
+	/* **Not `.slot`**, which is the kit's: room of one size for what comes and goes. It cut every source
+	   to a line. */
+	.input {
 		min-width: 0;
 		padding: var(--space-2) var(--space-3) var(--space-3);
 		border-radius: var(--radius);
