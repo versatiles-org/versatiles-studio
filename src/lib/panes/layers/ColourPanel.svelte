@@ -11,6 +11,12 @@
 		boundaries,
 		numericFields,
 		fromExpression,
+		blended,
+		grounded,
+		merge,
+		moved,
+		resized,
+		split,
 		swatch,
 		tally,
 		valuesOf,
@@ -28,8 +34,12 @@
 	// **One size, whatever it holds** (the invariant in docs/ui.md): the classes take the room that is
 	// left and scroll in it.
 	//
-	// **It opens on what the layer has.** A choropleth that Studio wrote comes back with its classes as
-	// they are - moved boundaries too, which is why the spacing can be neither of the two.
+	// **What somebody set stays set.** Boundaries are either worked out by Studio, and then follow every
+	// control they depend on, or set by hand, and then only change where they are changed - and which of
+	// the two it is can be read off the Spacing. Colours are the same: a gradient's, or somebody's own.
+	//
+	// **It opens on what the layer has.** A choropleth that Studio wrote comes back with its boundaries as
+	// they are. Those these features would not give are as good as set by hand.
 	let {
 		layer,
 		colour,
@@ -79,12 +89,12 @@
 	let missing = $state(opening && opening.missing !== 'transparent' ? opening.missing : PURE.gray);
 	let drawMissing = $state(opening ? opening.missing !== 'transparent' : false);
 
-	/// **The colours a choropleth came with are one of the gradients, or its own.** They are kept as the
-	/// anchors of a gradient without a name, so that a class more or fewer still has colours to take.
+	/// **The colours are one of the gradients, or somebody's own**, which are kept while a gradient is tried
+	/// so that there is a way back. In the gradient's order, so that Reverse turns these round too.
 	const known = opening && recognise(opening.colours);
 	let gradient = $state(known ? known.id : opening ? '' : 'viridis');
 	let reverse = $state(known?.reverse ?? false);
-	const own = opening?.colours.map((each) => each.slice(1)) ?? [];
+	let own = $state.raw<string[]>(known ? [] : (opening?.colours ?? []));
 
 	function recognise(colours: string[]): { id: string; reverse: boolean } | null {
 		for (const { id, colors } of GRADIENTS) {
@@ -95,9 +105,9 @@
 		return null;
 	}
 
-	/// `null` once a boundary has been moved by hand, and for a choropleth whose boundaries these values
-	/// would not give - the data changed, or the map looks elsewhere.
-	let spacing = $state<Spacing | null>(untrack(() => (opening ? (spacingOf(opening) ?? null) : 'counts')));
+	let spacing = $state<Spacing | 'hand'>(untrack(() => (opening ? (spacingOf(opening) ?? 'hand') : 'counts')));
+	/// Boundaries set by hand, of the properties left since: they fit no other, and are there on the way back.
+	const left: Record<string, number[]> = {};
 	function spacingOf({ stops, smooth }: ByValue): Spacing | undefined {
 		// From the second on: the first class's start is not in the style, see `fromExpression`.
 		const from = smooth ? 0 : 1;
@@ -109,15 +119,19 @@
 
 	const fields = $derived([...new Set([...(opening ? [opening.field] : []), ...numericFields(features)])]);
 	const values = $derived(valuesOf(features, field));
-	let stops = $state<number[]>(untrack(() => opening?.stops ?? spaced('counts')));
+	let stops = $state.raw<number[]>(untrack(() => opening?.stops ?? spaced('counts')));
 	const counts = $derived(tally(values, stops));
 	/// **Boundaries are worked out from values, so without any there is nothing to work out.** A choropleth
-	/// opened while the map looks elsewhere keeps the ones it has, and its colours can still be changed.
+	/// opened while the map looks elsewhere keeps the ones it has, and everything else can be changed.
 	const unread = $derived(values.length === 0);
+	const stuck = $derived(unread && spacing !== 'hand');
 
 	const colours = $derived.by(() => {
-		const anchors = GRADIENTS.find(({ id }) => id === gradient)?.colors ?? own;
-		const along = sample(anchors, stops.length).map((digits) => `#${digits}`);
+		const named = GRADIENTS.find(({ id }) => id === gradient);
+		// Values that make fewer classes than asked for leave the rest of somebody's colours for later.
+		const along = named
+			? sample(named.colors, stops.length).map((digits) => `#${digits}`)
+			: resized(own, Math.max(own.length, stops.length)).slice(0, stops.length);
 		return reverse ? along.reverse() : along;
 	});
 	const gradientPreview = $derived(swatch({ colours: colours.length > 0 ? colours : ['transparent'], smooth }));
@@ -132,17 +146,15 @@
 	}
 
 	/// Puts what the controls say on the map - after working the boundaries out anew, when a control they
-	/// depend on was used. Boundaries set by hand are only given up for a control that has to.
+	/// depend on was used and they are not set by hand.
 	function choose(anew = false): void {
 		if (tab === 'one') {
 			onChoose(flat);
 			return;
 		}
-		if (anew) {
-			spacing ??= 'counts';
-			stops = spaced(spacing);
-		}
+		if (anew && spacing !== 'hand') stops = spaced(spacing);
 		if (stops.length < 2) return;
+		if (smooth && !Number.isFinite(stops[0])) stops = grounded(stops, values[0]);
 		onChoose({ field, smooth, stops, colours, missing: drawMissing ? missing : 'transparent' });
 	}
 
@@ -153,18 +165,81 @@
 		choose(next === 'value' && stops.length < 2);
 	}
 
-	/// Sorted, so that a boundary moved past its neighbour goes where it now belongs. One that lands on
-	/// another is not taken: two classes starting at one value are one class.
+	/// A boundary that lands on another is not taken: two classes starting at one value are one class.
 	function move(index: number, input: HTMLInputElement): void {
-		const next = input.valueAsNumber;
-		if (!Number.isFinite(next) || stops.some((other, at) => at !== index && other === next)) {
-			input.value = String(stops[index]);
+		const to = input.valueAsNumber;
+		if (to === stops[index]) return;
+		const next = Number.isFinite(to) ? moved(stops, index, to, smooth, values[0]) : null;
+		if (!next) {
+			input.value = Number.isFinite(stops[index]) ? String(stops[index]) : '';
 			return;
 		}
-		if (next === stops[index]) return;
-		stops = stops.map((other, at) => (at === index ? next : other)).sort((a, b) => a - b);
-		spacing = null;
+		stops = next;
+		spacing = 'hand';
 		choose();
+	}
+
+	/// Boundaries set for one property say nothing about another, so this is the one control that puts them
+	/// aside.
+	function pick(next: string): void {
+		if (spacing === 'hand') left[field] = stops;
+		else delete left[field];
+		field = next;
+		if (left[next]) {
+			stops = left[next];
+			spacing = 'hand';
+		} else if (spacing === 'hand') spacing = 'counts';
+		choose(true);
+	}
+
+	/// One colour, which makes all of them somebody's own.
+	function paint(index: number, colour: string): void {
+		const from = gradient !== '' ? (reverse ? [...colours].reverse() : colours) : own;
+		const at = reverse ? stops.length - 1 - index : index;
+		own = resized(from, Math.max(from.length, stops.length)).map((each, other) => (other === at ? colour : each));
+		gradient = '';
+		choose();
+	}
+
+	/// **One more and one less again is where it started.** Splitting and merging do not undo each other, so
+	/// a number gone past by one press would cost a boundary or a colour somebody chose. Each size is kept
+	/// until something else is changed.
+	type Size = { stops: number[]; own: string[] };
+	let sizes: { last: Size; known: Record<number, Size> } | null = null;
+
+	/// How many there are. Worked out anew, or - set by hand - split and merged one by one.
+	function resize(wanted: number): void {
+		const hand = spacing === 'hand';
+		if (!sizes || sizes.last.own !== own || (hand && sizes.last.stops !== stops)) {
+			sizes = { last: { stops, own }, known: {} };
+		}
+		sizes.known[hand ? stops.length : classes] = { stops, own };
+		const before = sizes.known[wanted];
+		if (before) {
+			own = before.own;
+			if (hand) stops = before.stops;
+		} else if (hand) step(wanted);
+		else if (gradient === '') own = resized(own, wanted);
+		classes = hand ? stops.length : wanted;
+		choose(true);
+		sizes.last = { stops, own };
+	}
+
+	function step(wanted: number): void {
+		let shown = colours;
+		while (stops.length !== wanted) {
+			const more = stops.length < wanted;
+			const next = more ? split(values, stops) : merge(values, stops, smooth);
+			if (!next) break;
+			// The outermost colours stay the outermost: the last class is split below its colour, and gives
+			// it to the one it is merged with.
+			const last = shown.length - 1;
+			shown = more
+				? blended(shown, Math.min(next.at, last))
+				: shown.filter((_, index) => index !== (next.at === last ? last - 1 : next.at));
+			stops = next.stops;
+		}
+		if (gradient === '') own = reverse ? [...shown].reverse() : shown;
 	}
 
 	/// **Reading again is asking for boundaries that fit**, so they are worked out anew - unless someone
@@ -180,7 +255,7 @@
 			if (!reading) return;
 			reading = false;
 			if (!field) field = numericFields(features)[0] ?? '';
-			if (spacing !== null && tab === 'value') choose(true);
+			if (spacing !== 'hand' && tab === 'value') choose(true);
 		});
 	});
 
@@ -244,10 +319,7 @@
 				aria-label="Value"
 				value={field}
 				disabled={fields.length === 0}
-				onchange={(event) => {
-					field = event.currentTarget.value;
-					choose(true);
-				}}
+				onchange={(event) => pick(event.currentTarget.value)}
 			>
 				{#each fields as name (name)}<option value={name}>{name}</option>{/each}
 			</select>
@@ -262,7 +334,7 @@
 					class="button"
 					class:on={smooth === value}
 					aria-pressed={smooth === value}
-					disabled={unread}
+					disabled={stuck}
 					onclick={() => {
 						smooth = value;
 						choose(true);
@@ -289,6 +361,19 @@
 					{label}
 				</button>
 			{/each}
+			<!-- Lit by typing a boundary too. Pressed, it keeps the ones there are - to see the same ones
+			     in classes and smooth, say. -->
+			<button
+				type="button"
+				class="button"
+				class:on={spacing === 'hand'}
+				aria-pressed={spacing === 'hand'}
+				disabled={stops.length < 2}
+				title="Keep these numbers, and change them below"
+				onclick={() => (spacing = 'hand')}
+			>
+				By hand
+			</button>
 		</Field>
 
 		<Field label="Colours">
@@ -299,7 +384,7 @@
 					choose();
 				}}
 			>
-				{#if own.length > 0 && !known}<option value="">its own</option>{/if}
+				{#if own.length > 0}<option value="">Own colours</option>{/if}
 				{#each GRADIENTS as { id, label } (id)}<option value={id}>{label}</option>{/each}
 			</select>
 		</Field>
@@ -320,17 +405,14 @@
 			<input
 				type="number"
 				aria-label="Number of colours"
-				disabled={unread}
+				disabled={stuck}
 				min={FEWEST}
 				max={MOST}
-				value={classes}
+				value={spacing === 'hand' ? stops.length : classes}
 				onchange={(event) => {
 					const next = Math.round(event.currentTarget.valueAsNumber);
-					if (next >= FEWEST && next <= MOST) {
-						classes = next;
-						choose(true);
-					}
-					event.currentTarget.value = String(classes);
+					if (next >= FEWEST && next <= MOST) resize(next);
+					event.currentTarget.value = String(spacing === 'hand' ? stops.length : classes);
 				}}
 			/>
 		</Field>
@@ -341,7 +423,13 @@
 			{#each stops as stop, index (index)}
 				{@const lowest = index === 0 && !smooth}
 				<li>
-					<span class="colour" style:background={colours[index]}></span>
+					<input
+						type="color"
+						class="colour"
+						value={colours[index]}
+						aria-label={smooth ? `Colour ${index + 1}` : `Colour of class ${index + 1}`}
+						oninput={(event) => paint(index, event.currentTarget.value)}
+					/>
 					<!-- The first class has no boundary of its own: it is whatever is below the second. -->
 					<input
 						type="number"
@@ -390,7 +478,7 @@
 			<Note tone={problem ? 'problem' : 'hint'} action={again}>
 				{problem ??
 					`From the ${count(features.length)} features in view${
-						stops.length < classes && spacing !== null ? `, whose values make only ${stops.length} classes` : ''
+						stops.length < classes && spacing !== 'hand' ? `, whose values make only ${stops.length} classes` : ''
 					}.`}
 			</Note>
 		</div>
@@ -446,17 +534,15 @@
 		font-size: var(--text-xs);
 		font-variant-numeric: tabular-nums;
 
-		input {
+		input[type='number'] {
 			width: 6rem;
 		}
 	}
 
 	.colour {
 		flex: none;
-		width: 1.1rem;
-		height: 1.1rem;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
+		inline-size: 1.4rem;
+		block-size: 1.2rem;
 	}
 
 	.to,

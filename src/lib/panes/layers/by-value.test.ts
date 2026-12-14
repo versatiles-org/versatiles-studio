@@ -3,7 +3,12 @@ import { createExpression, latest } from '@maplibre/maplibre-gl-style-spec';
 import {
 	boundaries,
 	fromExpression,
+	grounded,
+	merge,
+	moved,
 	numericFields,
+	resized,
+	split,
 	swatch,
 	tally,
 	toExpression,
@@ -69,6 +74,8 @@ describe('reading it back', () => {
 	it('takes the start of the first class from the values', () => {
 		expect(fromExpression(toExpression(CLASSES))!.stops).toEqual([-Infinity, 100, 400]);
 		expect(fromExpression(toExpression(CLASSES), 7)!.stops[0]).toBe(7);
+		// The map looks at a city, where even the lowest is past the first boundary.
+		expect(fromExpression(toExpression(CLASSES), 100)!.stops[0]).toBe(-Infinity);
 	});
 
 	// Showing half of somebody's expression would delete the other half on the next change.
@@ -123,6 +130,59 @@ describe('where the boundaries go', () => {
 	it('rounds to what can be typed, for a wide range and a narrow one', () => {
 		expect(boundaries([12, 5986], 5, 'steps', false)).toEqual([12, 1207, 2402, 3596, 4791]);
 		expect(boundaries([0.1, 0.4], 3, 'steps', false)).toEqual([0.1, 0.2, 0.3]);
+	});
+});
+
+describe('boundaries set by hand', () => {
+	it('puts a moved one where it belongs, and takes none twice', () => {
+		expect(moved([1, 3, 5, 7], 1, 6, false)).toEqual([1, 5, 6, 7]);
+		expect(moved([1, 3, 5, 7], 1, 7, false)).toBeNull();
+		expect(moved([1, 3, 5, 7], 0, 6, true)).toEqual([3, 5, 6, 7]);
+	});
+
+	// A published limit of 50, over a view that has nothing below 60. Sorted in with the start of the first
+	// class it became that start, and 60 the limit.
+	it('keeps a limit below every value in view', () => {
+		expect(moved([60, 80, 200], 1, 50, false, 60)).toEqual([-Infinity, 50, 200]);
+		expect(moved([-Infinity, 50, 200], 1, 100, false, 60)).toEqual([60, 100, 200]);
+	});
+
+	it('finds a gradient a lowest value, whatever is in view', () => {
+		expect(grounded([4, 5, 9], 1)).toEqual([4, 5, 9]);
+		expect(grounded([-Infinity, 5, 9], 1)).toEqual([1, 5, 9]);
+		expect(grounded([-Infinity, 500, 600], 700)).toEqual([400, 500, 600]);
+		expect(grounded([-Infinity, 100, 500])).toEqual([0, 100, 500]);
+		expect(grounded([-Infinity, -3])).toEqual([-6, -3]);
+	});
+
+	it('splits the fullest class and leaves the others', () => {
+		const values = [1, 2, 3, 4, 5, 6, 50, 100];
+		expect(split(values, [1, 50])).toEqual({ stops: [1, 4, 50], at: 1 });
+		expect(split(values, [1, 2])).toEqual({ stops: [1, 2, 5], at: 2 });
+	});
+
+	it('splits only where there is something to tell apart', () => {
+		expect(split([0, 0, 0, 0, 7, 8], [0, 7])).toEqual({ stops: [0, 3.5, 7], at: 1 });
+		expect(split([0, 0, 0, 0, 5, 7], [0, 7])).toEqual({ stops: [0, 5, 7], at: 1 });
+		// Nothing in view at all: halfway is as good as anywhere.
+		expect(split([], [-Infinity, 10, 20])).toEqual({ stops: [-Infinity, 10, 15, 20], at: 2 });
+		expect(split([], [-Infinity, 10])).toBeNull();
+	});
+
+	it('merges the two emptiest neighbours, and leaves a gradient its ends', () => {
+		expect(merge([1, 2, 3, 50, 100, 101, 102], [1, 50, 60, 100], false)).toEqual({ stops: [1, 50, 100], at: 2 });
+		expect(merge([1, 2, 3, 4, 100], [1, 3, 100], true)).toEqual({ stops: [1, 100], at: 1 });
+	});
+});
+
+describe('colours of one’s own', () => {
+	it('stay when there is one more, which is blended where they differ most', () => {
+		expect(resized(['#000000', '#101010', '#ffffff'], 4)).toEqual(['#000000', '#101010', '#888888', '#ffffff']);
+	});
+
+	it('lose the one most like its neighbour, and not an end', () => {
+		expect(resized(['#000000', '#101010', '#ffffff'], 2)).toEqual(['#000000', '#ffffff']);
+		expect(resized(['#000000', '#eeeeee', '#ffffff'], 2)).toEqual(['#000000', '#ffffff']);
 	});
 });
 

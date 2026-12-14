@@ -37,6 +37,14 @@
 		if (!row || !opened.spec) untrack(() => colouring.cancel());
 	});
 
+	/// **From anywhere, since the map is moved while this is open** and takes the focus with it. Not from a
+	/// field, a menu or a dialog, where Escape is about that.
+	function escape(event: KeyboardEvent): void {
+		if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+		if (event.target instanceof Element && event.target.closest('input, select, textarea')) return;
+		colouring.cancel();
+	}
+
 	/// Beside the sidebar the swatch is in, on whichever side of it there is room, level with the swatch.
 	const place = untrack(() => {
 		const swatch = target.trigger.getBoundingClientRect();
@@ -49,6 +57,8 @@
 		};
 	});
 </script>
+
+<svelte:window onkeydown={escape} />
 
 {#if opened.spec}
 	{@const spec = opened.spec}
@@ -85,7 +95,7 @@
 		position: fixed;
 		z-index: 40;
 		top: clamp(var(--space-4), var(--at) - 2rem, 100vh - var(--panel-height) - 3rem);
-		width: 21rem;
+		width: 25rem;
 		height: var(--panel-height);
 	}
 </style>

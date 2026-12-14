@@ -627,6 +627,9 @@ export const workbench = {
 	 * are the same gesture on the same history; only what changes afterwards differs.
 	 */
 	async stepHistory(back: boolean): Promise<void> {
+		// **The last thing done was choosing a colour**, which is on the map and not yet in the history.
+		// Taking a recorded step back as well would undo two things with one press.
+		if (back && recipe.painting) return colouring.cancel();
 		try {
 			const next = await (back ? undoStep() : redoStep());
 			if (!next) return;

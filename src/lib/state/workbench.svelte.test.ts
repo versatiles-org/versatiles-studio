@@ -117,7 +117,16 @@ vi.mock('./project.svelte', () => ({
 		at: () => Promise.resolve({ sources: {}, order: [] })
 	}
 }));
-vi.mock('./style.svelte', () => ({ style: { restored: note('style.restored') } }));
+const chosen = vi.hoisted(() => ({ painting: false }));
+vi.mock('./style.svelte', () => ({
+	style: {
+		restored: note('style.restored'),
+		get painting() {
+			return chosen.painting;
+		}
+	}
+}));
+vi.mock('./colouring.svelte', () => ({ colouring: { cancel: note('colouring.cancel') } }));
 vi.mock('./status.svelte', () => ({
 	status: {
 		busy: says('status.busy'),
@@ -415,6 +424,7 @@ describe('adopting a project', () => {
 		await workbench.adopt(() => Promise.resolve({ sources: {}, order: [] } as never));
 
 		expect(calls).toEqual([
+			'colouring.cancel',
 			'style.restored',
 			'graphs.refresh',
 			'graphs.mountAll',
@@ -455,5 +465,23 @@ describe('what the OS hands over', () => {
 		ipc.importOpening.mockResolvedValue({ refused: null, kind: null });
 		await workbench.openPath('/maps/berlin.versatiles');
 		expect(calls[0]).toBe('status.waiting(Opening berlin.versatiles…)');
+	});
+});
+
+describe('undo while a colour is being chosen', () => {
+	// It is on the map and not yet in the history, so it is the last thing that was done - and one press
+	// used to take it back together with the step before it.
+	it('takes back the colour, and no recorded step with it', async () => {
+		ipc.undo.mockResolvedValue({ style: { sources: {}, order: [] } });
+		calls.length = 0;
+		chosen.painting = true;
+		await workbench.stepHistory(true);
+		expect(calls).toEqual(['colouring.cancel']);
+		expect(ipc.undo).not.toHaveBeenCalled();
+
+		chosen.painting = false;
+		await workbench.stepHistory(true);
+		expect(ipc.undo).toHaveBeenCalledOnce();
+		expect(calls).toContain('style.restored');
 	});
 });

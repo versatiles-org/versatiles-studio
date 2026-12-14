@@ -582,9 +582,15 @@ test('keeps the colour panel in place, and records one change when it is done', 
 	await expect(panel.getByRole('combobox', { name: 'Value', exact: true })).toHaveValue('population');
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: `${SHOTS}/pane-layer-colour.png` });
-	for (const name of ['Smooth', 'Equal steps', 'Classes', 'Equal counts', 'read again']) {
+	for (const name of ['Smooth', 'Equal steps', 'By hand', 'Classes', 'Equal counts', 'read again']) {
 		await still(page, name, () => panel.getByRole('button', { name }).click());
 	}
+	await still(page, 'a colour of one’s own', () => panel.getByLabel('Colour of class 3').fill('#ff0000'));
+	await still(page, 'a boundary by hand', async () => {
+		await panel.getByLabel('Start of class 2').fill('100000');
+		await panel.getByLabel('Start of class 2').blur();
+	});
+	await page.screenshot({ path: `${SHOTS}/pane-layer-colour-own.png` });
 	expect(await panel.boundingBox()).toEqual(box);
 	expect(recorded).toEqual([]);
 
@@ -595,6 +601,13 @@ test('keeps the colour panel in place, and records one change when it is done', 
 
 	await swatch.click();
 	await panel.getByRole('tab', { name: 'One colour' }).click();
+	// The map has the focus by then, as it does after it was moved to look around.
+	const map = (await page.getByRole('region', { name: 'Map' }).boundingBox())!;
+	await page.mouse.move(map.x + map.width - 100, map.y + map.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(map.x + map.width - 140, map.y + map.height / 2, { steps: 4 });
+	await page.mouse.up();
+	await expect(panel).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(panel).toBeHidden();
 	expect(recorded).toHaveLength(1);

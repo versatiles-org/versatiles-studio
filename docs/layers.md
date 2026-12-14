@@ -166,6 +166,10 @@ writes an ordinary MapLibre expression into the layer's paint, so `style.json` c
 and reads back only what it wrote: any other expression shows as `ƒ` and is left alone. The boundaries
 come from the features in view, and only when asked - moving the map never changes a colour.
 
+Boundaries are either worked out, and then follow the controls they depend on, or set **by hand**, and
+then only change where someone changes them. The same goes for colours: a gradient's, or one's own.
+Saving records a colour still being chosen, since `style.json` is what the map shows.
+
 ## Putting a reorder on a live map
 
 **`setStyle` cannot express a reorder.** The style specification's own diff has no `moveLayer`

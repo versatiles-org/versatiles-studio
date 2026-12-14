@@ -276,6 +276,11 @@ export const style = {
 		}
 	},
 
+	/** Whether a layer's colour is being shown that is not recorded. */
+	get painting(): boolean {
+		return pendingPaint !== null;
+	},
+
 	cancelPaint(): void {
 		pendingPaint = null;
 	},

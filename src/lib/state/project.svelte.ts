@@ -28,6 +28,7 @@ import {
 	type CopyPlan,
 	type Recipe
 } from '../ipc/commands';
+import { colouring } from './colouring.svelte';
 import { status } from './status.svelte';
 
 /** The copy dialog's plan, or `null` when it is closed. */
@@ -68,6 +69,7 @@ export const project = {
 				return;
 			}
 			status.busy('Saving the project…');
+			await colouring.done();
 			await saveProject(dir, styleText());
 			status.settle();
 		} catch (error) {
@@ -81,6 +83,7 @@ export const project = {
 			const dir = await openDialog({ directory: true, title: 'Save project into…' });
 			if (typeof dir !== 'string') return;
 			status.busy('Saving the project…');
+			await colouring.done();
 			await saveProject(dir, styleText());
 			status.settle();
 		} catch (error) {
@@ -109,6 +112,7 @@ export const project = {
 				: await openDialog({ directory: true, title: 'Save a copy into…' });
 			if (typeof target !== 'string') return;
 			status.busy('Copying the project…');
+			await colouring.done();
 			await saveProjectCopy(target, zip, styleText());
 			status.settle();
 		} catch (error) {

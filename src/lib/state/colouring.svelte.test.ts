@@ -40,3 +40,9 @@ it('gives the focus back to the swatch, kept or cancelled', async () => {
 	}
 	expect(paint.cancelPaint).toHaveBeenCalledOnce();
 });
+
+// Saving ends the choosing whether or not there is any.
+it('has nothing to keep while it is closed', async () => {
+	await colouring.done();
+	expect(paint.commitPaint).not.toHaveBeenCalled();
+});

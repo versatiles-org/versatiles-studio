@@ -21,6 +21,9 @@ const ipc = vi.hoisted(() => ({
 }));
 vi.mock('../ipc/commands', () => ipc);
 
+const colouring = vi.hoisted(() => ({ done: vi.fn(async () => {}) }));
+vi.mock('./colouring.svelte', () => ({ colouring }));
+
 const { project } = await import('./project.svelte');
 const { status } = await import('./status.svelte');
 
@@ -191,5 +194,28 @@ describe('the copy dialog', () => {
 		await project.writeCopy(true, style);
 		expect(project.copying).toBeNull();
 		expect(ipc.saveProjectCopy).not.toHaveBeenCalled();
+	});
+});
+
+/**
+ * A colour still being chosen is in the `style.json`, which is what the map shows - so it has to be in
+ * the project beside it, or the two disagree the next time it is opened.
+ */
+describe('a colour being chosen', () => {
+	it.each([
+		['saving', () => project.save(style), ipc.saveProject],
+		['saving somewhere else', () => project.saveAs(style), ipc.saveProject],
+		['copying', () => project.writeCopy(true, style), ipc.saveProjectCopy]
+	])('is recorded before %s', async (_, write, written) => {
+		ipc.projectPath.mockResolvedValue('/tmp/project');
+		await write();
+		expect(colouring.done).toHaveBeenCalledOnce();
+		expect(colouring.done.mock.invocationCallOrder[0]).toBeLessThan(written.mock.invocationCallOrder[0]);
+	});
+
+	it('goes on being chosen when nothing is written after all', async () => {
+		dialog.open.mockResolvedValue(null);
+		await project.saveAs(style);
+		expect(colouring.done).not.toHaveBeenCalled();
 	});
 });

@@ -48,8 +48,14 @@ export const colouring = {
 		await kept;
 	},
 
-	/** Keeps what was chosen, as one step of the undo history. */
+	/**
+	 * Keeps what was chosen, as one step of the undo history.
+	 *
+	 * Saving does this first: the `style.json` in a project is what the map shows, and the project beside
+	 * it has to say the same.
+	 */
 	async done(): Promise<void> {
+		if (!target) return;
 		close();
 		await style.commitPaint();
 	},

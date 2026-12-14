@@ -103,7 +103,7 @@ describe('by a value', () => {
 		await fireEvent.change(screen.getByLabelText('Start of class 2'), { target: { value: '100' } });
 		// Sorted, so it is the start of whichever class it now begins.
 		expect(last().stops).toEqual([1, 5, 7, 9, 100]);
-		expect([lit('Equal counts'), lit('Equal steps')]).toEqual([false, false]);
+		expect([lit('Equal counts'), lit('Equal steps'), lit('By hand')]).toEqual([false, false, true]);
 	});
 
 	// MapLibre refuses two stops at one value, and with them the whole style.
@@ -132,6 +132,149 @@ describe('by a value', () => {
 			expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Done' }).disabled).toBe(true);
 			cleanup();
 		}
+	});
+});
+
+describe('boundaries set by hand', () => {
+	const type = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+
+	async function byHand(over: Record<string, unknown> = {}) {
+		const opened = open(over);
+		await tab('By a value');
+		await type('Start of class 5', '500');
+		expect(opened.last().stops).toEqual([1, 3, 5, 7, 500]);
+		return opened;
+	}
+
+	// What somebody typed was worked out anew, and gone, as soon as they looked at it as a gradient.
+	it('stay the same in classes and smooth', async () => {
+		const { last } = await byHand();
+		await press('Smooth');
+		expect(last()).toMatchObject({ smooth: true, stops: [1, 3, 5, 7, 500] });
+		await press('Classes');
+		expect(last()).toMatchObject({ smooth: false, stops: [1, 3, 5, 7, 500] });
+		expect(lit('By hand')).toBe(true);
+	});
+
+	it('can be the ones Studio found, kept', async () => {
+		const { onChoose, last } = open();
+		await tab('By a value');
+		const before = onChoose.mock.calls.length;
+		await press('By hand');
+		expect(onChoose.mock.calls).toHaveLength(before);
+		await press('Smooth');
+		expect(last().stops).toEqual([1, 3, 5, 7, 9]);
+		await press('Equal counts');
+		expect(last().stops).toEqual([1, 3, 6, 8, 1000]);
+	});
+
+	it('are split and merged one at a time', async () => {
+		const { last } = await byHand();
+		await type('Number of colours', '6');
+		expect(last().stops).toEqual([1, 3, 5, 7, 8, 500]);
+		expect(last().colours).toHaveLength(6);
+		await type('Number of colours', '4');
+		expect(last().stops).toHaveLength(4);
+		expect(last().stops).toEqual([...last().stops].sort((a, b) => a - b));
+		expect(screen.getByLabelText<HTMLInputElement>('Number of colours').value).toBe('4');
+	});
+
+	// Past the number that was meant by one press, and back: nothing that was typed may be gone.
+	it('are the same after one more and one less, or one less and one more', async () => {
+		const { last } = await byHand();
+		for (const there of ['6', '4', '9']) {
+			await type('Number of colours', there);
+			expect(last().stops).toHaveLength(Number(there));
+			await type('Number of colours', '5');
+			expect(last().stops).toEqual([1, 3, 5, 7, 500]);
+		}
+	});
+
+	it('are put aside for another property, and there again on the way back', async () => {
+		const features = CELLS.map((cell, index) => ({ ...cell, area: index * 10 }));
+		const { last } = await byHand({ features });
+		const value = screen.getByRole('combobox', { name: 'Value' });
+		await fireEvent.change(value, { target: { value: 'area' } });
+		expect(last()).toMatchObject({ field: 'area', stops: [0, 20, 40, 60, 80] });
+		expect(lit('Equal counts')).toBe(true);
+		await fireEvent.change(value, { target: { value: 'population' } });
+		expect(last()).toMatchObject({ field: 'population', stops: [1, 3, 5, 7, 500] });
+		expect(lit('By hand')).toBe(true);
+	});
+});
+
+describe('colours of one’s own', () => {
+	const VIRIDIS = ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'];
+	const colour = (index: number, value: string) =>
+		fireEvent.input(screen.getByLabelText(`Colour of class ${index}`), { target: { value } });
+	const gradient = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Colours' });
+
+	it('change one and keep the others', async () => {
+		const { last } = open();
+		await tab('By a value');
+		await colour(3, '#ff0000');
+		expect(last().colours).toEqual(['#440154', '#3b528b', '#ff0000', '#5ec962', '#fde725']);
+		expect(gradient().selectedOptions[0].textContent).toBe('Own colours');
+	});
+
+	it('stay through every other control', async () => {
+		const { last } = open();
+		await tab('By a value');
+		await colour(3, '#ff0000');
+		const mine = last().colours;
+		await press('Smooth');
+		await press('Equal steps');
+		await fireEvent.change(screen.getByLabelText('Value of colour 2'), { target: { value: '20' } });
+		expect(last().colours).toEqual(mine);
+	});
+
+	it('are turned round, and changed where they are then', async () => {
+		const { last } = open();
+		await tab('By a value');
+		await fireEvent.click(screen.getByLabelText('Reverse'));
+		await colour(1, '#ff0000');
+		expect(last().colours).toEqual(['#ff0000', ...[...VIRIDIS].reverse().slice(1)]);
+		await fireEvent.click(screen.getByLabelText('Reverse'));
+		expect(last().colours).toEqual([...VIRIDIS.slice(0, 4), '#ff0000']);
+	});
+
+	it('keep the ones there are when there is one more', async () => {
+		const { last } = open();
+		await tab('By a value');
+		await colour(3, '#ff0000');
+		const mine = last().colours;
+		for (const first of ['Equal counts', 'By hand']) {
+			await press(first);
+			await fireEvent.change(screen.getByLabelText('Number of colours'), { target: { value: '6' } });
+			expect(last().colours).toHaveLength(6);
+			expect(last().colours).toEqual(expect.arrayContaining(mine));
+			await fireEvent.change(screen.getByLabelText('Number of colours'), { target: { value: '5' } });
+			expect(last().colours).toEqual(mine);
+		}
+	});
+
+	it('are there to go back to after a gradient was tried', async () => {
+		const { last } = open();
+		await tab('By a value');
+		await colour(3, '#ff0000');
+		const mine = last().colours;
+		await fireEvent.change(gradient(), { target: { value: 'blues' } });
+		expect(last().colours).not.toContain('#ff0000');
+		await fireEvent.change(gradient(), { target: { value: '' } });
+		expect(last().colours).toEqual(mine);
+	});
+
+	// Values that make two classes of five have no use for the other three - until others are read.
+	it('are not lost to values that make fewer classes', async () => {
+		const features = CELLS.map((cell, index) => ({ ...cell, area: index < 9 ? 0 : 1 }));
+		const { last } = open({ features });
+		await tab('By a value');
+		await colour(3, '#ff0000');
+		const mine = last().colours;
+		const value = screen.getByRole('combobox', { name: 'Value' });
+		await fireEvent.change(value, { target: { value: 'area' } });
+		await fireEvent.change(value, { target: { value: 'population' } });
+		expect(last().colours).toEqual(mine);
 	});
 });
 
@@ -181,7 +324,7 @@ describe('opening a choropleth again', () => {
 
 	it('keeps boundaries and colours that are nobody’s default', async () => {
 		const { last } = open({ colour: written({ stops: [1, 4, 50], colours: ['#111111', '#222222', '#333333'] }) });
-		expect([lit('Equal counts'), lit('Equal steps')]).toEqual([false, false]);
+		expect([lit('Equal counts'), lit('Equal steps'), lit('By hand')]).toEqual([false, false, true]);
 		await fireEvent.click(screen.getByLabelText('Reverse'));
 		expect(last().stops).toEqual([1, 4, 50]);
 		expect(last().colours).toEqual(['#333333', '#222222', '#111111']);
@@ -193,9 +336,8 @@ describe('opening a choropleth again', () => {
 		expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Value' }).value).toBe('population');
 		expect(screen.getByLabelText<HTMLInputElement>('Start of class 2').value).toBe('3');
 		// They would be worked out from nothing, and the ones it has would be gone.
-		for (const name of ['Smooth', 'Equal steps']) {
-			expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
-		}
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Equal steps' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Smooth' }).disabled).toBe(false);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Done' }).disabled).toBe(false);
 	});
 });

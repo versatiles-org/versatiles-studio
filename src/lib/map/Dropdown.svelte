@@ -74,7 +74,9 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		if (event.key === 'Escape') close();
+		if (event.key !== 'Escape' || !open) return;
+		event.preventDefault(); // answered: nothing else that is open closes with it
+		close();
 	}}
 	onpointerdown={(event) => {
 		if (open && root && !root.contains(event.target as Node)) close();
