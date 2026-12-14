@@ -194,8 +194,14 @@ const branched = pipeline([
 ]);
 
 function show(input: VplPipeline) {
-	const spies = { onAddOperation: vi.fn(), onAddOperationBefore: vi.fn(), onAddSource: vi.fn() };
-	render(NodeChain, {
+	const spies = {
+		onAddOperation: vi.fn(),
+		onAddOperationBefore: vi.fn(),
+		onAddSource: vi.fn(),
+		onMoveSource: vi.fn(),
+		onRemoveSource: vi.fn()
+	};
+	const { rerender } = render(NodeChain, {
 		pipeline: input,
 		disabled: [],
 		enabled: true,
@@ -207,7 +213,7 @@ function show(input: VplPipeline) {
 		onRemoveNode: noop,
 		...spies
 	});
-	return spies;
+	return { ...spies, rerender };
 }
 
 /** A slot of a box, by its name - `then`, `else`, `source 1`, or `another source`. */
@@ -395,5 +401,106 @@ describe('a folded slot', () => {
 		expect(slot('then').querySelector('.disclosure')).toBeTruthy();
 		// Its only button is the one that fills it.
 		expect(slot('else').querySelector('.disclosure')).toBeNull();
+	});
+});
+
+/** The order of a composite's sources, which is what is on top, and taking one out. */
+describe('putting sources in order', () => {
+	const reading = (...names: string[]) => pipeline(names.map((name) => node(name)));
+	const of = (name: string, ...sources: VplPipeline[]) => pipeline([node(name, sources)]);
+	const [one, two, three] = [reading('from_debug', 'raster_flatten'), reading('from_color'), reading('from_h3')];
+	const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
+	it('moves a source up and down, as far as there is somewhere to go', async () => {
+		const { onMoveSource } = show(of('from_stacked', one, two, three));
+		expect(button('Move source 1 up').disabled).toBe(true);
+		expect(button('Move source 3 down').disabled).toBe(true);
+
+		await fireEvent.click(button('Move source 2 up'));
+		await fireEvent.click(button('Move source 2 down'));
+		expect(onMoveSource.mock.calls).toEqual([
+			[span('from_stacked'), 1, 0],
+			[span('from_stacked'), 1, 2]
+		]);
+	});
+
+	it('removes a source, but not the only one', async () => {
+		const { onRemoveSource, rerender } = show(of('from_stacked', one, two));
+		await fireEvent.click(button('Remove source 2'));
+		expect(onRemoveSource).toHaveBeenCalledWith(span('from_stacked'), 1);
+
+		await rerender({ pipeline: of('from_stacked', one) });
+		expect(button('Remove source 1').disabled).toBe(true);
+	});
+
+	// Its source would be left starting with something that does not read.
+	it('has no × on the operation a source starts with', () => {
+		show(of('from_stacked', one, two));
+		expect(within(box('from_debug')).queryByRole('button', { name: 'Remove' })).toBeNull();
+		expect(within(box('raster_flatten')).getByRole('button', { name: 'Remove' })).toBeTruthy();
+	});
+
+	it('says which is on top where one covers the others, and only there', async () => {
+		const { rerender } = show(of('from_stacked', one, two));
+		expect(slot('source 1').textContent).toContain('on top');
+		expect(slot('source 2').textContent).not.toContain('on top');
+
+		await rerender({ pipeline: of('from_stacked', one) });
+		expect(slot('source 1').textContent, 'of what').not.toContain('on top');
+	});
+
+	it('says nothing is on top of a merge, whose sources are all kept', () => {
+		render(NodeChain, {
+			pipeline: of('from_merged_vector', one, two),
+			disabled: [],
+			enabled: true,
+			operations: [operation('from_merged_vector', 'read', [sources(false)])],
+			onToggle: noop,
+			onCommit: noop,
+			onRemove: noop,
+			onSet: noop,
+			onRemoveNode: noop,
+			onAddOperation: noop,
+			onMoveSource: noop,
+			onRemoveSource: noop
+		});
+		expect(button('Move source 2 up')).toBeTruthy();
+		expect(slot('source 1').textContent).not.toContain('on top');
+	});
+
+	// `then` and `else` are told apart by their order, and so is what they mean.
+	it('leaves the branches of a vector_branch where they are', () => {
+		show(branched);
+		expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: /^Remove (then|else)/ })).toBeNull();
+		expect(within(box('vector_mask')).getByRole('button', { name: 'Remove' })).toBeTruthy();
+	});
+
+	it('keeps a source folded where it goes', async () => {
+		const { rerender } = show(of('from_stacked', one, two));
+		await fireEvent.click(within(slot('source 1')).getByRole('button', { expanded: true }));
+
+		await rerender({ pipeline: of('from_stacked', two, one) });
+		expect(within(slot('source 2')).getByRole('button', { expanded: false }).textContent).toContain('raster_flatten');
+		expect(within(slot('source 1')).getByRole('button', { expanded: true })).toBeTruthy();
+	});
+
+	it('takes the keyboard along with the source, and back at the end', async () => {
+		const { rerender } = show(of('from_stacked', one, two, three));
+		button('Move source 3 up').focus();
+		await fireEvent.click(button('Move source 3 up'));
+		await rerender({ pipeline: of('from_stacked', one, three, two) });
+		expect(document.activeElement).toBe(button('Move source 2 up'));
+
+		await fireEvent.click(button('Move source 2 up'));
+		await rerender({ pipeline: of('from_stacked', three, one, two) });
+		expect(document.activeElement).toBe(button('Move source 1 down'));
+	});
+
+	it('leaves the focus alone after a click, which does not give it', async () => {
+		const { rerender } = show(of('from_stacked', one, two));
+		await fireEvent.click(button('Move source 2 up'));
+		await rerender({ pipeline: of('from_stacked', two, one) });
+		expect(document.activeElement).toBe(document.body);
 	});
 });

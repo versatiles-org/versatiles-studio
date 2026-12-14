@@ -592,6 +592,13 @@ export const commands = {
 	 */
 	vplAddSource: (text: string, span: Span, operation: string) => typedError<string, VplError>(__TAURI_INVOKE("vpl_add_source", { text, span, operation })),
 	/**
+	 *  Moves a source of the node whose name occupies `span` to another place among them. Refused for the
+	 *  branches of a `vector_branch`; see `Document::move_source`.
+	 */
+	vplMoveSource: (text: string, span: Span, from: number, to: number) => typedError<string, VplError>(__TAURI_INVOKE("vpl_move_source", { text, span, from, to })),
+	/**  Takes a source out of the node whose name occupies `span`, with everything in it. */
+	vplRemoveSource: (text: string, span: Span, index: number) => typedError<string, VplError>(__TAURI_INVOKE("vpl_remove_source", { text, span, index })),
+	/**
 	 *  Removes the node whose name occupies `span`, and the separator that joined it to the chain.
 	 * 
 	 *  Refused when it would empty the pipeline - see `Document::remove_node` for why that is a message

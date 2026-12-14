@@ -502,6 +502,18 @@ export const vplInsertNodeBefore = (
 export const vplAddSource = (text: string, span: Parameters<typeof commands.vplAddSource>[1], operation: string) =>
 	unwrap(commands.vplAddSource(text, span, operation));
 
+/** Puts a node's source in another place among them. Refused for the branches of a `vector_branch`. */
+export const vplMoveSource = (
+	text: string,
+	span: Parameters<typeof commands.vplMoveSource>[1],
+	from: number,
+	to: number
+) => unwrap(commands.vplMoveSource(text, span, from, to));
+
+/** Takes a source out of a node, with everything in it. */
+export const vplRemoveSource = (text: string, span: Parameters<typeof commands.vplRemoveSource>[1], index: number) =>
+	unwrap(commands.vplRemoveSource(text, span, index));
+
 /** Removes a node and the separator that joined it. Refused when it would empty the pipeline. */
 export const vplRemoveNode = (text: string, span: Parameters<typeof commands.vplRemoveNode>[1]) =>
 	unwrap(commands.vplRemoveNode(text, span));

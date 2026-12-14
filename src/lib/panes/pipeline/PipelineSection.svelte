@@ -7,6 +7,8 @@
 	import {
 		fieldSuggestions,
 		vplAddSource,
+		vplMoveSource,
+		vplRemoveSource,
 		vplInsertNodeBefore,
 		vplRemoveProperty,
 		vplSetProperty,
@@ -75,6 +77,8 @@
 		addOperationBefore: (beforeNameSpan, operation) =>
 			void workbench.editText((text) => vplInsertNodeBefore(text, beforeNameSpan, operation)),
 		addSource: (nameSpan, operation) => void workbench.editText((text) => vplAddSource(text, nameSpan, operation)),
+		moveSource: (nameSpan, from, to) => void workbench.editText((text) => vplMoveSource(text, nameSpan, from, to)),
+		removeSource: (nameSpan, index) => void workbench.editText((text) => vplRemoveSource(text, nameSpan, index)),
 		remove: (span) => void workbench.removeNode(span),
 		commitValue: (span, value) => void workbench.editText((text) => vplSetValue(text, span, value)),
 		removeProperty: (span) => void workbench.editText((text) => vplRemoveProperty(text, span)),

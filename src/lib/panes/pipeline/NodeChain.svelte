@@ -4,6 +4,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Icon from '../../common/Icon.svelte';
 	import NodeCard from './NodeCard.svelte';
+	import { carryIds, type SourceIds } from './source-ids';
 	import NodeChain from './NodeChain.svelte';
 	import Picker from '../../common/Picker.svelte';
 
@@ -41,7 +42,9 @@
 		onRemoveNode,
 		onAddOperation,
 		onAddOperationBefore,
-		onAddSource
+		onAddSource,
+		onMoveSource,
+		onRemoveSource
 	}: {
 		pipeline: VplPipeline;
 		/** Where this chain is: the path of the node whose slot holds it, then the slot's index. */
@@ -88,6 +91,10 @@
 		onAddOperationBefore?: (beforeNameSpan: Span, operation: string) => void;
 		/** Gives a node another source of just this operation - a branch, or a layer of a stack. */
 		onAddSource?: (nameSpan: Span, operation: string) => void;
+		/** Puts a node's source in another place among them. */
+		onMoveSource?: (nameSpan: Span, from: number, to: number) => void;
+		/** Takes a source out of a node, with everything in it. */
+		onRemoveSource?: (nameSpan: Span, index: number) => void;
 	} = $props();
 
 	/// Where each node is, and whether it runs.
@@ -145,7 +152,17 @@
 		fill: 'transform' | 'read' | 'blocked' | null;
 		/** What an empty slot says it does while empty. */
 		empty: string;
+		/** Whether it can be put in another place, and taken out: a composite's source. */
+		movable: boolean;
 	}
+
+	/// The composites whose first source covers the others. `from_merged_vector` keeps everything of
+	/// every source, so there is no top to speak of.
+	const STACKS = new Set(['from_stacked', 'from_stacked_raster']);
+
+	/// The sources' own keys, by the node's index, carried over from one document to the next.
+	let carried: (SourceIds | undefined)[] = [];
+	const keys = $derived((carried = pipeline.nodes.map((node, index) => carryIds(carried[index], node))));
 
 	/**
 	 * The slots a node is drawn with.
@@ -161,7 +178,7 @@
 	 * **A composite's sources are not fixed**, so it shows the ones it has and, while upstream's
 	 * limit leaves room, one empty slot to add the next.
 	 */
-	function slotsOf(node: VplNode, field: FieldInfo | undefined): Slot[] {
+	function slotsOf(node: VplNode, field: FieldInfo | undefined, ids: number[]): Slot[] {
 		const there = node.sources.length;
 		if (field?.branches) {
 			const count = field.maxSources ?? there + 1;
@@ -179,18 +196,20 @@
 							? 'Needs an operation: what the chosen features go through.'
 							: index === there
 								? 'Unchanged: they pass through as they are.'
-								: `Unchanged. Add to ${vector ? 'then' : 'the branch before'} first.`
+								: `Unchanged. Add to ${vector ? 'then' : 'the branch before'} first.`,
+					movable: false
 				};
 			});
 		}
 		const slots: Slot[] = node.sources.map((source, index) => ({
-			key: `source-${index}`,
+			key: `source-${ids[index]}`,
 			index,
 			name: `source ${index + 1}`,
-			caption: null,
+			caption: STACKS.has(node.name) && index === 0 && there > 1 ? 'on top' : null,
 			source,
 			fill: null,
-			empty: ''
+			empty: '',
+			movable: true
 		}));
 		if (field && (field.maxSources === null || there < field.maxSources)) {
 			slots.push({
@@ -200,7 +219,8 @@
 				caption: null,
 				source: null,
 				fill: 'read',
-				empty: 'another input'
+				empty: 'another input',
+				movable: false
 			});
 		}
 		return slots;
@@ -213,9 +233,37 @@
 	/// branch, otherwise pushes everything below it out of the pane. Open by default, which is how
 	/// a slot was drawn before it could fold, and kept for as long as this chain is on screen.
 	///
-	/// By node and slot index, so editing inside a branch leaves its fold alone.
+	/// By node and slot key, so editing inside a branch leaves its fold alone, and a source that is moved
+	/// stays folded.
 	const folded = new SvelteSet<string>();
 	const uid = $props.id();
+
+	// -- putting the sources in order ------------------------------------------------------------
+
+	let root = $state<HTMLElement>();
+	/// The button whose source is on its way, when it was pressed with the keyboard.
+	let pressed: { key: string; by: -1 | 1 } | null = null;
+
+	function move(button: HTMLElement, node: VplNode, slot: Slot, by: -1 | 1) {
+		// A click does not focus a button in WebKit, and then there is nothing to bring along.
+		pressed = document.activeElement === button ? { key: slot.key, by } : null;
+		onMoveSource?.(node.nameSpan, slot.index, slot.index + by);
+	}
+
+	/// **The focus goes with the source**, so pressing the key again moves it on. The browser drops it
+	/// when the row is moved in the page, or leaves it on the place the source has left. At the end of the
+	/// list the button is off, and the one the other way takes it.
+	$effect(() => {
+		void pipeline;
+		if (!pressed || !root) return;
+		const { key, by } = pressed;
+		pressed = null;
+		const find = (way: number) => root?.querySelector<HTMLButtonElement>(`[data-move="${key}:${way}"]`);
+		const button = find(by);
+		const held = document.activeElement;
+		if (held && held !== document.body && !held.matches('[data-move]')) return;
+		(button?.disabled ? find(-by) : button)?.focus();
+	});
 
 	/// What a folded slot says it holds: its chain's operations, in order.
 	const summaryOf = (source: VplPipeline): string => source.nodes.map((node) => node.name).join(' → ');
@@ -267,7 +315,7 @@
 
 <!-- A graph that is off is a chain that is not running, whatever each node's own eye says - the
      same reading as a hidden layer whose filters keep their switches. -->
-<div class="chain" class:off={kind === 'top' && !enabled}>
+<div class="chain" class:off={kind === 'top' && !enabled} bind:this={root}>
 	<!-- **The start of a branch** takes a transform too: it begins from the tiles arriving at its
 	     operation, where a chain that reads has to begin with its read. -->
 	{#if kind === 'branch' && onAddOperationBefore && transforms.length > 0 && placed.length > 0}
@@ -284,43 +332,84 @@
 
 	{#each placed as { node, here, on }, index (index)}
 		{@const field = sourcesOf.get(node.name)}
-		{@const slots = node.sources.length > 0 || field ? slotsOf(node, field) : []}
+		{@const slots = node.sources.length > 0 || field ? slotsOf(node, field, keys[index].ids) : []}
 
 		{#snippet box()}
 			<div class="slots">
 				{#each slots as slot (slot.key)}
-					{@const key = `${index}:${slot.index}`}
+					{@const key = `${index}:${slot.key}`}
 					{@const shut = folded.has(key)}
 					{@const id = `${uid}-${index}-${slot.index}`}
 					<section class="input" aria-label={slot.name || 'another source'}>
 						{#if slot.source}
 							{@const trouble = problemsIn(slot.source)}
-							<button
-								type="button"
-								class="disclosure slot-name"
-								aria-expanded={!shut}
-								aria-controls={id}
-								onclick={() => (shut ? folded.delete(key) : folded.add(key))}
-							>
-								<span class="chevron" class:open={!shut} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
-								<span class="name">{slot.name}</span>
-								{#if shut}
-									<span class="summary">{summaryOf(slot.source)}</span>
-									<span class="count">{slot.source.nodes.length}</span>
-									{#if trouble.length > 0}
-										<span
-											class="problem"
-											role="img"
-											aria-label={trouble.map((p) => p.message).join('\n')}
-											title={trouble.map((p) => p.message).join('\n')}
-										>
-											<Icon name="problem" size="1em" />
-										</span>
+							<div class="slot-head">
+								<button
+									type="button"
+									class="disclosure slot-name"
+									aria-expanded={!shut}
+									aria-controls={id}
+									onclick={() => (shut ? folded.delete(key) : folded.add(key))}
+								>
+									<span class="chevron" class:open={!shut} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
+									<span class="name">{slot.name}</span>
+									{#if shut}
+										<span class="summary">{summaryOf(slot.source)}</span>
+										<span class="count">{slot.source.nodes.length}</span>
+										{#if trouble.length > 0}
+											<span
+												class="problem"
+												role="img"
+												aria-label={trouble.map((p) => p.message).join('\n')}
+												title={trouble.map((p) => p.message).join('\n')}
+											>
+												<Icon name="problem" size="1em" />
+											</span>
+										{/if}
+									{:else if slot.caption}
+										<span class="caption truncate">{slot.caption}</span>
 									{/if}
-								{:else if slot.caption}
-									<span class="caption">{slot.caption}</span>
+								</button>
+								{#if slot.movable && onMoveSource && onRemoveSource}
+									{@const count = node.sources.length}
+									{@const stacks = STACKS.has(node.name)}
+									<!-- Always there, off where there is nowhere to go, as in the Layers pane. -->
+									<button
+										type="button"
+										class="icon"
+										data-move="{slot.key}:-1"
+										disabled={slot.index === 0}
+										aria-label="Move {slot.name} up"
+										title="Move {slot.name} up{stacks && slot.index > 0 ? `, over source ${slot.index}` : ''}"
+										onclick={(event) => move(event.currentTarget, node, slot, -1)}
+									>
+										<Icon name="up" size="1em" />
+									</button>
+									<button
+										type="button"
+										class="icon"
+										data-move="{slot.key}:1"
+										disabled={slot.index === count - 1}
+										aria-label="Move {slot.name} down"
+										title="Move {slot.name} down{stacks && slot.index < count - 1
+											? `, under source ${slot.index + 2}`
+											: ''}"
+										onclick={(event) => move(event.currentTarget, node, slot, 1)}
+									>
+										<Icon name="down" size="1em" />
+									</button>
+									<button
+										type="button"
+										class="icon danger"
+										disabled={count === 1}
+										aria-label="Remove {slot.name}"
+										title={count === 1 ? 'The only source there is' : `Remove ${slot.name}, with everything in it`}
+										onclick={() => onRemoveSource(node.nameSpan, slot.index)}
+									>
+										<Icon name="remove" size="1em" />
+									</button>
 								{/if}
-							</button>
+							</div>
 						{:else if slot.name}
 							<p class="slot-name">
 								<span class="name">{slot.name}</span>
@@ -349,6 +438,8 @@
 									{onAddOperation}
 									{onAddOperationBefore}
 									{onAddSource}
+									{onMoveSource}
+									{onRemoveSource}
 								/>
 							</div>
 						{:else if !slot.source}
@@ -383,7 +474,7 @@
 				{node}
 				path={here}
 				{on}
-				isHead={isChainHead(here)}
+				isHead={isChainHead(here) || (kind === 'source' && index === 0)}
 				{operations}
 				{properties}
 				suggestions={suggestions[here.join('.')] ?? {}}
@@ -477,10 +568,19 @@
 		}
 	}
 
-	/* The slot's heading as a disclosure: the whole line is the control, as `Group`'s is. */
+	.slot-head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-bottom: var(--space-1);
+	}
+
+	/* The slot's heading as a disclosure: the whole line is the control, as `Group`'s is - but for what
+	   acts on the source, at its end. */
 	.disclosure {
-		width: 100%;
+		flex: 1;
 		min-width: 0;
+		margin: 0 var(--space-2) 0 0;
 		padding: 0;
 		border: 0;
 		background: none;

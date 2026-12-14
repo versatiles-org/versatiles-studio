@@ -53,9 +53,9 @@
 		path: number[];
 		/** Whether this node runs - its eye ([Q49]). Independent of selection ([Q32]). */
 		on: boolean;
-		/** Whether this is the node the chain starts with - the one node with no `×`, because a
-		 *  chain must begin with a `from_*` node ([Q32]). A read node nested in a composite is not
-		 *  this, and may be removed. */
+		/** Whether this is the node its chain starts with - the one with no `×`, because a chain must
+		 *  begin with a `from_*` node ([Q32]). That of a source goes with the source, whose own `×` is
+		 *  on its slot. Not the first one of a branch, which is a transform like any other. */
 		isHead: boolean;
 		operations?: OperationInfo[];
 		/** Every way in this build has, for the file dialog behind a path parameter (S3.2). */

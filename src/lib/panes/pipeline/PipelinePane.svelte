@@ -90,6 +90,10 @@
 			addOperationBefore: (beforeNameSpan: Span, operation: string) => void;
 			/** Gives the node whose name occupies `span` another source, of just that operation. */
 			addSource: (nameSpan: Span, operation: string) => void;
+			/** Puts a source of that node in another place among them. */
+			moveSource: (nameSpan: Span, from: number, to: number) => void;
+			/** Takes a source out of that node, with everything in it. */
+			removeSource: (nameSpan: Span, index: number) => void;
 			remove: (span: Span) => void;
 			commitValue: (span: Span, value: string) => void;
 			removeProperty: (span: Span) => void;
@@ -276,6 +280,8 @@
 				onAddOperation={nodeActions.addOperation}
 				onAddOperationBefore={nodeActions.addOperationBefore}
 				onAddSource={nodeActions.addSource}
+				onMoveSource={nodeActions.moveSource}
+				onRemoveSource={nodeActions.removeSource}
 			/>
 		{/if}
 	</div>

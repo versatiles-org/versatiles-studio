@@ -800,6 +800,42 @@ test('draws the sources of a stack whole', async ({ page }) => {
 	}
 });
 
+test('keeps the sources of a stack in place while pointed at, and moves one with the keyboard', async ({ page }) => {
+	const osm = await OSM_PROJECT.graph!({});
+	let files = ['aerial.versatiles', 'hamburg.versatiles', 'satellite.versatiles'];
+	const view = () => ({ ...osm, ...stackOf(files), tokens: [] }) as never;
+	const core = await openWorkbench(page, {
+		graph: view,
+		vplMoveSource: ({ from, to }) => {
+			files = [...files];
+			files.splice(Number(to), 0, ...files.splice(Number(from), 1));
+			return stackOf(files).text;
+		},
+		setGraph: view
+	});
+	const pane = page.locator('section', { has: page.getByRole('button', { name: 'Export tiles…' }) }).last();
+	const source = (index: number) => pane.getByRole('region', { name: `source ${index}`, exact: true });
+	await expect(source(1)).toContainText('on top');
+	await page.screenshot({ path: `${SHOTS}/pane-sources.png` });
+	await stillThroughout(page, source(1));
+
+	await source(2).getByRole('button', { expanded: true }).click();
+	await page.waitForTimeout(300);
+	await page.screenshot({ path: `${SHOTS}/pane-sources-folded.png` });
+	const heading = (index: number) => source(index).locator('.slot-head').boundingBox();
+	expect((await heading(2))?.height, 'folding leaves the heading as it is').toBe((await heading(1))?.height);
+
+	// The key again moves it on: the focus has gone with it, and so has the fold.
+	await source(3).getByRole('button', { name: 'Move source 3 up' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(source(2).getByRole('button', { name: 'Move source 2 up' })).toBeFocused();
+	await expect(source(3).getByRole('button', { expanded: false })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(source(1).getByRole('button', { name: 'Move source 1 down' })).toBeFocused();
+	expect(files).toEqual(['satellite.versatiles', 'aerial.versatiles', 'hamburg.versatiles']);
+	expectAllAnswered(core);
+});
+
 test('keeps the status bar in place: a job, its progress, a count of problems', async ({ page }) => {
 	const core = await openWorkbench(page);
 	const [{ channel }] = core.argsOf('subscribeJobs') as { channel: string }[];

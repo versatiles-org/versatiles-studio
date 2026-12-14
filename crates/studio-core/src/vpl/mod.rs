@@ -23,6 +23,7 @@ mod ast;
 mod expression;
 mod follow;
 mod operations;
+mod sources;
 mod validate;
 mod view;
 
@@ -398,8 +399,11 @@ impl Document {
 	/// its successor, which is the one case where that rule cannot hold; there is no predecessor for
 	/// the comment to stay with.
 	///
-	/// Refused when it would empty the chain: an empty pipeline does not parse, so the alternative
-	/// is an "unexpected character" error about a document the user never wrote.
+	/// **The only one of a source takes the source with it** ([`remove_source`](Self::remove_source)): an
+	/// empty place between commas cannot be written, and `else` has no other way back to empty.
+	///
+	/// Refused when it would empty the pipeline: that does not parse, so the alternative is an
+	/// "unexpected character" error about a document the user never wrote.
 	pub fn remove_node(&mut self, span: Span) -> Result<(), ParseError> {
 		let missing = || ParseError::at("no operation at that position".to_string(), span);
 		let cut = {
@@ -407,6 +411,12 @@ impl Document {
 			let (path, _) = pipeline.node_at(span.start).ok_or_else(missing)?;
 			let (parent, index) = pipeline.parent_of(&path).ok_or_else(missing)?;
 			if parent.nodes.len() < 2 {
+				if let [above @ .., source, _] = path.as_slice()
+					&& let Some(node) = pipeline.at_path(above)
+				{
+					let (node, source) = (node.name_span, *source);
+					return self.remove_source(node, source);
+				}
 				return Err(ParseError::at(
 					"a pipeline needs at least one operation".to_string(),
 					span,

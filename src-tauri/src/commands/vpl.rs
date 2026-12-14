@@ -454,6 +454,25 @@ pub fn vpl_add_source(text: String, span: Span, operation: String) -> Result<Str
 	Ok(document.text().to_string())
 }
 
+/// Moves a source of the node whose name occupies `span` to another place among them. Refused for the
+/// branches of a `vector_branch`; see `Document::move_source`.
+#[tauri::command]
+#[specta::specta]
+pub fn vpl_move_source(text: String, span: Span, from: u32, to: u32) -> Result<String, VplError> {
+	let mut document = Document::parse(text)?;
+	document.move_source(span, from as usize, to as usize)?;
+	Ok(document.text().to_string())
+}
+
+/// Takes a source out of the node whose name occupies `span`, with everything in it.
+#[tauri::command]
+#[specta::specta]
+pub fn vpl_remove_source(text: String, span: Span, index: u32) -> Result<String, VplError> {
+	let mut document = Document::parse(text)?;
+	document.remove_source(span, index as usize)?;
+	Ok(document.text().to_string())
+}
+
 /// Removes the node whose name occupies `span`, and the separator that joined it to the chain.
 ///
 /// Refused when it would empty the pipeline - see `Document::remove_node` for why that is a message

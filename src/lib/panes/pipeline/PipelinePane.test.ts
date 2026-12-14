@@ -58,6 +58,8 @@ const nodeActions = {
 	addOperation: noop,
 	addOperationBefore: noop,
 	addSource: noop,
+	moveSource: noop,
+	removeSource: noop,
 	remove: noop,
 	commitValue: noop,
 	removeProperty: noop,
