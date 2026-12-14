@@ -276,6 +276,25 @@ test('keeps the curve dialog in place while its steps are edited', async ({ page
 	});
 });
 
+test('keeps the dialog for contour lines in place while its rows are edited', async ({ page }) => {
+	await openNode(page, 'dem_contour', 'intervals', '4:1000/1000,9:500/1000,10:200/1000,12:100/500,13:50/250');
+	await page.getByRole('button', { name: 'Set intervals by zoom' }).click();
+	const dialog = page.getByRole('dialog');
+	await stillThroughout(page, dialog);
+	await page.screenshot({ path: `${SHOTS}/intervals-dialog.png` });
+	const use = dialog.getByRole('button', { name: 'Use' });
+	const before = await use.boundingBox();
+	const major = dialog.getByLabel('Distance between major lines from zoom 12, in metres');
+	await still(page, 'a height that does not fit the other', async () => {
+		await major.fill('250');
+		await major.blur();
+	});
+	await expect(use).toBeDisabled();
+	await page.screenshot({ path: `${SHOTS}/intervals-dialog-problem.png` });
+	for (let row = 0; row < 12; row++) await dialog.getByRole('button', { name: '+ zoom level' }).click();
+	expect(await use.boundingBox(), 'adding rows grows the list and not the dialog').toEqual(before);
+});
+
 for (const [operation, value] of [
 	['dem_colorize', 'default'],
 	['dem_slope', '']

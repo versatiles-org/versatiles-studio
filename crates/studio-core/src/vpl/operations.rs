@@ -153,6 +153,16 @@ pub enum Control {
 		presets: Vec<NamedRamp>,
 		quantity: RampQuantity,
 	},
+	/// The heights `dem_contour` draws lines at, by zoom level: `9:500/1000,12:100/500`.
+	///
+	/// Text with a helper beside it, as [`Control::Steps`] is, and not that control: an entry holds one
+	/// distance or several, and below the first one there is nothing.
+	#[serde(rename_all = "camelCase")]
+	Intervals {
+		/// The deepest zoom an entry may name.
+		#[cfg_attr(feature = "bindings", specta(type = u32))]
+		max_zoom: u8,
+	},
 	/// An enum, with every accepted spelling.
 	Choice {
 		options: Vec<String>,
@@ -375,6 +385,11 @@ fn control_for(field: &VPLFieldMeta) -> Control {
 				min: 0,
 				max: 100,
 				max_zoom: 31,
+			};
+		}
+		"ContourIntervals" => {
+			return Control::Intervals {
+				max_zoom: versatiles_core::MAX_ZOOM_LEVEL,
 			};
 		}
 		_ => {}
@@ -683,8 +698,6 @@ mod tests {
 			// Lists of numbers of no fixed length - which bands to read, what counts as nodata.
 			"BandIndices",
 			"NodataValues",
-			// `dem_contour`'s heights by zoom level, `12:100/500`. Text until it has a helper.
-			"ContourIntervals",
 		];
 
 		let unrecognised: Vec<String> = registry()
@@ -757,6 +770,14 @@ mod tests {
 			field("raster_format", "effort").control,
 			Control::Number { .. }
 		));
+	}
+
+	/// The helper opens on what is drawn when nothing is set, which it takes from here.
+	#[test]
+	fn the_heights_of_contour_lines_have_a_control_and_a_default() {
+		let intervals = field("dem_contour", "intervals");
+		assert_eq!(intervals.control, Control::Intervals { max_zoom: 30 });
+		assert!(intervals.default.is_some_and(|default| default.contains(":1000/")));
 	}
 
 	/// Every path offers a filter or deliberately offers none, and nothing else carries one.

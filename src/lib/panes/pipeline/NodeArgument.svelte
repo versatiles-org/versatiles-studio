@@ -4,6 +4,7 @@
 	import HelpTrigger from '../../common/HelpTrigger.svelte';
 	import Note from '../../common/Note.svelte';
 	import ExpressionDialog from './ExpressionDialog.svelte';
+	import IntervalsDialog from './IntervalsDialog.svelte';
 	import RampDialog from './RampDialog.svelte';
 	import StepsDialog from './StepsDialog.svelte';
 	import type { HelpContent } from '../../state/help.svelte';
@@ -99,6 +100,7 @@
 	/// Colours by elevation or slope: `0:00a000,1000:c8b464`. The same shape as a curve, and for the
 	/// same reason.
 	let editingRamp = $state(false);
+	let editingIntervals = $state(false);
 	let editingExpression = $state(false);
 
 	/// Whether this row draws with the shared text box.
@@ -129,6 +131,7 @@
 				return true;
 			case 'steps':
 			case 'ramp':
+			case 'intervals':
 			case 'expression':
 				// The written form, with a dialog behind a button - the same shape as a path.
 				return true;
@@ -343,6 +346,16 @@
 					>
 						<Icon name="steps" size="1em" />
 					</button>
+				{:else if control?.kind === 'intervals'}
+					<button
+						type="button"
+						class="icon"
+						title="Set the lines by zoom…"
+						aria-label={`Set ${name} by zoom`}
+						onclick={() => (editingIntervals = true)}
+					>
+						<Icon name="steps" size="1em" />
+					</button>
 				{:else if isPath}
 					<!-- `…` rather than a folder: it is what a field that opens a dialog has said
 					     everywhere for thirty years, and it stays legible at the size this row is. -->
@@ -413,6 +426,21 @@
 					editingRamp = false;
 				}}
 				onClose={() => (editingRamp = false)}
+			/>
+		{/if}
+
+		{#if control?.kind === 'intervals' && editingIntervals}
+			<IntervalsDialog
+				{value}
+				{name}
+				fallback={field?.default ?? ''}
+				maxZoom={control.maxZoom}
+				unit={setting('unit')}
+				onUse={(next) => {
+					onCommit(next);
+					editingIntervals = false;
+				}}
+				onClose={() => (editingIntervals = false)}
 			/>
 		{/if}
 

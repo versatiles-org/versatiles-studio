@@ -187,6 +187,9 @@ export function summarise(field: FieldInfo): string {
 		case 'ramp':
 			type = `colours by ${control.quantity}`;
 			break;
+		case 'intervals':
+			type = 'heights between lines, per zoom';
+			break;
 		case 'expression':
 			type = 'expression';
 			break;

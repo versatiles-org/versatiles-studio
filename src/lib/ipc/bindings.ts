@@ -1219,6 +1219,15 @@ maxZoom: number } |
  *  not offer.
  */
 { kind: "ramp"; presets: NamedRamp[]; quantity: RampQuantity } | 
+/**
+ *  The heights `dem_contour` draws lines at, by zoom level: `9:500/1000,12:100/500`.
+ * 
+ *  Text with a helper beside it, as [`Control::Steps`] is, and not that control: an entry holds one
+ *  distance or several, and below the first one there is nothing.
+ */
+{ kind: "intervals"; 
+/**  The deepest zoom an entry may name. */
+maxZoom: number } | 
 /**  An enum, with every accepted spelling. */
 { kind: "choice"; options: string[] } | 
 /**  `Vec<String>` - a list of values, written as a VPL array. */
