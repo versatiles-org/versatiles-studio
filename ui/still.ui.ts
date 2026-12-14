@@ -420,8 +420,8 @@ async function openPanes(page: Page, names = ['Style', 'Layers', 'Analysis']) {
 }
 
 /** The core's half of the Style and Layers panes: a recipe that keeps what it is told. */
-function styling(): Answers {
-	let appearance = { type: 'vector', theme: 'colorful', recolor: {}, overrides: {} as Record<string, unknown> };
+function styling(from: { theme?: string; overrides?: Record<string, unknown> } = {}): Answers {
+	let appearance = { type: 'vector', theme: 'colorful', recolor: {}, overrides: {}, ...from };
 	const recipe = () => ({ order: [], sources: { osm: { kind: 'vectorShortbread', appearance } } }) as never;
 	return {
 		style: recipe,
@@ -460,6 +460,30 @@ test('keeps the style pane, and the one under it, in place while a theme is chos
 	await expect(page.getByRole('button', { name: 'reset', exact: true })).toBeVisible();
 	expectAllAnswered(core);
 });
+
+// The room for a message is two lines, so that it is not a gap when there is none: each has to fit in it,
+// rather than hide its second half where it has to be scrolled to.
+for (const [what, recipe, says] of [
+	['an unknown theme', { theme: 'no-such-theme' }, /^Unknown theme/],
+	[
+		'changes that apply to nothing',
+		{ overrides: { gone: { visible: false }, lost: { visible: false } } },
+		/2\s+changes\s+to/
+	],
+	['the usual hint', {}, /^These apply to every colour/]
+] as const) {
+	test(`says what there is to say in the style pane in the room there is: ${what}`, async ({ page }) => {
+		await openWorkbench(page, styling(recipe));
+		await openPanes(page, ['Style']);
+		const slot = page.locator('.slot', { has: page.getByText(says) });
+		await expect(slot).toBeVisible();
+		const hidden = await slot.evaluate((element) => element.scrollHeight - element.clientHeight);
+		// A pixel is rounding; a line is fifteen.
+		expect(hidden).toBeLessThanOrEqual(2);
+		await slot.scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `${SHOTS}/style-says-${what.replaceAll(' ', '-')}.png` });
+	});
+}
 
 test('keeps a layer row in place when it is changed, and when its filter does not parse', async ({ page }) => {
 	const core = await openWorkbench(page, styling());

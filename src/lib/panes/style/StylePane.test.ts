@@ -80,7 +80,7 @@ describe('what the pane offers for each kind of tileset', () => {
 			layers: ['water_polygons', 'street_polygons', 'boundaries']
 		});
 		expect((screen.getByLabelText('Theme') as HTMLSelectElement).value).toBe('colorful');
-		expect(screen.getByText(/names a theme \(no-such-theme\) this build does not have/)).toBeTruthy();
+		expect(screen.getByText(/Unknown theme “no-such-theme”/)).toBeTruthy();
 	});
 
 	// **The bug S6.3 fixed.** Every preset was selectable over a photograph and none of them did
@@ -192,7 +192,7 @@ describe('what the pane offers for each kind of tileset', () => {
 			tileSchema: 'dem/versatiles'
 		});
 
-		expect(screen.getByText(/do not say how their elevation is packed/)).toBeTruthy();
+		expect(screen.getByText(/do not say how they pack elevation/)).toBeTruthy();
 		expect(screen.getByText('Encoding')).toBeTruthy();
 		// The sliders are there and do nothing until something can decode the pixels: picking the encoding
 		// switches them on, rather than pushing them in under the picker.
@@ -300,9 +300,7 @@ describe('the style check beside the export (S14.9)', () => {
 				severity: 'error' as const
 			}))
 		);
-		expect(
-			screen.getByText('10 problems against the MapLibre style spec - MapLibre will refuse the file.')
-		).toBeTruthy();
+		expect(screen.getByText('10 problems: MapLibre will refuse it.')).toBeTruthy();
 		expect(screen.getByRole('list', { name: 'Style problems' }).children).toHaveLength(8);
 		expect(screen.getByText('And 2 more.')).toBeTruthy();
 	});

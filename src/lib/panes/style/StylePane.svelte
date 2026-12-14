@@ -246,6 +246,12 @@
 
 	/** How many style problems are listed before the rest are only counted. */
 	const SHOWN = 8;
+
+	/** The same list as one text, for a tooltip. */
+	function listed(all: StyleProblem[]): string {
+		const rest = all.length > SHOWN ? [`And ${all.length - SHOWN} more.`] : [];
+		return [...all.slice(0, SHOWN).map((problem) => problem.message), ...rest].join('\n');
+	}
 </script>
 
 {#snippet clearer(changed: boolean, clear: () => void, what: string)}
@@ -317,13 +323,12 @@
 				     convincing relief of the wrong mountains. Better to ask than to invent - and until it is
 				     answered the controls are there and faded, so picking an encoding switches them on
 				     rather than pushing them in. -->
-				<div class="slot" style:--lines={3}>
+				<div class="slot" style:--lines={2}>
 					<Note>
 						{#if encoding}
 							How the tiles pack their elevation.
 						{:else}
-							These tiles do not say how their elevation is packed, so nothing can be shaded yet. Pick the encoding if
-							you know it.
+							The tiles do not say how they pack elevation. Pick it to shade them.
 						{/if}
 					</Note>
 				</div>
@@ -486,11 +491,16 @@
 				<!-- **One place for what there is to say about the picked theme.** Which of these applies
 				     changes with every theme tried, and each used to have a line of its own between the
 				     controls, so trying themes moved the menu they were being picked from. -->
-				<div class="slot" style:--lines={4}>
+				<!-- Two lines, which is the hint it nearly always holds: the others are as short, and say the
+				     rest in a tooltip, so the room kept for them is not a gap. -->
+				<div class="slot" style:--lines={2}>
 					{#if !knownTheme}
 						<Note tone="aside">
-							This project names a theme ({storedTheme}) this build does not have, so the default is drawn until another
-							is chosen.
+							<span
+								title="This project names a theme this build does not have. The default is drawn until another is chosen."
+							>
+								Unknown theme “{storedTheme}”, drawn as the default.
+							</span>
 						</Note>
 					{:else if inert.length > 0}
 						{#snippet pruneInert()}
@@ -500,9 +510,10 @@
 						     invisible. It is kept rather than dropped - the themes share a namespace, and it
 						     applies again under one that has the layer - so clearing is offered, never automatic. -->
 						<Note tone="aside" action={pruneInert}>
-							{inert.length}
-							{inert.length === 1 ? 'change applies' : 'changes apply'} to layers this theme does not draw. They come back
-							under a theme that has them.
+							<span title="They come back under a theme that has these layers: {inert.join(', ')}">
+								{inert.length}
+								{inert.length === 1 ? 'change' : 'changes'} to layers not in this theme.
+							</span>
 						</Note>
 					{:else}
 						<Note>These apply to every colour in the style at once.</Note>
@@ -556,17 +567,35 @@
 			<!-- **Beside the buttons, before anyone presses one** (S14.9): a style MapLibre refuses is
 			     worth knowing about before it is written, not after it fails to load somewhere else. In room
 			     of its own: the verdict arrives after every change, and the Layers pane is under it. -->
-			<div class="slot" style:--lines={5}>
+			<div class="slot" style:--lines={2}>
 				{#if problems && problems.length === 0}
 					<Note tone="aside">The style passes the MapLibre style spec.</Note>
 				{:else if problems}
-					{@const errors = problems.filter((problem) => problem.severity === 'error').length}
+					{@const refused = problems.some((problem) => problem.severity === 'error')}
+					<!-- The list scrolls under the verdict, one line of it in sight, and the tooltip has it whole. -->
 					<Note tone="problem">
-						{problems.length}
-						{problems.length === 1 ? 'problem' : 'problems'} against the MapLibre style spec{errors > 0
-							? ' - MapLibre will refuse the file'
-							: ''}.
+						<span title={listed(problems)}>
+							{problems.length}
+							{problems.length === 1 ? 'problem' : 'problems'}{refused ? ': MapLibre will refuse it' : ' in the style'}.
+						</span>
 					</Note>
+				{/if}
+
+				{#if missingFonts.length > 0}
+					<Note>
+						<!-- One line, cut short if it has to be: it can stand under the verdict. -->
+						<div
+							class="truncate"
+							title="No glyphs were found for {missingFonts.join(
+								', '
+							)} - install the family under Assets, or MapLibre will fall back."
+						>
+							No glyphs for {missingFonts.join(', ')}
+						</div>
+					</Note>
+				{/if}
+
+				{#if problems && problems.length > 0}
 					<ul class="problems" aria-label="Style problems">
 						{#each problems.slice(0, SHOWN) as problem, i (i)}
 							<li class:warning={problem.severity === 'warning'}>{problem.message}</li>
@@ -575,12 +604,6 @@
 					{#if problems.length > SHOWN}
 						<Note>And {problems.length - SHOWN} more.</Note>
 					{/if}
-				{/if}
-
-				{#if missingFonts.length > 0}
-					<Note>
-						No glyphs were found for {missingFonts.join(', ')} - install the family under Assets, or MapLibre will fall back.
-					</Note>
 				{/if}
 			</div>
 		</Group>
