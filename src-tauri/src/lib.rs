@@ -198,6 +198,29 @@ pub(crate) fn warn(diagnostics: &Diagnostics, what: &str, error: &anyhow::Error)
 	});
 }
 
+/// The event that says the list of problems is another one.
+const PROBLEMS: &str = "studio://problems";
+
+/// Tells every window when the list of problems changes, since most of what the core records has no
+/// window waiting for an answer.
+///
+/// **From a thread of its own.** The panic hook records too, on a thread that may hold one of Tauri's
+/// locks, and emitting there could wait for that lock forever. It also makes one event of a burst.
+fn announce_problems(app: &tauri::AppHandle, diagnostics: &Diagnostics) {
+	let (changed, changes) = std::sync::mpsc::channel();
+	diagnostics.on_change(move || {
+		let _ = changed.send(());
+	});
+	let app = app.clone();
+	std::thread::spawn(move || {
+		while changes.recv().is_ok() {
+			std::thread::sleep(std::time::Duration::from_millis(100));
+			while changes.try_recv().is_ok() {}
+			let _ = tauri::Emitter::emit(&app, PROBLEMS, ());
+		}
+	});
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
 	let builder = specta_builder();
@@ -207,6 +230,10 @@ pub fn run() {
 	// line the next launch can still show and copy (S6.8).
 	let diagnostics = Diagnostics::new();
 	studio_core::diagnostics::catch_panics(&diagnostics);
+	// As early, so that nothing versatiles-rs warns about is missed.
+	if let Err(error) = studio_core::warnings::listen(&diagnostics) {
+		warn(&diagnostics, "Warnings of versatiles-rs will not be listed", &error);
+	}
 
 	// Whether the last window to be destroyed was the launcher - see the exit handler below.
 	let launcher_closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -235,6 +262,7 @@ pub fn run() {
 		// this cannot become a general way out.
 		.plugin(tauri_plugin_opener::init())
 		.setup(move |app| {
+			announce_problems(app.handle(), &diagnostics);
 			// Before anything can fetch: a remote container opened during start-up would otherwise
 			// go out as plain `versatiles/…` (vt#248).
 			if let Err(error) = studio_core::identify(env!("CARGO_PKG_VERSION")) {

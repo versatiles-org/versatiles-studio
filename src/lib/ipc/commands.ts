@@ -107,6 +107,9 @@ export const OPENED_EVENT = 'studio://opened';
  */
 export const MENU_EVENT = 'studio://menu';
 
+/** The event that says the core's list of problems is another one. Says no more: the list is fetched. */
+export const PROBLEMS_EVENT = 'studio://problems';
+
 // -- shell -----------------------------------------------------------------------------------
 
 export const appVersion = () => commands.appVersion();

@@ -15,9 +15,19 @@ const ipc = vi.hoisted(() => ({
 	logDiagnostic: vi.fn(),
 	diagnostics: vi.fn(),
 	clearDiagnostics: vi.fn(),
-	previousProblems: vi.fn()
+	previousProblems: vi.fn(),
+	PROBLEMS_EVENT: 'studio://problems'
 }));
 vi.mock('../ipc/commands', () => ipc);
+
+/** What `watch` listens to in the core, by name, so a case can say it happened. */
+const heard = vi.hoisted(() => new Map<string, () => void>());
+vi.mock('@tauri-apps/api/event', () => ({
+	listen: (event: string, handler: () => void) => {
+		heard.set(event, handler);
+		return Promise.resolve(() => heard.delete(event));
+	}
+}));
 
 const {
 	problems,
@@ -399,5 +409,16 @@ describe('what only the webview can see', () => {
 		window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('after teardown') }));
 		await settled();
 		expect(ipc.logDiagnostic).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts what the core recorded without being asked, and stops when told', async () => {
+		const stop = watch();
+		ipc.diagnostics.mockResolvedValue([problem({ message: 'a.csv had 1 unreadable row(s)' })]);
+		heard.get('studio://problems')?.();
+		await vi.waitFor(() => expect(problems.count).toBe(1));
+
+		stop();
+		await settled();
+		expect(heard.size).toBe(0);
 	});
 });

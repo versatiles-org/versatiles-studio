@@ -1,0 +1,1 @@
+from_csv filename="places.csv" lon_column="lon" lat_column="lat"

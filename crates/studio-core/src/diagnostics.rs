@@ -32,7 +32,7 @@ use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How many distinct entries are kept.
@@ -57,6 +57,18 @@ const PREVIOUS: &str = "problems.previous.jsonl";
 /// long past the point where anything new is being said, and small enough to sit in a log directory
 /// without anyone minding.
 const LOG_BYTES: u64 = 2 * 1024 * 1024;
+
+/// How many entries of one kind [`Diagnostics::record_kind`] keeps apart.
+///
+/// Enough to see whether it is one tile or all of them. The rest differ in a number nobody compares,
+/// and a server that is down would push everything else out of the list with one entry per tile.
+const PER_KIND: usize = 10;
+
+/// How many occurrences of one entry are written to the file.
+///
+/// What a warning per feature would otherwise fill on its own, leaving no room for what comes after.
+/// A count read back from the file therefore ends here, where the live one goes on.
+const WRITTEN_PER_ENTRY: u32 = 100;
 
 /// Identifies a problem for the lifetime of the process.
 // `u32` for the reason `JobId` is: specta will not emit a 64-bit integer as a plain number.
@@ -146,6 +158,8 @@ struct Occurrence {
 #[derive(Clone, Default)]
 pub struct Diagnostics {
 	inner: Arc<Mutex<Inner>>,
+	/// Who to tell that the list is another one - see [`Diagnostics::on_change`].
+	changed: Arc<OnceLock<Box<dyn Fn() + Send + Sync>>>,
 }
 
 #[derive(Default)]
@@ -173,13 +187,49 @@ impl Diagnostics {
 		self.record_at(report, now())
 	}
 
+	/// Records one of many problems that a single place in the code can report, such as one per tile.
+	///
+	/// `place` is written under the detail, and is what makes them one kind. The first `PER_KIND`
+	/// are entries of their own; what comes after is counted in one more.
+	pub fn record_kind(&self, mut report: NewProblem, place: &str) -> u32 {
+		report.detail = Some(match report.detail {
+			Some(detail) => format!("{detail}\n{place}"),
+			None => place.to_string(),
+		});
+
+		let of_this_kind = |entry: &&Problem| entry.detail.as_deref().is_some_and(|detail| is_at(detail, place));
+		let inner = self.lock();
+		let kept = inner.entries.iter().filter(of_this_kind).count();
+		if kept >= PER_KIND && !inner.entries.iter().any(|entry| entry.is(&report)) {
+			let first = inner.entries.iter().find(of_this_kind);
+			report.message = format!(
+				"More like this one: {}",
+				first.map_or(report.message.as_str(), |entry| entry.message.as_str())
+			);
+			report.detail = Some(place.to_string());
+		}
+		drop(inner);
+		self.record(report)
+	}
+
+	/// Calls `listener` whenever an entry is added or the list is cleared, so a window can show a
+	/// problem it did not report itself.
+	///
+	/// Not for a repeat: that changes a number on a row, and may happen a thousand times a second.
+	/// One listener, for as long as the process runs; a second is ignored.
+	pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
+		let _ = self.changed.set(Box::new(listener));
+	}
+
+	fn tell(&self) {
+		if let Some(listener) = self.changed.get() {
+			listener();
+		}
+	}
+
 	/// Records a problem as having happened at a given time - how [`replay`] reads a file back.
 	fn record_at(&self, report: NewProblem, at: u32) -> u32 {
 		let mut inner = self.lock();
-		inner.append(&Occurrence {
-			at,
-			problem: report.clone(),
-		});
 
 		// Matched on everything but the time and the count, and searched across the whole ring
 		// rather than only against the last entry: MapLibre's per-tile errors arrive interleaved
@@ -189,9 +239,16 @@ impl Diagnostics {
 			// The entry moves in time rather than in the list. The panel orders by time, so a
 			// problem that is happening again rises to the top without its history being rewritten.
 			existing.at = at;
+			if existing.count <= WRITTEN_PER_ENTRY {
+				inner.append(&Occurrence { at, problem: report });
+			}
 			return count(&inner);
 		}
 
+		inner.append(&Occurrence {
+			at,
+			problem: report.clone(),
+		});
 		let id = inner.next;
 		inner.next = inner.next.wrapping_add(1);
 		inner.entries.push_back(Problem {
@@ -206,7 +263,11 @@ impl Diagnostics {
 		while inner.entries.len() > HISTORY {
 			inner.entries.pop_front();
 		}
-		count(&inner)
+		let held = count(&inner);
+		// Without the lock: the listener may well ask what is in the list.
+		drop(inner);
+		self.tell();
+		held
 	}
 
 	/// Everything held, oldest first.
@@ -227,8 +288,8 @@ impl Diagnostics {
 	/// not stop having happened because somebody cleared a panel; the next launch rotates it away in
 	/// the ordinary course of things.
 	pub fn clear(&self) {
-		let mut inner = self.lock();
-		inner.entries.clear();
+		self.lock().entries.clear();
+		self.tell();
 	}
 
 	/// Starts writing to `dir`, moving the file the last run left there out of the way first.
@@ -335,6 +396,11 @@ pub fn previous(dir: &Path) -> Vec<Problem> {
 #[must_use]
 pub fn log_path(dir: &Path) -> PathBuf {
 	dir.join(CURRENT)
+}
+
+/// Whether a detail ends with the line naming this place.
+fn is_at(detail: &str, place: &str) -> bool {
+	detail.lines().next_back() == Some(place)
 }
 
 fn count(inner: &Inner) -> u32 {
@@ -556,6 +622,73 @@ mod tests {
 		let log = Diagnostics::new();
 		assert_eq!(log.record(error("no file open")), 1);
 		assert_eq!(log.list().len(), 1);
+	}
+
+	fn tile(number: usize) -> NewProblem {
+		NewProblem {
+			level: Level::Warn,
+			origin: Origin::Core,
+			message: format!("tile {number} failed"),
+			detail: None,
+		}
+	}
+
+	/// A tile server that is down reports every tile the map asks for, and each is another message.
+	#[test]
+	fn many_of_one_kind_do_not_push_out_the_rest() {
+		let log = Diagnostics::new();
+		log.record(error("the one that explains it"));
+		for number in 0..1000 {
+			log.record_kind(tile(number), "server:1");
+		}
+		log.record_kind(tile(0), "server:22");
+
+		let held = log.list();
+		assert_eq!(held.len(), 1 + PER_KIND + 1 + 1);
+		assert_eq!(held[0].message, "the one that explains it");
+		assert_eq!(held[PER_KIND].message, "tile 9 failed");
+		assert_eq!(held[PER_KIND + 1].message, "More like this one: tile 0 failed");
+		assert_eq!(held[PER_KIND + 1].count, 990);
+		assert_eq!(held[PER_KIND + 2].detail.as_deref(), Some("server:22"), "another kind");
+
+		// One that has an entry is still counted there.
+		log.record_kind(tile(3), "server:1");
+		assert_eq!(log.list()[4].count, 2);
+		// And a cleared list starts again.
+		log.clear();
+		log.record_kind(tile(5000), "server:1");
+		assert_eq!(log.list()[0].message, "tile 5000 failed");
+	}
+
+	#[test]
+	fn one_problem_over_and_over_leaves_room_in_the_file() {
+		let dir = crate::testing::dir("diagnostics-repeats");
+		let log = Diagnostics::new();
+		log.open_log(&dir).unwrap();
+		for _ in 0..5000 {
+			log.record(error("id field not found"));
+		}
+		log.record(error("and then it broke"));
+
+		assert_eq!(log.list()[0].count, 5000);
+		let read = replay(&std::fs::read_to_string(log_path(&dir)).unwrap());
+		assert_eq!(read.len(), 2);
+		assert_eq!(read[0].count, WRITTEN_PER_ENTRY);
+	}
+
+	#[test]
+	fn says_when_the_list_is_another_one() {
+		let log = Diagnostics::new();
+		let seen = Arc::new(Mutex::new(Vec::new()));
+		let (asked, told) = (log.clone(), seen.clone());
+		// Asking from the listener is what a listener is for, so the lock must be free by then.
+		log.on_change(move || told.lock().unwrap().push(asked.count()));
+
+		log.record(error("first"));
+		log.record(error("first"));
+		log.record(error("second"));
+		log.clear();
+		assert_eq!(*seen.lock().unwrap(), [1, 2, 0], "not for the repeat");
 	}
 
 	/// The hook runs on a panicking thread, which the test catches so the rest of the suite lives.

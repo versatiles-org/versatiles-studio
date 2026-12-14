@@ -54,6 +54,7 @@ pub mod tabular;
 #[cfg(test)]
 mod testing;
 pub mod vpl;
+pub mod warnings;
 pub mod webdav;
 
 #[cfg(test)]

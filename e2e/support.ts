@@ -72,15 +72,15 @@ export async function waitForGone(label: string): Promise<void> {
 }
 
 /**
- * Opens the fixture and leaves the story in the project window it made.
+ * Opens the fixture, or another file, and leaves the story in the project window it made.
  *
  * **Every spec starts at the launcher**, because that is the window the driver attaches to - see
  * `wdio.conf.ts`. This is the two gestures that get from there to a workbench, and it stands in for
  * the file dialog, which no story here is about - the dialog has tests of its own.
  */
-export async function openProject(): Promise<void> {
+export async function openProject(source = FIXTURE): Promise<void> {
 	await switchTo(LAUNCHER);
-	await fire('open_in_new_window', { source: FIXTURE });
+	await fire('open_in_new_window', { source });
 	await waitForGone(LAUNCHER);
 	await switchTo((await browser.getWindowHandles())[0]);
 	await browser.$('.maplibregl-canvas').waitForExist({ timeout: 30_000, timeoutMsg: 'the map never appeared' });

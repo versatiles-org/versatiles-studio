@@ -21,11 +21,13 @@
  *   the moment a panic, a second window or a reload put an entry there.
  * * **The list is fetched, never streamed.** One `bin` container reports a failure per tile; the
  *   core folds those into one row, and a push per occurrence would spend a thousand messages
- *   arriving at the same number.
+ *   arriving at the same number. What is pushed is that there is another *entry*, since most of what
+ *   the core records - a row of a CSV it could not read - no window has asked about.
  *
  * [Q16]: ../../../docs/decisions.md
  */
 
+import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { CommandFailed } from '../ipc/failure';
 import { buildReport, fenced, gpuRenderer, issueUrl, type Local } from '../common/report';
@@ -36,6 +38,7 @@ import {
 	environment,
 	logDiagnostic,
 	previousProblems,
+	PROBLEMS_EVENT,
 	type NewProblem,
 	type Problem
 } from '../ipc/commands';
@@ -409,7 +412,11 @@ export function watch(): () => void {
 	window.addEventListener('unhandledrejection', onRejection);
 	window.addEventListener('error', onError, true);
 	const untee = teeConsole();
+	// Never a failure of its own: without the event the count is as old as the last report, and a
+	// rejection here would be caught by the handler above and reported.
+	const heard = listen(PROBLEMS_EVENT, () => void refresh().catch(() => {})).catch(() => () => {});
 	return () => {
+		void heard.then((stop) => stop());
 		window.removeEventListener('unhandledrejection', onRejection);
 		window.removeEventListener('error', onError, true);
 		untee();

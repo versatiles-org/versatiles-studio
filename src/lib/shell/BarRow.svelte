@@ -18,8 +18,7 @@
 		children
 	}: {
 		state: RowState;
-		/** Opened under the row, preformatted and scrolling on its own axis: a log is full of paths
-		 *  that would otherwise widen the whole bar. */
+		/** Opened under the row, preformatted: its lines stay lines, and one too long for the bar wraps. */
 		more?: string | null;
 		children: Snippet;
 	} = $props();
@@ -81,7 +80,9 @@
 		overflow: auto;
 		font-family: var(--font-mono);
 		font-size: var(--text-mono-adjust);
-		white-space: pre;
+		/* Wrapped, or the end of a long line - which is where an error says what is wrong - is out of sight. */
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 		color: var(--ink-2);
 		background: var(--chrome);
 	}

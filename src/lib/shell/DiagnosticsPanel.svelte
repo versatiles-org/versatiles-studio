@@ -203,11 +203,13 @@
 {/snippet}
 
 <!-- The panel and its rows are the kit's (S13); what is this list's own is what a problem's row says. -->
+<!-- What opens under a row starts with its message again: the row cuts it to one line, and a warning
+     of versatiles-rs names the file first and what is wrong with it last. -->
 <BarPanel label="Problems" {onClose} {tools} {footer} {empty} bind:list={region}>
 	{#each list as problem (problem.id)}
 		<BarRow
 			state={problem.level === 'error' ? 'error' : 'warn'}
-			more={openId === problem.id && problem.detail ? problem.detail : null}
+			more={openId === problem.id && problem.detail ? `${problem.message}\n${problem.detail}` : null}
 		>
 			<span class="at">{when(problem)}</span>
 			<span class="origin">{problem.origin}</span>

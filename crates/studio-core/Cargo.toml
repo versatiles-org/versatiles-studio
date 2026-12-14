@@ -27,6 +27,8 @@ versatiles_geometry.workspace = true
 # Drawing the heat map (S14.3). Already in the tree through versatiles' own raster operations.
 versatiles_image.workspace = true
 versatiles_pipeline.workspace = true
+# What versatiles-rs warns about, which it writes here (`warnings.rs`). Already in the tree through it.
+log = { version = "0.4", features = ["std"] }
 # Verifying a downloaded asset against the digest the manifest pins (G7, Q9). Already in the tree
 # through versatiles' own dependencies; named here because this crate calls it directly.
 sha2 = "0.11"

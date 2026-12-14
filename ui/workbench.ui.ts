@@ -5,7 +5,8 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { FakeCore, OSM_PROJECT, refuse, type Answers } from './core';
-import { SHOTS, expectAllAnswered, open, openWorkbench } from './harness';
+import { SHOTS, emit, expectAllAnswered, open, openWorkbench } from './harness';
+import type { Problem } from '../src/lib/ipc/commands';
 
 test.skip(!!process.env.OFFLINE, 'draws tiles from download.versatiles.org');
 
@@ -208,6 +209,32 @@ test('takes a build error out of the bar once the same pipeline builds', async (
 	// The record of it stays.
 	await expect(page.getByRole('button', { name: 'Problems (1)' })).toBeVisible();
 	expect(core.unanswered).toEqual([]);
+});
+
+// versatiles-rs warns about what it leaves out of a file, and no window has asked: the core says that
+// there is something new, and the count and the list follow.
+test('lists what the core warned about on its own', async ({ page }) => {
+	const path = '/home/anna/Documents/projects/a-map-of-all-the-bus-stops/data/2026/stops-export-final.csv';
+	const message = `CSV ${path} had 3 unreadable row(s); first error: row 17: parsing lon value '?': invalid float literal`;
+	const warning: Problem = {
+		id: 1,
+		at: 1_797_000_000,
+		level: 'warn',
+		origin: 'core',
+		message,
+		detail: 'versatiles_geometry::feature_source::csv:169',
+		count: 2
+	};
+	let held: Problem[] = [];
+	await openWorkbench(page, { diagnostics: () => held });
+	await expect(page.getByRole('button', { name: /^Problems/ })).toHaveCount(0);
+
+	held = [warning];
+	await emit(page, 'studio://problems', null);
+	await page.getByRole('button', { name: 'Problems (1)' }).click();
+	await page.getByRole('button', { name: 'Detail' }).click();
+	await expect(page.locator('pre.more')).toContainText("row 17: parsing lon value '?'");
+	await page.screenshot({ path: `${SHOTS}/problems-warning.png` });
 });
 
 // The bar's button is not always there to close a panel with - the problem count's goes once the
