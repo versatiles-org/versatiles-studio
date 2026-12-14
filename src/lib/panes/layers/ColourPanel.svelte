@@ -536,11 +536,10 @@
 			/>
 		</Field>
 
-		<div class="slot" style:--lines={2}>
-			{#snippet again()}<button type="button" class="quiet" onclick={read}>read again</button>{/snippet}
-			<Note tone={problem ? 'problem' : 'hint'} action={again}>
-				{problem ?? said}
-			</Note>
+		<!-- Beside the sentence and not at its end, which is somewhere else for every sentence. -->
+		<div class="slot origin" style:--lines={2}>
+			<Note tone={problem ? 'problem' : 'hint'}>{problem ?? said}</Note>
+			<button type="button" class="quiet" onclick={read}>read again</button>
 		</div>
 	{/if}
 
@@ -553,6 +552,17 @@
 </div>
 
 <style>
+	.origin {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-3);
+
+		button {
+			flex: none;
+		}
+	}
+
 	.panel {
 		display: flex;
 		flex-direction: column;
