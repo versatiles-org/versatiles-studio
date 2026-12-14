@@ -3,8 +3,8 @@
 /**
  * What the update dialog says, and when it asks.
  *
- * It is a state machine with six states and three buttons that come and go, which is exactly the
- * kind of thing that is right until someone adds a seventh. The rule worth pinning down is the one
+ * It is a state machine with six states and three buttons that are always there and not always for
+ * anything, which is exactly the kind of thing that is right until someone adds a seventh. The rule worth pinning down is the one
  * that is easy to get backwards: **opening it is the question**, so it checks when it knows nothing
  * and stays quiet when it already has an answer to show.
  */
@@ -38,6 +38,14 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/** A button once there is something for it to do: all three are there in every state, faded or not. */
+const ready = async (name: string) => {
+	const button = await screen.findByRole<HTMLButtonElement>('button', { name });
+	await vi.waitFor(() => expect(button.disabled).toBe(false));
+	return button;
+};
+const enabled = (name: string) => !screen.getByRole<HTMLButtonElement>('button', { name }).disabled;
+
 /** An update the server is offering. */
 const offered = (version = '0.3.0', body: string | null = null) => ({
 	version,
@@ -53,8 +61,8 @@ describe('asking for an update', () => {
 		expect(await screen.findByText('Studio is up to date.')).toBeTruthy();
 		expect(updater.check).toHaveBeenCalledTimes(1);
 		// Nothing to install, so the only thing left to offer is looking again.
-		expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+		expect(enabled('Check again')).toBe(true);
+		expect(enabled('Install')).toBe(false);
 	});
 
 	it('offers what is available, with the notes that came with it', async () => {
@@ -64,7 +72,8 @@ describe('asking for an update', () => {
 		expect(await screen.findByText('0.3.0')).toBeTruthy();
 		// What an update contains is the whole of what someone is deciding about.
 		expect(screen.getByText('Fixes the raster preview.')).toBeTruthy();
-		expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
+		expect(enabled('Install')).toBe(true);
+		expect(enabled('Check again')).toBe(false);
 	});
 
 	/** Reopening after an install should show what happened, not throw it away and look again. */
@@ -85,7 +94,7 @@ describe('asking for an update', () => {
 
 		// The state module names the subject: "Network Error" alone reads as a bug in Studio.
 		expect(await screen.findByText(/Could not reach the update server/)).toBeTruthy();
-		expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+		expect(enabled('Check again')).toBe(true);
 	});
 });
 
@@ -95,7 +104,7 @@ describe('installing one', () => {
 		updater.check.mockResolvedValue(update);
 		render(UpdateDialog, { onClose: () => {} });
 
-		(await screen.findByRole('button', { name: 'Install' })).click();
+		(await ready('Install')).click();
 
 		expect(await screen.findByText(/starts with the next launch/)).toBeTruthy();
 		expect(update.downloadAndInstall).toHaveBeenCalledTimes(1);
@@ -120,8 +129,8 @@ describe('installing one', () => {
 		updater.check.mockResolvedValue(offered('0.3.0'));
 		render(UpdateDialog, { onClose: () => {} });
 
-		await screen.findByRole('button', { name: 'Install' });
-		expect(labels()).toEqual(['Close', 'Install']);
+		await ready('Install');
+		expect(labels()).toEqual(['Check again', 'Close', 'Install']);
 	});
 
 	it('puts the restart after the way out too', async () => {
@@ -129,19 +138,19 @@ describe('installing one', () => {
 		updater.check.mockResolvedValue(update);
 		render(UpdateDialog, { onClose: () => {} });
 
-		(await screen.findByRole('button', { name: 'Install' })).click();
+		(await ready('Install')).click();
 		await screen.findByRole('button', { name: 'Restart now' });
 
-		expect(labels()).toEqual(['Later', 'Restart now']);
+		expect(labels()).toEqual(['Check again', 'Later', 'Restart now']);
 	});
 
-	// The two states with nothing to commit: a re-check is neither the commit nor the way out, so it
-	// stays first and the way out stays last.
-	it('leaves a re-check first when there is no primary at all', async () => {
+	// A button that came and went with the state moved the one beside it, and the state changes on its
+	// own: Close slid out from under the pointer the moment an update was found.
+	it('keeps the same three buttons, in the same order, when there is nothing to commit', async () => {
 		updater.check.mockResolvedValue(null);
 		render(UpdateDialog, { onClose: () => {} });
 
 		await screen.findByText('Studio is up to date.');
-		expect(labels()).toEqual(['Check again', 'Close']);
+		expect(labels()).toEqual(['Check again', 'Close', 'Install']);
 	});
 });

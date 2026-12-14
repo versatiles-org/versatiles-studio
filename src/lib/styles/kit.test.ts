@@ -19,6 +19,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
 const SRC = fileURLToPath(new URL('../../', import.meta.url));
@@ -70,6 +71,40 @@ const NOTE_WORDS = 'note|hint|empty|nothing|none|problem|error|unsupported|lead|
 /** The spellings a quiet, glyph, link or add button went by. */
 const BUTTON_WORDS =
 	'reset|edit|step|nudge|ghost|fold|drop|browse|clear|remove|close|forget|confirm|repository|trigger';
+
+/**
+ * The notes of a component that come and go - inside an `{#if}`, an `{#each}` or an `{#await}` - with
+ * nothing round them that keeps its size: a `.slot`, or a `<Group fill>`.
+ */
+function loose(path: string): string[] {
+	const text = read(path);
+	const found: string[] = [];
+	const walk = (node: unknown, comes: boolean): void => {
+		if (Array.isArray(node)) {
+			for (const child of node) walk(child, comes);
+			return;
+		}
+		if (typeof node !== 'object' || node === null) return;
+		const { type, name, start, attributes } = node as {
+			type?: string;
+			name?: string;
+			start: number;
+			attributes?: { name?: string; start: number; end: number }[];
+		};
+		if (type === 'Component' && name === 'Note' && comes)
+			found.push(`${path}:${text.slice(0, start).split('\n').length}`);
+		const holds = (attributes ?? []).some(
+			(attribute) =>
+				(attribute.name === 'class' && /\bslot\b/.test(text.slice(attribute.start, attribute.end))) ||
+				(attribute.name === 'fill' && name === 'Group')
+		);
+		if (holds) return;
+		const inside = comes || /^(If|Each|Await)Block$/.test(type ?? '');
+		for (const [key, child] of Object.entries(node)) if (key !== 'attributes') walk(child, inside);
+	};
+	walk(parse(text, { modern: true }).fragment, false);
+	return found;
+}
 
 describe('the kit', () => {
 	it('has components to check', () => {
@@ -157,6 +192,16 @@ describe('the kit', () => {
 			)
 		);
 		expect(offenders, 'the part is styled once, in lib/common, lib/shell or base.css').toEqual([]);
+	});
+
+	/// Nothing moves (the invariant in docs/ui.md), and a note that comes and goes is what moved things
+	/// most: a dialog is centred, so a line more pushed all of it. `Modal` asks for a height, which the
+	/// types hold; this holds the other half, that such a note has room kept for it. What a note does
+	/// not cover is `ui/still.ui.ts`, which operates every dialog and looks.
+	it('keeps room in a dialog for every note that comes and goes', () => {
+		const dialogs = users.filter((path) => /<Modal\b/.test(markup(read(path))));
+		expect(dialogs.length).toBeGreaterThan(5);
+		expect(dialogs.flatMap(loose), 'put it in a class="slot" or a <Group fill>').toEqual([]);
 	});
 
 	/// The label column is one width. A component that sets its own has decided something the kit

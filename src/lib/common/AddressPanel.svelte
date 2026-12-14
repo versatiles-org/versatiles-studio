@@ -139,26 +139,30 @@
 			aria-label="Address of a remote file"
 			aria-describedby="remote-verdict"
 		/>
-		<!-- Live, so a screen reader hears the answer to the check without hunting for it. -->
-		<Note id="remote-verdict" live tone={verdict.state === 'refused' ? 'problem' : 'hint'}>
-			{#if verdict.state === 'not-a-url'}
-				An address starting with https:// or sftp://
-			{:else if verdict.state === 'checking'}
-				Checking…
-			{:else if verdict.state === 'opens'}
-				Opens as: {verdict.label}
-			{:else if verdict.state === 'refused'}
-				{verdict.reason}
+		<!-- **The answer, and under it what the field accepts** - until the answer is a refusal, which
+		     takes the whole of the room: it can be a sentence or a paragraph, and the tabs below must
+		     stay where they are. Live, so a screen reader hears it without hunting for it. -->
+		<div class="answer slot" style:--lines={5}>
+			<Note id="remote-verdict" live tone={verdict.state === 'refused' ? 'problem' : 'hint'}>
+				{#if verdict.state === 'not-a-url'}
+					An address starting with https:// or sftp://
+				{:else if verdict.state === 'checking'}
+					Checking…
+				{:else if verdict.state === 'opens'}
+					Opens as: {verdict.label}
+				{:else if verdict.state === 'refused'}
+					{verdict.reason}
+				{/if}
+			</Note>
+			{#if verdict.state !== 'refused'}
+				<Note>
+					Tile containers - <code>.versatiles</code>, <code>.pmtiles</code> - over HTTPS or SFTP, read in pieces as the map
+					needs them, so nothing is downloaded. Or a tile server, by its TileJSON address. GeoJSON, CSV, MBTiles and TAR open
+					from disk only.
+				</Note>
 			{/if}
-		</Note>
+		</div>
 	</form>
-
-	<!-- Under the field rather than behind a tab: it is what the field accepts, read while typing. -->
-	<Note>
-		Tile containers - <code>.versatiles</code>, <code>.pmtiles</code> - over HTTPS or SFTP, read in pieces as the map needs
-		them, so nothing is downloaded. Or a tile server, by its TileJSON address. GeoJSON, CSV, MBTiles and TAR open from disk
-		only.
-	</Note>
 
 	<Tabs
 		items={TABS}
@@ -236,6 +240,12 @@
 			font-family: var(--font-mono);
 			padding: var(--space-2) var(--space-4);
 		}
+	}
+
+	.answer {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 
 	/* A fixed height, so switching tabs does not resize the dialog under the pointer - and allowed to

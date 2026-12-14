@@ -419,53 +419,55 @@
 						</label>
 					</span>
 				</Field>
-				{#if draft.protocol === 'sftp'}
-					<Field label="Host">
-						<input bind:value={draft.host} placeholder="storage.example.org" spellcheck="false" autocomplete="off" />
-					</Field>
-					<Field label="Port"><input bind:value={draft.port} inputmode="numeric" autocomplete="off" /></Field>
-					<Field label="User"><input bind:value={draft.user} spellcheck="false" autocomplete="off" /></Field>
-					<Field label="Key file">
-						<input
-							bind:value={draft.identity}
-							placeholder="optional, such as ~/.ssh/id_ed25519"
-							spellcheck="false"
-							autocomplete="off"
-						/>
-					</Field>
-					<Note>
-						The SSH agent, <code>~/.ssh/config</code> and your default keys are tried first. SFTP takes no password.
-					</Note>
-				{:else}
-					<Field label="Address">
-						<input
-							bind:value={draft.address}
-							placeholder="cloud.example.org/remote.php/dav/files/anna"
-							spellcheck="false"
-							autocomplete="off"
-						/>
-					</Field>
-					<Field label="User"><input bind:value={draft.user} spellcheck="false" autocomplete="off" /></Field>
-					<Field label="Password">
-						<input
-							type="password"
-							bind:value={draft.password}
-							placeholder={fromList ? 'the one kept, if there is one' : ''}
-							autocomplete="off"
-						/>
-					</Field>
-					<Field label="Remember">
-						<input
-							type="checkbox"
-							bind:checked={draft.remember}
-							title="Keep the password in this computer's keychain for next time"
-						/>
-					</Field>
-					<Note>
-						Over https only. The password is kept in this computer's keychain if you ask - never in a pipeline or a
-						project, which name only the user.
-					</Note>
-				{/if}
+				<div class="fields slot">
+					{#if draft.protocol === 'sftp'}
+						<Field label="Host">
+							<input bind:value={draft.host} placeholder="storage.example.org" spellcheck="false" autocomplete="off" />
+						</Field>
+						<Field label="Port"><input bind:value={draft.port} inputmode="numeric" autocomplete="off" /></Field>
+						<Field label="User"><input bind:value={draft.user} spellcheck="false" autocomplete="off" /></Field>
+						<Field label="Key file">
+							<input
+								bind:value={draft.identity}
+								placeholder="optional, such as ~/.ssh/id_ed25519"
+								spellcheck="false"
+								autocomplete="off"
+							/>
+						</Field>
+						<Note>
+							The SSH agent, <code>~/.ssh/config</code> and your default keys are tried first. SFTP takes no password.
+						</Note>
+					{:else}
+						<Field label="Address">
+							<input
+								bind:value={draft.address}
+								placeholder="cloud.example.org/remote.php/dav/files/anna"
+								spellcheck="false"
+								autocomplete="off"
+							/>
+						</Field>
+						<Field label="User"><input bind:value={draft.user} spellcheck="false" autocomplete="off" /></Field>
+						<Field label="Password">
+							<input
+								type="password"
+								bind:value={draft.password}
+								placeholder={fromList ? 'the one kept, if there is one' : ''}
+								autocomplete="off"
+							/>
+						</Field>
+						<Field label="Remember">
+							<input
+								type="checkbox"
+								bind:checked={draft.remember}
+								title="Keep the password in this computer's keychain for next time"
+							/>
+						</Field>
+						<Note>
+							Over https only. The password is kept in this computer's keychain if you ask - never in a pipeline or a
+							project, which name only the user.
+						</Note>
+					{/if}
+				</div>
 				<div class="toolbar"><button type="submit" class="button" disabled={status.busy}>Connect</button></div>
 			</form>
 		</div>
@@ -601,6 +603,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+	}
+
+	/* As tall as the longer of the two protocols, so Connect is in one place under both. */
+	.fields {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		height: 12rem;
 	}
 
 	.choices {

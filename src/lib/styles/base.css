@@ -515,6 +515,23 @@ samp {
 }
 
 /*
+ * A slot: room that keeps its size whatever comes and goes in it - a note that is not always there,
+ * a refusal as long as whoever wrote it liked (the invariant in docs/ui.md).
+ *
+ * `--lines` of text, one unless it says otherwise; what is longer scrolls inside. A component may
+ * give it another size - a height, or the room a flex column leaves with `flex: 1 1 0` - but never
+ * one that depends on what is in it. Where a readout cuts a line short, this keeps all of it.
+ */
+.slot {
+	--lines: 1;
+	flex: none;
+	min-height: 0;
+	height: calc(var(--lines) * 1.45 * var(--text-xs));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/*
  * Figures: a table of numbers, read down its columns (S14.2). The first column names the row and
  * reads left; every other column is a number and lines up on the right, in tabular digits, for the
  * reason `input[type='number']` does.

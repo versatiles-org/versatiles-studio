@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ColorPicker from '../../common/ColorPicker.svelte';
+	import Group from '../../common/Group.svelte';
 	import Icon from '../../common/Icon.svelte';
 	import { untrack } from 'svelte';
 	import Modal from '../../common/Modal.svelte';
@@ -116,15 +117,15 @@
 	}
 </script>
 
-<Modal title="Colours by {unit.quantity}: {name}" width="26rem" {onClose}>
-	{#if unreadable}
-		<Note>
+<Modal title="Colours by {unit.quantity}: {name}" width="26rem" height="44rem" {onClose}>
+	<Note>
+		{#if unreadable}
 			<code>{value}</code> is not a list of stops or a ramp's name, so there is nothing to show. Building one here replaces
 			it.
-		</Note>
-	{:else if unset}
-		<Note tone="empty">Not set. Use writes the colours below into the parameter.</Note>
-	{/if}
+		{:else}
+			{unset ? 'Not set. ' : ''}Use writes the colours below into the parameter.
+		{/if}
+	</Note>
 
 	<dl class="facts">
 		<dt><label for="ramp-preset">Colours</label></dt>
@@ -140,102 +141,115 @@
 
 	<div class="preview" data-testid="ramp-preview" style:background-image={rampGradient(stops)}></div>
 
-	<details class="generate">
-		<summary>Generate from a gradient</summary>
-		<dl class="facts">
-			<dt><label for="ramp-gradient">Gradient</label></dt>
-			<dd class="gradient">
-				<select id="ramp-gradient" bind:value={gradientId}>
-					{#each GRADIENTS as option (option.id)}
-						<option value={option.id}>{option.label}</option>
-					{/each}
-				</select>
-				<span class="swatch" style:background-image={swatch}></span>
-			</dd>
-			<dt><label for="ramp-low">From</label></dt>
-			<dd>
-				<input id="ramp-low" type="number" class="value" step="any" bind:value={low} />
-				<span class="unit">{unit.symbol}</span>
-			</dd>
-			<dt><label for="ramp-high">To</label></dt>
-			<dd>
-				<input id="ramp-high" type="number" class="value" step="any" bind:value={high} />
-				<span class="unit">{unit.symbol}</span>
-			</dd>
-			<dt><label for="ramp-outside">Outside</label></dt>
-			<dd>
-				<select id="ramp-outside" bind:value={outside}>
-					<option value="hold">keep the end colours</option>
-					<option value="transparent">transparent</option>
-				</select>
-			</dd>
-			<dt></dt>
-			<dd><label><input type="checkbox" bind:checked={reverse} /> Reverse</label></dd>
-		</dl>
-		{#if problem}<Note>{problem}</Note>{/if}
-		<button type="button" class="button" disabled={problem !== null} onclick={generate}>Replace the stops</button>
-	</details>
-
-	{#if shown !== unit}
-		<Note tone="aside">
-			<code>{preset}</code> is in {shown.name} whatever <code>unit</code> says. Editing it writes its stops out in {unit.name},
-			and the colours between them shift slightly.
-		</Note>
-	{/if}
-
-	<div class="stops">
-		{#each stops as stop, index (index)}
-			{@const at = withUnit(stop.value, shown)}
-			<div class="stop">
-				<input
-					type="number"
-					class="value"
-					value={stop.value}
-					step="any"
-					aria-label="{shown.quantity === 'slope' ? 'Slope' : 'Elevation'} of stop {index + 1}, in {shown.name}"
-					onblur={(event) => {
-						const next = event.currentTarget.valueAsNumber;
-						if (Number.isFinite(next) && next !== stop.value) {
-							replace(stops.map((other, i) => (i === index ? { ...other, value: next } : other)));
-						}
-					}}
-				/>
-				<span class="unit">{shown.symbol}</span>
-				<ColorPicker
-					value={stop.color}
-					spelling="hex"
-					label="Colour at {at}"
-					onPick={(color) => replace(stops.map((other, i) => (i === index ? { ...other, color } : other)))}
-				/>
-				<code class="digits">{stop.color}</code>
-				<button
-					type="button"
-					class="icon danger drop"
-					title="Remove"
-					aria-label="Remove the stop at {at}"
-					onclick={() => replace(stops.filter((_, i) => i !== index))}
-				>
-					<Icon name="remove" size="1em" />
-				</button>
+	<!-- **What scrolls**: the generator when it is open, and the stops, of which a named ramp has as many
+	     as it likes. -->
+	<div class="work slot">
+		<details class="generate">
+			<summary>Generate from a gradient</summary>
+			<dl class="facts">
+				<dt><label for="ramp-gradient">Gradient</label></dt>
+				<dd class="gradient">
+					<select id="ramp-gradient" bind:value={gradientId}>
+						{#each GRADIENTS as option (option.id)}
+							<option value={option.id}>{option.label}</option>
+						{/each}
+					</select>
+					<span class="swatch" style:background-image={swatch}></span>
+				</dd>
+				<dt><label for="ramp-low">From</label></dt>
+				<dd>
+					<input id="ramp-low" type="number" class="value" step="any" bind:value={low} />
+					<span class="unit">{unit.symbol}</span>
+				</dd>
+				<dt><label for="ramp-high">To</label></dt>
+				<dd>
+					<input id="ramp-high" type="number" class="value" step="any" bind:value={high} />
+					<span class="unit">{unit.symbol}</span>
+				</dd>
+				<dt><label for="ramp-outside">Outside</label></dt>
+				<dd>
+					<select id="ramp-outside" bind:value={outside}>
+						<option value="hold">keep the end colours</option>
+						<option value="transparent">transparent</option>
+					</select>
+				</dd>
+				<dt></dt>
+				<dd><label><input type="checkbox" bind:checked={reverse} /> Reverse</label></dd>
+			</dl>
+			<div class="slot">
+				{#if problem}<Note>{problem}</Note>{/if}
 			</div>
-		{/each}
+			<button type="button" class="button" disabled={problem !== null} onclick={generate}>Replace the stops</button>
+		</details>
 
-		<button type="button" class="add" onclick={() => replace(addStop(stops, shown))}>+ stop</button>
+		<!-- Adding is on the heading's line: at the foot of the list it went up and down with the number of
+	     stops the picked ramp has. -->
+		<Group title="Stops">
+			{#snippet action()}
+				<button type="button" class="add" onclick={() => replace(addStop(stops, shown))}>+ stop</button>
+			{/snippet}
+			<div class="stops">
+				{#each stops as stop, index (index)}
+					{@const at = withUnit(stop.value, shown)}
+					<div class="stop">
+						<input
+							type="number"
+							class="value"
+							value={stop.value}
+							step="any"
+							aria-label="{shown.quantity === 'slope' ? 'Slope' : 'Elevation'} of stop {index + 1}, in {shown.name}"
+							onblur={(event) => {
+								const next = event.currentTarget.valueAsNumber;
+								if (Number.isFinite(next) && next !== stop.value) {
+									replace(stops.map((other, i) => (i === index ? { ...other, value: next } : other)));
+								}
+							}}
+						/>
+						<span class="unit">{shown.symbol}</span>
+						<ColorPicker
+							value={stop.color}
+							spelling="hex"
+							label="Colour at {at}"
+							onPick={(color) => replace(stops.map((other, i) => (i === index ? { ...other, color } : other)))}
+						/>
+						<code class="digits">{stop.color}</code>
+						<button
+							type="button"
+							class="icon danger drop"
+							title="Remove"
+							aria-label="Remove the stop at {at}"
+							onclick={() => replace(stops.filter((_, i) => i !== index))}
+						>
+							<Icon name="remove" size="1em" />
+						</button>
+					</div>
+				{/each}
+			</div>
+		</Group>
 	</div>
 
-	{#if duplicates}
-		<Note>Two stops share {unit.one}. Move one of them to use this.</Note>
-	{/if}
-	{#if translucent}
-		<!-- Said because it is invisible in the preview and shows up in the file size. -->
-		<Note tone="aside">
-			Transparent colours make RGBA tiles, and a JPEG source's tiles become PNG, which are larger.
-		</Note>
-	{/if}
+	<!-- What there is to say about the colours above, in room it has to itself - first what stops Use. -->
+	<div class="slot" style:--lines={4}>
+		{#if duplicates}
+			<Note>Two stops share {unit.one}. Move one of them to use this.</Note>
+		{/if}
+		{#if shown !== unit}
+			<Note tone="aside">
+				<code>{preset}</code> is in {shown.name} whatever <code>unit</code> says. Editing it writes its stops out in {unit.name},
+				and the colours between them shift slightly.
+			</Note>
+		{/if}
+		{#if translucent}
+			<!-- Said because it is invisible in the preview and shows up in the file size. -->
+			<Note tone="aside">
+				Transparent colours make RGBA tiles, and a JPEG source's tiles become PNG, which are larger.
+			</Note>
+		{/if}
+	</div>
 
 	<dl class="facts reading">
 		<dt>Writes</dt>
-		<dd><code>{encoded || '(nothing - clears the parameter)'}</code></dd>
+		<dd class="slot"><code>{encoded || '(nothing - clears the parameter)'}</code></dd>
 	</dl>
 
 	{#snippet actions()}
@@ -246,9 +260,13 @@
 
 <style>
 	.preview {
+		flex: none;
 		height: 1.5rem;
-		margin-bottom: var(--space-3);
 		border: 1px solid var(--rule);
+	}
+
+	.work {
+		flex: 1 1 0;
 	}
 
 	/* Folded away by default: most opens adjust a ramp rather than build one. */
@@ -319,5 +337,11 @@
 	.reading {
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--rule);
+
+		/* A name is a word and its stops are a paragraph; this is the same two lines for either. */
+		dd {
+			height: 3em;
+			line-height: 1.5;
+		}
 	}
 </style>

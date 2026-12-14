@@ -23,10 +23,13 @@
 
 	let families = $state<Family[]>([]);
 	let problem = $state<string | null>(null);
+	/// Whether the manifest has been read, so "none" is an answer and not the moment before one.
+	let loaded = $state(false);
 
 	async function refresh() {
 		try {
 			families = await fontFamilies();
+			loaded = true;
 			problem = null;
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
@@ -80,15 +83,13 @@
 	});
 </script>
 
-<Modal title="Fonts" width="34rem" {onClose}>
+<Modal title="Fonts" width="34rem" height="36rem" {onClose}>
 	<Note tone="lead">
 		Studio ships Latin glyphs and the sprite set. A family here covers everything its script has - install one when a
 		map needs text Studio cannot draw yet.
 	</Note>
 
-	{#if problem}<Note tone="problem">{problem}</Note>{/if}
-
-	<ul class="list">
+	<ul class="list slot">
 		{#each families as family (family.id)}
 			<li class="family">
 				<span class="name truncate">{family.id}</span>
@@ -104,12 +105,14 @@
 					<button type="button" class="button" onclick={() => void install(family.id)}>Install</button>
 				{/if}
 			</li>
+		{:else}
+			{#if loaded}<li><Note tone="empty">No families in this build's manifest.</Note></li>{/if}
 		{/each}
 	</ul>
 
-	{#if families.length === 0 && !problem}
-		<Note tone="empty">No families in this build's manifest.</Note>
-	{/if}
+	<div class="slot" style:--lines={2}>
+		{#if problem}<Note tone="problem">{problem}</Note>{/if}
+	</div>
 
 	{#snippet actions()}
 		<!-- Disabled rather than hidden once everything is here: a button that vanishes leaves you
@@ -126,10 +129,8 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		/* The manifest can outgrow the window; the actions must not be pushed off the bottom. */
-		max-height: 50vh;
-		overflow-y: auto;
-		overscroll-behavior: contain;
+		/* What the dialog has left, full or not: the families arrive after it is up. */
+		flex: 1 1 0;
 	}
 
 	.family {

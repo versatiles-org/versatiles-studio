@@ -33,7 +33,7 @@
 	const total = $derived(plan.carry.reduce((sum, file) => sum + file.bytes, 0));
 </script>
 
-<Modal title="Save a copy" width="32rem" onClose={onCancel}>
+<Modal title="Save a copy" width="32rem" height="32rem" onClose={onCancel}>
 	<Note tone="lead">
 		Carries the data your pipelines read, and rewrites them to name the copies - so the result opens on another machine.
 	</Note>
@@ -52,7 +52,7 @@
 		</div>
 	</Group>
 
-	<Group title="Carries">
+	<Group title="Carries" fill>
 		{#if plan.carry.length === 0}
 			<Note tone="empty">Nothing - every source is a URL, so the copy needs no data beside it.</Note>
 		{:else}
@@ -87,7 +87,7 @@
 
 	{#snippet actions()}
 		<button type="button" class="button" onclick={onCancel}>Cancel</button>
-		<button type="button" class="button primary" onclick={() => onWrite(zip)}>
+		<button type="button" class="button primary commit" onclick={() => onWrite(zip)}>
 			{zip ? 'Choose file…' : 'Choose folder…'}
 		</button>
 	{/snippet}
@@ -107,16 +107,18 @@
 		font-size: var(--text-sm);
 	}
 
+	/* One width for both its words, so Cancel stays where it is when the choice changes. */
+	.commit {
+		min-width: 10rem;
+	}
+
 	.total {
 		margin: 0;
 		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* Scrolls: a project can name a dozen sources, and the buttons have to stay reachable. */
 	.files {
-		max-height: 9rem;
-		overflow: auto;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -143,7 +145,13 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.missing .path {
-		color: var(--error);
+	/* The carried files scroll in their group; this one is named last and kept short. */
+	.missing {
+		max-height: 7rem;
+		overflow-y: auto;
+
+		.path {
+			color: var(--error);
+		}
 	}
 </style>

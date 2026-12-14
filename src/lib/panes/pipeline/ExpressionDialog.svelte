@@ -149,14 +149,6 @@
 	const needle = $derived(query.trim().toLowerCase());
 	const shownKeys = $derived(needle ? keys.filter(({ key }) => key.toLowerCase().includes(needle)) : keys);
 
-	/// The list's height as drawn, and as it was last drawn unfiltered - which it keeps while a
-	/// filter is typed (see the markup).
-	let listHeight = $state(0);
-	let fullHeight = $state(0);
-	$effect(() => {
-		if (!needle) fullHeight = listHeight;
-	});
-
 	/// What was picked last, whose values are offered: a property, or `$layer` and `$type`, whose
 	/// values are the layers' names and the geometry types.
 	let picked = $state<string | null>(null);
@@ -217,7 +209,7 @@
 	}
 </script>
 
-<Modal title="Expression: {name}" width="48rem" {onClose}>
+<Modal title="Expression: {name}" width="48rem" height="48rem" {onClose}>
 	<div class="editor">
 		<pre bind:this={paintLayer} aria-hidden="true">{#each pieces as piece, index (index)}<span
 					class={piece.kind}
@@ -254,7 +246,7 @@
 		<button type="button" class="button" disabled={checking} onclick={() => void run()}>Check</button>
 		<span class="keys">{changed ? 'Changed since the check' : '⌘/Ctrl + Enter'}</span>
 	</div>
-	<div class="status" class:changed role="status" aria-live="polite">
+	<div class="status slot" class:changed role="status" aria-live="polite">
 		{#if draft.trim() === ''}
 			<Note tone="aside">Empty: Use clears the parameter.</Note>
 		{:else if verdict === null}
@@ -279,7 +271,7 @@
 	<!-- **What gives way when the window is short.** Everything that can be picked, in one scroller,
 	     so the box, its verdict and the buttons stay on screen - see `.palette`. -->
 	<div
-		class="palette"
+		class="palette slot"
 		role="presentation"
 		onpointerover={(event) => describe(event.target)}
 		onfocusin={(event) => describe(event.target)}
@@ -310,7 +302,7 @@
 		<!-- **Side by side, because one is about the other.** Picking a property shows its values; a
 		     list below it, past every other chip, put the answer out of sight of the question. -->
 		<div class="data">
-			<Group title="Properties">
+			<Group title="Properties" fill>
 				<div class="narrow">
 					{#if keys.length > 0}
 						<!-- Escape empties it first, and closes the dialog only once it is empty. -->
@@ -347,35 +339,30 @@
 				{#if keys.length === 0}
 					<Note tone="empty">No properties known yet.</Note>
 				{:else}
-					<!-- **As tall while filtering as before it.** The dialog centres itself, so a list
-					     that shrank with each key typed moved the whole dialog, the field being typed in
-					     included. -->
-					<div bind:clientHeight={listHeight} style:min-height={needle ? `${fullHeight}px` : null}>
-						{#if shownKeys.length === 0}
-							<Note tone="empty">No property matches “{query.trim()}”.</Note>
-						{:else}
-							<div class="chips">
-								{#each shownKeys as key (key.key)}
-									<button
-										type="button"
-										class="chip"
-										class:picked={picked === key.key}
-										title={key.features > 0 ? `${key.features} features` : undefined}
-										onclick={() => {
-											picked = key.key;
-											void insert(propertyRef(key.key));
-										}}
-									>
-										{key.key}
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
+					{#if shownKeys.length === 0}
+						<Note tone="empty">No property matches “{query.trim()}”.</Note>
+					{:else}
+						<div class="chips">
+							{#each shownKeys as key (key.key)}
+								<button
+									type="button"
+									class="chip"
+									class:picked={picked === key.key}
+									title={key.features > 0 ? `${key.features} features` : undefined}
+									onclick={() => {
+										picked = key.key;
+										void insert(propertyRef(key.key));
+									}}
+								>
+									{key.key}
+								</button>
+							{/each}
+						</div>
+					{/if}
 				{/if}
 			</Group>
 
-			<Group title={picked ? `Values of ${picked}` : 'Values'}>
+			<Group title={picked ? `Values of ${picked}` : 'Values'} fill>
 				{#if picked === null}
 					<Note tone="empty">Pick a name or a property to see what it holds.</Note>
 				{:else if values.length > 0}
@@ -481,10 +468,10 @@
 		word-break: break-word;
 	}
 
-	/* The layer sizes the box, three lines at least; the textarea is laid over it. */
+	/* The layer sizes the box, four lines always; the textarea is laid over it. It used to grow with
+	   the text, which pushed the chips away from the pointer that was adding them. */
 	pre {
-		min-height: calc(3 * 1.5em + 2 * var(--space-2));
-		max-height: 12rem;
+		height: calc(4 * 1.5em + 2 * var(--space-2));
 		overflow: auto;
 		color: var(--ink);
 
@@ -566,12 +553,8 @@
 
 	/* Six lines, scrolling inside rather than growing. */
 	.status {
-		/* Its fixed height is the point of it; see `.editor` for why that needs saying. */
-		flex-shrink: 0;
-		box-sizing: border-box;
 		line-height: 1.4;
 		height: calc(6 * 1.4em + 2 * var(--space-3));
-		overflow: auto;
 		padding: var(--space-3) var(--space-4);
 		border: 1px solid var(--rule);
 		border-radius: var(--radius);
@@ -588,24 +571,25 @@
 	   when the window is short this scrolls, and the box above and the buttons below stay put. */
 	.palette {
 		display: flex;
-		flex: 1 1 auto;
+		flex: 1 1 0;
 		flex-direction: column;
 		gap: var(--space-4);
-		min-height: 0;
-		overflow-y: auto;
 	}
 
 	/* Properties on the left, the picked one's values on the right, each its own scroller of one
-	   height - so a long list of keys does not push the values away, nor the values the keys.
+	   height - so a long list of keys does not push the values away, nor the values the keys, and
+	   neither a filter nor a pick moves the operators below.
 	   `minmax(0, …)` lets a chip with a long name wrap the column rather than widen it. */
 	.data {
 		display: grid;
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		grid-template-rows: minmax(0, 1fr);
 		gap: var(--space-5);
-		align-items: start;
+		flex: none;
+		height: 10.5rem;
 
 		.chips {
-			max-height: 11rem;
+			max-height: none;
 		}
 	}
 
@@ -648,6 +632,9 @@
 
 	/* The filter and the layer, on one line above the chips they narrow. */
 	.narrow {
+		position: sticky;
+		top: 0;
+		background: var(--surface);
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
@@ -667,9 +654,10 @@
 		font-size: var(--text-xs);
 		color: var(--ink-2);
 
-		/* Narrow enough to leave the filter beside it most of the line. */
+		/* Narrow enough to leave the filter beside it most of the line - and one width, where its own
+		   would be that of the longest layer it has heard of so far. */
 		select {
-			max-width: 10rem;
+			width: 10rem;
 		}
 	}
 

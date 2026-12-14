@@ -29,7 +29,10 @@ export interface Refusal {
 }
 export const refuse = (reason: string): Refusal => ({ refused: reason });
 
-/** Plugin commands the page sends on its own - a window title, an opener - answered with nothing. */
+/**
+ * Plugin commands the page sends on its own - a window title, an opener - answered with nothing,
+ * unless a test says what: `FakeCore.plugins`.
+ */
 const PLUGINS = /^plugin:(window|webview|opener|dialog|process|updater)\|/;
 
 /**
@@ -145,6 +148,8 @@ export class FakeCore {
 	readonly unanswered: string[] = [];
 	/** What the page reported going wrong, through `log_diagnostic` - checked after every test. */
 	readonly problems: unknown[] = [];
+	/** What a plugin command answers, by its whole name: `plugin:updater|check`. */
+	readonly plugins: Record<string, (args: Record<string, unknown>) => unknown> = {};
 	readonly #answers = new Map<string, (args: Record<string, unknown>) => unknown>();
 
 	constructor(answers: Answers = {}) {
@@ -162,7 +167,7 @@ export class FakeCore {
 	/** How the page's `invoke` reaches this. */
 	async handle(command: string, args: Record<string, unknown>): Promise<unknown> {
 		this.calls.push({ command, args });
-		if (PLUGINS.test(command)) return null;
+		if (PLUGINS.test(command)) return this.plugins[command]?.(args) ?? null;
 		const answer = this.#answers.get(command);
 		if (!answer) {
 			this.unanswered.push(command);

@@ -31,9 +31,9 @@
 	const canRecheck = $derived(state.kind === 'current' || state.kind === 'failed');
 </script>
 
-<Modal title="Software update" width="26rem" {onClose}>
+<Modal title="Software update" width="26rem" height="20rem" {onClose}>
 	<!-- `aria-live` because every one of these arrives on its own, seconds after the dialog opened. -->
-	<div class="said" aria-live="polite">
+	<div class="said slot" aria-live="polite">
 		{#if state.kind === 'checking'}
 			<p>Looking for a newer version…</p>
 		{:else if state.kind === 'current'}
@@ -57,29 +57,35 @@
 	     primary, so `Install` and `Restart now` sat where four other dialogs put `Cancel`, and the
 	     hand that had just used one of those would land on `Later`.
 
-	     `Check again` stays first: it is neither the commit nor the way out, and it only appears in
-	     the two states that have no primary at all. -->
+	     `Check again` stays first, at the far end: it is neither the commit nor the way out.
+
+	     **All three are always there**, faded while there is nothing for them to do. They used to come
+	     and go with the state, and the state changes on its own - so `Close` slid to the left under the
+	     pointer the moment an update was found. -->
 	{#snippet actions()}
-		{#if canRecheck}
-			<button type="button" class="button" onclick={() => void updates.check()}>Check again</button>
-		{/if}
+		<button type="button" class="button again" disabled={!canRecheck} onclick={() => void updates.check()}>
+			Check again
+		</button>
 		<button type="button" class="button" onclick={onClose}>
 			{state.kind === 'ready' ? 'Later' : 'Close'}
 		</button>
-		{#if state.kind === 'available'}
-			<button type="button" class="button primary" onclick={() => void updates.install()}>Install</button>
-		{/if}
 		<!-- Restarting is its own press: only the window knows whether there is unsaved work in it,
 		     and deciding for someone is the same overreach as updating without asking. -->
-		{#if state.kind === 'ready'}
-			<button type="button" class="button primary" onclick={() => void updates.restart()}>Restart now</button>
-		{/if}
+		<button
+			type="button"
+			class="button primary commit"
+			disabled={state.kind !== 'available' && state.kind !== 'ready'}
+			onclick={() => void (state.kind === 'ready' ? updates.restart() : updates.install())}
+		>
+			{state.kind === 'ready' ? 'Restart now' : 'Install'}
+		</button>
 	{/snippet}
 </Modal>
 
 <style>
+	/* What the title and the buttons leave, from "Looking…" to a page of release notes. */
 	.said {
-		min-height: 3rem;
+		flex: 1 1 0;
 
 		p {
 			margin: 0 0 var(--space-3);
@@ -90,11 +96,18 @@
 		}
 	}
 
-	/* Scrolls on its own axis and wraps: release notes are somebody else's Markdown, and a long line
+	/* One width for both its words, so the button beside it stays where it is. */
+	.commit {
+		min-width: 9rem;
+	}
+
+	.again {
+		margin-right: auto;
+	}
+
+	/* Wraps: release notes are somebody else's Markdown, and a long line
 	   in them must not decide how wide this dialog is. */
 	.notes {
-		max-height: 9rem;
-		overflow-y: auto;
 		margin: 0;
 		padding: var(--space-3);
 		border-radius: var(--radius);

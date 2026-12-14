@@ -59,8 +59,11 @@ function install({ label }: { label: string }): void {
 			return null;
 		}
 		const answer = await window.__studioCore(command, args);
-		// A refusal is what a `Result` command's error is: a rejection carrying the reason.
-		if (answer && typeof answer === 'object' && 'refused' in answer) throw (answer as { refused: string }).refused;
+		// A refusal is what a `Result` command's error is: a rejection carrying the reason. Nothing but
+		// the reason, because `import_opening` answers with a `refused` of its own beside a `kind`.
+		if (answer && typeof answer === 'object' && Object.keys(answer).join() === 'refused') {
+			throw (answer as { refused: string }).refused;
+		}
 		return answer;
 	}
 

@@ -249,13 +249,16 @@
 	{/snippet}
 
 	<div class="main">
-		{#if dissection && vector && dissection.every > 1}
-			<Note tone="aside">
-				Every {ordinal(dissection.every)} feature of each layer is drawn and listed - {count(
-					dissection.features.length
-				)} of {count(total)}. The Layers and Attributes tabs count all of them.
-			</Note>
-		{/if}
+		<!-- A line of its own for every tile, or the drawing shrank on the way to a crowded one. -->
+		<div class="slot">
+			{#if dissection && vector && dissection.every > 1}
+				<Note tone="aside">
+					Every {ordinal(dissection.every)} feature of each layer is drawn and listed - {count(
+						dissection.features.length
+					)} of {count(total)}. The Layers and Attributes tabs count all of them.
+				</Note>
+			{/if}
+		</div>
 		<div class="room">
 			<div class="split">
 				<!-- The square is there whatever is in it, so the grid in its corner stays under the pointer
@@ -274,7 +277,7 @@
 						{:else if raster}
 							<RasterTile {raster} {relief} onPoint={(pixel) => (pointed = pixel)} />
 						{:else}
-							<div class="blank">
+							<div class="blank slot">
 								{#if error}
 									<Note tone="problem">{error}</Note>
 								{:else if loading && !dissection}
@@ -332,7 +335,7 @@
 								</select>
 							</Field>
 						{/if}
-						<div class="panel">
+						<div class="panel slot">
 							{#if tab === 'layers'}
 								<table class="figures" aria-label="Layers">
 									<thead>
@@ -501,7 +504,7 @@
 						<!-- What was picked, pinned under the list rather than after it, so it is in view however
 						     long the list is and the list does not move when it appears. -->
 						{#if tab === 'layers'}
-							<div class="detail">
+							<div class="detail slot">
 								{#if focus !== null && dissection.layers[focus]}
 									{@const layer = dissection.layers[focus]}
 									<dl class="facts" aria-label="Where {layer.name}'s bytes go">
@@ -527,7 +530,7 @@
 								{/if}
 							</div>
 						{:else if tab === 'features'}
-							<div class="detail">
+							<div class="detail slot">
 								{#if picked}
 									<dl class="facts" aria-label="The picked feature">
 										<dt>Id</dt>
@@ -541,7 +544,7 @@
 								{/if}
 							</div>
 						{:else if tab === 'issues' && dissection.repair}
-							<div class="detail">
+							<div class="detail slot">
 								<Note tone="aside">
 									A repair would leave {kilobytes(dissection.repair.rawBytes)} decompressed, and {dissection.repair
 										.issuesLeft === 0
@@ -553,13 +556,12 @@
 					</div>
 				{:else if raster}
 					<!-- Where a vector tile's tabs are: what the pixels add up to. -->
-					<div class="contents">
+					<div class="contents slot">
 						<dl class="facts" aria-label="The tile's pixels">
-							{#if raster.stored}
-								<!-- What explains a size: the same pixels weigh very different amounts by how they are written. -->
-								<dt>Stored as</dt>
-								<dd>{raster.stored}</dd>
-							{/if}
+							<!-- What explains a size: the same pixels weigh very different amounts by how they are written.
+							     A dash where the headers do not say, so the rows below stay put from tile to tile. -->
+							<dt>Stored as</dt>
+							<dd>{raster.stored ?? '–'}</dd>
 							<dt>Size</dt>
 							<dd>{raster.width} × {raster.height} px</dd>
 							<dt>Channels</dt>
@@ -587,6 +589,9 @@
 								<dd>
 									{metres(raster.elevation.min)} to {metres(raster.elevation.max)}, mean {metres(raster.elevation.mean)}
 								</dd>
+							{:else if raster.schema?.startsWith('dem/')}
+								<dt>Heights</dt>
+								<dd>–</dd>
 							{/if}
 						</dl>
 						<!-- The raster counterpart of the Issues tab: what is worth fixing, and why. The serious
@@ -751,6 +756,8 @@
 		display: grid;
 		place-items: center;
 		aspect-ratio: 1;
+		/* The square's, where a slot's own would be a line. */
+		height: auto;
 		padding: var(--space-5);
 		border: 1px solid var(--rule);
 		border-radius: var(--radius);
@@ -787,22 +794,29 @@
 		gap: var(--space-3);
 		min-width: 0;
 		min-height: 0;
+		height: 100%;
 	}
 
 	.panel {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		flex: 1 1 auto;
-		min-height: 0;
-		overflow-y: auto;
+		flex: 1 1 0;
+
+		/* Columns by share and not by content, so a header stays under the pointer from tile to tile. */
+		table {
+			table-layout: fixed;
+
+			th:first-child {
+				width: 40%;
+			}
+		}
 	}
 
-	/* Pinned under the list: at most half the column, and its own scroller past that. */
+	/* Pinned under the list, two fifths of the column whether or not something is picked: picking a
+	   row must not cover it, or the one under the pointer next. */
 	.detail {
-		flex: none;
-		max-height: 50%;
-		overflow-y: auto;
+		height: 40%;
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--rule);
 	}

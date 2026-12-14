@@ -77,16 +77,18 @@
 	};
 </script>
 
-<Modal title="Quality by zoom: {name}" width="26rem" {onClose}>
-	{#if unreadable}
-		<!-- Said rather than corrected: the value is somebody's, and `check` is what explains what is
-		     wrong with it, in the operation's own words. Use would overwrite it, so it says so. -->
-		<Note>
+<Modal title="Quality by zoom: {name}" width="26rem" height="32rem" {onClose}>
+	<Note>
+		{#if unreadable}
+			<!-- Said rather than corrected: the value is somebody's, and `check` is what explains what is
+			     wrong with it, in the operation's own words. Use would overwrite it, so it says so. -->
 			<code>{value}</code> is not a per-zoom curve, so there is nothing to show. Building one here replaces it.
-		</Note>
-	{/if}
+		{:else}
+			Each value holds from its zoom until the next one.
+		{/if}
+	</Note>
 
-	<div class="steps">
+	<div class="steps slot">
 		{#each steps as step, index (index)}
 			<div class="step">
 				<input
@@ -135,9 +137,9 @@
 	     written. Both read-only, so neither can come to disagree with the rows. -->
 	<dl class="facts reading">
 		<dt>Resolves to</dt>
-		<dd>{describeSteps(steps)}</dd>
+		<dd class="slot">{describeSteps(steps)}</dd>
 		<dt>Writes</dt>
-		<dd><code>{encoded || '(nothing - clears the parameter)'}</code></dd>
+		<dd class="slot"><code>{encoded || '(nothing - clears the parameter)'}</code></dd>
 	</dl>
 
 	{#snippet actions()}
@@ -147,8 +149,10 @@
 </Modal>
 
 <style>
+	/* What the dialog leaves, however many steps there are. */
 	.steps {
 		display: flex;
+		flex: 1 1 0;
 		flex-direction: column;
 		gap: var(--space-2);
 		min-width: 0;
@@ -186,5 +190,11 @@
 	.reading {
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--rule);
+
+		/* Two lines each, so a step added above does not lift the line it is added on. */
+		dd {
+			height: 3em;
+			line-height: 1.5;
+		}
 	}
 </style>

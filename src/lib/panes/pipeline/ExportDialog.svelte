@@ -214,7 +214,7 @@
 	<!-- Directly above the button that commits the run, which is the only place it can change a
 		     decision. `aria-live` because the answer arrives while this is open, replacing the button
 		     that asked for it. -->
-	<div class="cost" aria-live="polite" class:waiting={running}>
+	<div class="cost slot" aria-live="polite" class:waiting={running}>
 		{#if failed}
 			<Note tone="problem">{failed}</Note>
 		{:else if asked === null}
@@ -285,9 +285,7 @@
 		border-top: 1px solid var(--rule);
 		/* One height for the button, the answer and a refusal, which scrolls when it is a long one: the
 		   dialog cannot grow for it, and the layers above must not shrink for it either. */
-		flex: none;
 		height: 4.5rem;
-		overflow-y: auto;
 
 		/* The column stretches its children; the button is a control and takes its own width. */
 		button {

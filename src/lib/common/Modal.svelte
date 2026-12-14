@@ -14,10 +14,14 @@
 	// and Escape are the browser's, and the top layer puts it above every z-index in the application
 	// - including the status bar.
 	//
+	// **One height, and every dialog says which** (the invariant in docs/ui.md). A dialog is centred, so
+	// one that fits its content moves all of it, the title included, whenever a line appears. So there
+	// is no default: the caller names a height, and what varies goes in a `.slot` or a `Group` that
+	// fills. The buttons are at the foot either way.
+	//
 	// **A workspace as well as a question.** Most of them ask something and end in buttons. The tile
-	// dialog is somewhere to look around instead: it has a `height`, so it keeps its size from one
-	// tile to the next and what is clicked stays under the pointer, and no `actions` - its controls
-	// sit in the `header` beside the title, and the ✕ closes it.
+	// dialog is somewhere to look around instead: it has no `actions` - its controls sit in the
+	// `header` beside the title, and the ✕ closes it.
 
 	let {
 		title,
@@ -35,8 +39,8 @@
 		/** The words on screen, when the `header` beside them already says the rest of the title. */
 		heading?: string;
 		width?: string;
-		/** A fixed height, for one whose content changes under the reader; otherwise it fits it. */
-		height?: string;
+		/** How tall it is, whatever is in it - less only where the window is shorter. */
+		height: string;
 		onClose: () => void;
 		children: Snippet;
 		/** Controls on the title's line. */
@@ -57,8 +61,7 @@
 	oncancel={onClose}
 	onclose={onClose}
 	aria-label={title}
-	class:fixed={height !== undefined}
-	style="--modal-width: {width}; --modal-height: {height ?? 'auto'}"
+	style="--modal-width: {width}; --modal-height: {height}"
 >
 	<div class="body">
 		<div class="head">
@@ -75,13 +78,13 @@
 
 <style>
 	dialog {
-		/* The one thing that genuinely varies between them. */
+		/* The two things that genuinely vary between them. */
 		width: min(var(--modal-width), calc(100vw - var(--space-6)));
 		/* Never taller than the window: the launcher is 880×580, and a dialog running past its bottom
 		   edge put the buttons out of reach. A flex column, so a child that is allowed to shrink
 		   (`min-height: 0`, its own scroller) gives way first and the title and buttons stay on
 		   screen; one that is not still scrolls, as the whole body. */
-		max-height: calc(100vh - var(--space-6));
+		height: min(var(--modal-height), calc(100vh - var(--space-6)));
 		padding: 0;
 		border: 1px solid var(--rule);
 		border-radius: var(--radius-lg);
@@ -90,15 +93,6 @@
 
 		&::backdrop {
 			background: var(--scrim);
-		}
-
-		/* The body fills it, and the caller's content takes what the title row leaves. */
-		&.fixed {
-			height: min(var(--modal-height), calc(100vh - var(--space-6)));
-
-			.body {
-				height: 100%;
-			}
 		}
 	}
 
@@ -128,7 +122,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
-		max-height: calc(100vh - var(--space-6));
+		height: 100%;
 		box-sizing: border-box;
 		overflow-y: auto;
 		padding: var(--space-5);
