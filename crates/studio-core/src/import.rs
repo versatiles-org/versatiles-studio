@@ -74,7 +74,7 @@ const CANDIDATES: &[Candidate] = &[
 		id: "vector",
 		label: "Vector data",
 		detail: "GeoJSON, line-delimited GeoJSON, or a shapefile",
-		// `.json` because `from_geo` reads a bare GeoJSON `FeatureCollection` under that name. It
+		// `.json` because `from_geo` reads GeoJSON under that name. It
 		// will collide with `style.json` at S4, and this list is where that gets resolved - by
 		// looking inside the file, which is the only thing that can actually tell them apart.
 		extensions: &[
@@ -662,6 +662,28 @@ mod tests {
 			for kind in ["FeatureCollection", "Feature", "Point", "Polygon", "GeometryCollection"] {
 				let text = format!(r#"{{"type":"{kind}","features":[]}}"#);
 				assert_eq!(json_shape(&text), JsonShape::GeoJson, "{kind}");
+			}
+		}
+
+		/// What is taken for GeoJSON can be opened as it, which `from_geo` did for a collection only until
+		/// versatiles-rs 5.18 (vt#345).
+		#[tokio::test]
+		async fn every_shape_of_geojson_builds() {
+			let dir = crate::testing::dir("geojson-shapes");
+			let point = r#"{"type":"Point","coordinates":[13.4,52.5]}"#;
+			let feature = format!(r#"{{"type":"Feature","properties":null,"geometry":{point}}}"#);
+			let collection = format!(r#"{{"type":"FeatureCollection","features":[{feature}]}}"#);
+			let runtime = versatiles::runtime::create_runtime_builder()
+				.silent_progress(true)
+				.build();
+			for text in [point, &feature, &collection] {
+				assert_eq!(json_shape(text), JsonShape::GeoJson);
+				std::fs::write(dir.join("place.json"), text).unwrap();
+				let pipeline = crate::vpl::Document::parse("from_geo filename=place.json").unwrap();
+				let built = crate::preview::build(&runtime, pipeline.to_pipeline(), &dir).await;
+				let source = built.unwrap_or_else(|error| panic!("{text}: {error:#}"));
+				let tile = source.tile(&versatiles_core::TileCoord::new(0, 0, 0).unwrap()).await;
+				assert!(tile.unwrap().is_some(), "{text}");
 			}
 		}
 
