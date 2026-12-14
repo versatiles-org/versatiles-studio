@@ -13,6 +13,7 @@ import {
 	segmentRanges,
 	styleFor
 } from './style';
+import { fontsUsed } from './style-code';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { omt } from '@versatiles/style/omt';
 import { protomaps } from '@versatiles/style/protomaps';
@@ -223,6 +224,31 @@ describe('overrides on every basis the layer tree is offered on', () => {
 		expect(outline(area)).toEqual(byValue);
 		expect(outline({ ...area, 'derived:parcels:edge': { paint: { 'line-color': '#ff0000' } } })).toBe('#ff0000');
 		expect(outline({ 'derived:parcels': { paint: { 'fill-color': '#ff0000' } } })).toBe(outline({}));
+	});
+
+	it('draws contour lines with their heights, in whatever colour the lines are given', () => {
+		const layers = [{ name: 'contours', geometry: 'line', contours: true }];
+		const target = { kind: 'vectorOther' as const, tileFormat: 'mvt', layers, mountedLayers: ['contours'] };
+		const drawn = (overrides: object = {}) => {
+			const { style } = styleFor(inspector(overrides as never), target, SOURCES, BASE);
+			expect(validateStyleMin(style!)).toEqual([]);
+			return style!;
+		};
+		const heights = (overrides?: object) => layerNamed(drawn(overrides), 'derived:contours:labels');
+
+		expect(drawn().layers.map((layer) => `${layer.id} ${layer.type}`)).toEqual([
+			'derived:contours line',
+			'derived:contours:labels symbol'
+		]);
+		// The bundled glyphs are the only ones sure to be there.
+		expect(fontsUsed(drawn())).toEqual(['noto_sans_regular']);
+		const own = heights().paint!['text-color'];
+
+		const line = { 'derived:contours': { paint: { 'line-color': '#ff0000' } } };
+		expect(heights(line).paint!['text-color']).toBe('#ff0000');
+		const both = { ...line, 'derived:contours:labels': { paint: { 'text-color': '#0000ff' } } };
+		expect(heights(both).paint!['text-color']).toBe('#0000ff');
+		expect(heights({ 'derived:contours': { minZoom: 9 } }).paint!['text-color']).toBe(own);
 	});
 
 	it('leaves the layers nobody touched exactly as they were', () => {

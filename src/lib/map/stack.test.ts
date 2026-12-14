@@ -218,6 +218,26 @@ describe('which layers a derived style is given', () => {
 		expect(drawableLayers(home)).toEqual([{ name: 'points', geometry: 'point' }]);
 	});
 
+	// What `dem_contour` writes, whatever its layer is called.
+	it('knows contour lines by their two properties', () => {
+		const contours = (geometry: string | null, fields: Record<string, string>) => {
+			const layers = geometry ? [{ name: 'lines', geometry, propertyKeys: Object.keys(fields) }] : [];
+			const declared = { vector_layers: [{ id: 'lines', fields }] };
+			const of = (tileJson: object) =>
+				drawableLayers(built('dem', { layers, info: { tileFormat: 'mvt', tileSchema: 'other', tileJson } }));
+			return [of(declared)[0]?.contours, of({})[0]?.contours];
+		};
+		const heights = { ele: 'Number', level: 'Number' };
+		expect(contours('line', heights)).toEqual([true, true]);
+		// The middle of the world is an ocean, so the probe may well have seen none of them.
+		expect(contours(null, heights)).toEqual([true, undefined]);
+
+		// Buildings have an elevation and levels too.
+		expect(contours('polygon', heights)).toEqual([undefined, undefined]);
+		expect(contours('line', { ...heights, name: 'String' })).toEqual([undefined, undefined]);
+		expect(contours('line', { ele: 'Number' })).toEqual([undefined, undefined]);
+	});
+
 	/**
 	 * The end of it, and the assertion worth keeping: what reaches the map draws every layer the
 	 * source said it has. Everything above is how; this is what.

@@ -30,3 +30,17 @@ export function declaredLayers(info: ContainerInfo | null | undefined): string[]
 	if (!Array.isArray(layers)) return [];
 	return layers.map((layer) => (layer as { id?: string }).id).filter((id): id is string => typeof id === 'string');
 }
+
+/**
+ * The names of the properties a container declares for one of its layers.
+ *
+ * Empty where it declares none, or nothing at all - the caller cannot tell the two apart, and has no
+ * reason to: either way nothing is known.
+ */
+export function declaredFields(info: ContainerInfo | null | undefined, name: string): string[] {
+	const layers = info?.tileJson?.vector_layers;
+	if (!Array.isArray(layers)) return [];
+	const layer = layers.find((candidate) => (candidate as { id?: string }).id === name) as { fields?: unknown };
+	const fields = layer?.fields;
+	return typeof fields === 'object' && fields !== null ? Object.keys(fields) : [];
+}

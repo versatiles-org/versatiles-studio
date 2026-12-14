@@ -82,3 +82,11 @@ export const GRID_TONES = {
 } as const;
 
 export type GridTone = keyof typeof GRID_TONES;
+
+/**
+ * Contour lines, the heights on them, and the ground a height brings along.
+ *
+ * Constants for another reason: they go into an exported style, which must not depend on whether
+ * Studio was dark that day. Chosen to show on a light map, a dark one and a photograph.
+ */
+export const CONTOUR = { line: '#b06a30', label: '#7a4216', halo: 'rgba(255, 255, 255, 0.75)' } as const;

@@ -15,7 +15,7 @@
  * [Q36]: ../../../docs/decisions.md
  */
 
-import type { StyleSpecification, LayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, StyleSpecification, LayerSpecification } from 'maplibre-gl';
 import type {
 	Appearance,
 	DemEncoding,
@@ -38,6 +38,7 @@ import {
 import { hiddenBy } from './categories';
 import { throughQueue } from './tile-queue';
 import { renderableAs, vectorEncoding } from './tile-format';
+import { CONTOUR } from '../styles/tokens';
 
 /** The themed half of [`Appearance`], which is what a theme and a layer tree need. */
 export type VectorAppearance = Extract<Appearance, { type: 'vector' }>;
@@ -150,6 +151,22 @@ function byType(style: StyleSpecification, overrides: VectorAppearance['override
 }
 
 /**
+ * A derived style whose heights are in the colour given to their contour lines.
+ *
+ * A label is read as part of the line it is on. One given a colour of its own keeps it.
+ */
+function labelled(style: StyleSpecification, overrides: VectorAppearance['overrides']): StyleSpecification {
+	const paintOf = (id: string) => (overrides[id]?.paint ?? {}) as Record<string, unknown>;
+	const layers = style.layers.map((layer) => {
+		if (layer.type !== 'symbol' || !layer.id.endsWith(LABELS)) return layer;
+		const line = paintOf(layer.id.slice(0, -LABELS.length))['line-color'];
+		if (line === undefined || paintOf(layer.id)['text-color'] !== undefined) return layer;
+		return { ...layer, paint: { ...layer.paint, 'text-color': line } } as LayerSpecification;
+	});
+	return { ...style, layers };
+}
+
+/**
  * A derived style whose outlines go with their areas, where those are coloured by a value (#44).
  *
  * An area and its outline are two layers in one colour. Five colours on the first and the old one on the
@@ -170,6 +187,9 @@ function outlined(style: StyleSpecification, overrides: VectorAppearance['overri
 
 /** What the id of a derived area's outline ends in, after the area's own. */
 const EDGE = ':edge';
+
+/** What the id of the heights on contour lines ends in, after the lines' own. */
+const LABELS = ':labels';
 
 /**
  * The paint an adjustment means, with everything untouched left out
@@ -384,7 +404,8 @@ export function styleFor(
 		const drawn = deriveStyle(layers, sources, serverBaseUrl);
 		if (!drawn) return { style: null, basis: 'none' };
 		const changes = byType(drawn, overrides);
-		return { style: declaringEncoding(outlined(withOverrides(drawn, changes), changes), tileFormat), basis };
+		const style = labelled(outlined(withOverrides(drawn, changes), changes), changes);
+		return { style: declaringEncoding(style, tileFormat), basis };
 	};
 
 	// **The kind picks the editor** ([S11.2]). Tiles of no schema a builder knows are drawn as the
@@ -439,6 +460,8 @@ export interface DerivableLayer {
 	name: string;
 	/** `point`, `line`, `polygon` or `unknown`, from the core's probe (S4.4). */
 	geometry: string;
+	/** Whether these are contour lines, as `dem_contour` writes them - see `stack.ts`. */
+	contours?: boolean;
 }
 
 /**
@@ -448,6 +471,7 @@ export interface DerivableLayer {
  * this knows nothing about any layer except its name and what it is made of. What it can promise is
  * that every layer is visible and told apart from its neighbours - which is what you need before
  * you can style anything, and what a Shortbread preset over a non-Shortbread container cannot give.
+ * The one exception is contour lines, which are known by their properties and need their heights.
  *
  * Colours come from the layer's *name*, so they are stable across reloads and across two people
  * looking at the same container. They are deliberately not design tokens: a token is a decision
@@ -483,6 +507,7 @@ export function deriveStyle(
 function paint(layer: DerivableLayer, source: string): LayerSpecification[] {
 	const colour = hue(layer.name);
 	const common = { id: `derived:${layer.name}`, source, 'source-layer': layer.name };
+	if (layer.contours) return contourLines(common);
 
 	const fill = { ...common, type: 'fill', paint: { 'fill-color': colour, 'fill-opacity': 0.35 } };
 	const edge = {
@@ -525,6 +550,42 @@ function paint(layer: DerivableLayer, source: string): LayerSpecification[] {
 			type: 'circle',
 			filter: ['==', '$type', 'Point'],
 			paint: { 'circle-color': colour, 'circle-radius': 2.5, 'circle-opacity': 0.85 }
+		}
+	] as LayerSpecification[];
+}
+
+/**
+ * Contour lines the way a topographic map draws them: brown, every major one thicker and with its
+ * height on it.
+ *
+ * **The height without a unit**, because the tiles do not say whether it is meters or feet.
+ *
+ * The spacing and the angle are what `dem_contour` recommends: the lines are jagged, and with the
+ * defaults MapLibre leaves out about half of the labels.
+ */
+function contourLines(common: { id: string; source: string; 'source-layer': string }): LayerSpecification[] {
+	const major: ExpressionSpecification = ['>=', ['get', 'level'], 1];
+	return [
+		{
+			...common,
+			type: 'line',
+			paint: { 'line-color': CONTOUR.line, 'line-opacity': 0.8, 'line-width': ['case', major, 1.3, 0.6] }
+		},
+		{
+			...common,
+			id: `${common.id}${LABELS}`,
+			type: 'symbol',
+			filter: major,
+			layout: {
+				'symbol-placement': 'line',
+				'symbol-spacing': ['step', ['zoom'], 100, 13, 250],
+				'text-field': ['to-string', ['get', 'ele']],
+				'text-font': ['noto_sans_regular'],
+				'text-max-angle': 70,
+				'text-padding': 20,
+				'text-size': 11
+			},
+			paint: { 'text-color': CONTOUR.label, 'text-halo-color': CONTOUR.halo, 'text-halo-width': 1.5 }
 		}
 	] as LayerSpecification[];
 }

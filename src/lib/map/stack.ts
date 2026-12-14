@@ -16,8 +16,8 @@ import type { StyleSpecification } from 'maplibre-gl';
 import type { Preview, Recipe, Segment, SourceKind, SourceStyle } from '../ipc/commands';
 import { DEFAULT_THEME } from './builders';
 import { sourceKind } from './source-kind';
-import { declaredLayers } from './tile-json';
-import { composeStyle, type Composed, type StackEntry } from './style';
+import { declaredFields, declaredLayers } from './tile-json';
+import { composeStyle, type Composed, type DerivableLayer, type StackEntry } from './style';
 
 /**
  * What a source that has never been styled looks like, given what its tiles are.
@@ -60,13 +60,27 @@ export function unstyled(kind: SourceKind | null): SourceStyle {
  * **Geometry still comes from the sample**, because `vector_layers` does not carry it. A layer the
  * probe did not see is `unknown`, which `deriveStyle` draws as whatever each of its features is.
  */
-export function drawableLayers(built: Preview): { name: string; geometry: string }[] {
+export function drawableLayers(built: Preview): DerivableLayer[] {
 	const declared = declaredLayers(built.info);
 	if (declared.length === 0) {
-		return built.layers.map(({ name, geometry }) => ({ name, geometry }));
+		return built.layers.map(({ name, geometry, propertyKeys }) => drawable(name, geometry, propertyKeys));
 	}
 	const sampled = new Map(built.layers.map((layer) => [layer.name, layer.geometry]));
-	return declared.map((name) => ({ name, geometry: sampled.get(name) ?? 'unknown' }));
+	return declared.map((name) => drawable(name, sampled.get(name) ?? 'unknown', declaredFields(built.info, name)));
+}
+
+/**
+ * One layer to draw, and whether it holds contour lines.
+ *
+ * **Told by the properties**, not by the operation or the layer's name: an exported container has no
+ * pipeline any more, and `dem_contour` lets the name be chosen. Its two are the ones maplibre-contour
+ * made the convention, `ele` and `level`, and nothing but the two - a layer of buildings may well have
+ * both among others. Lines with other keys are drawn as any lines are.
+ */
+function drawable(name: string, geometry: string, fields: string[]): DerivableLayer {
+	const lines = geometry === 'line' || geometry === 'unknown';
+	const contours = lines && fields.length === 2 && fields.includes('ele') && fields.includes('level');
+	return contours ? { name, geometry, contours } : { name, geometry };
 }
 
 /** One source's place in the stack, from what was built and how the recipe says to draw it. */
