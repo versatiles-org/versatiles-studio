@@ -845,10 +845,16 @@ test('combines a source with another from the rail, and asks for the second at o
 			? osm
 			: { ...osm, ...stackOf(files), tokens: [], diagnostics: files.length < 2 ? marked : [] }) as never;
 	const become = (next: string[]) => () => stackOf((files = next)).text;
+	const [first] = (await OSM_PROJECT.graphs!({})) as { name: string }[];
+	const graphs = [first, { ...first, id: 99, name: 'hamburg', enabled: false }];
 	const core = await openWorkbench(page, {
 		graph: view,
+		graphs: () => graphs as never,
+		insertPipeline: () => {
+			files = ['osm.versatiles', 'hamburg.versatiles'];
+			return view();
+		},
 		vplCombine: become(['osm.versatiles']),
-		vplAddSource: become(['osm.versatiles', 'more.versatiles']),
 		vplRemoveSource: become(['osm.versatiles']),
 		vplKeepSource: () => {
 			files = [];
@@ -869,8 +875,18 @@ test('combines a source with another from the rail, and asks for the second at o
 	// What the map and the other panes do with the edit comes after it, and must not take the list away.
 	await page.waitForTimeout(800);
 	await page.screenshot({ path: `${SHOTS}/combine-second.png` });
-	await menu.getByRole('option', { name: 'from_container', exact: true }).click();
+	// A file asks which, and no file leaves one source, which is when that is said.
+	await menu.getByRole('option', { name: 'VPL file…' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Insert a Pipeline' });
+	await expect(dialog).toBeVisible();
+	await expect(pane.getByRole('img', { name: /two sources/, includeHidden: true })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(pane.getByRole('img', { name: /two sources/ })).toBeVisible();
+
+	await pane.getByRole('button', { name: '+ source…' }).click();
+	await menu.getByRole('option', { name: 'hamburg' }).click();
 	await expect(pane.getByRole('region', { name: 'source 2' })).toBeVisible();
+	expect(core.argsOf('insertPipeline')).toMatchObject([{ from: { graph: 99 } }]);
 
 	await pane.getByRole('button', { name: 'Remove source 2' }).click();
 	await expect(pane.getByRole('img', { name: /two sources/ })).toBeVisible();

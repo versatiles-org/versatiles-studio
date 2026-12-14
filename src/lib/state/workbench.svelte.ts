@@ -22,7 +22,7 @@
 
 import type { Map as MaplibreMap } from 'maplibre-gl';
 import { save } from '@tauri-apps/plugin-dialog';
-import { anyExtension, askForSource } from '../common/import';
+import { anyExtension, askForPath, askForSource } from '../common/import';
 import { fitToBounds } from '../map/add-source';
 import { tileForLngLat, tileToLngLat } from '../map/tile-grid';
 import { analysis } from './analysis.svelte';
@@ -46,6 +46,7 @@ import {
 	vplInsertNode,
 	vplOperations,
 	vplRemoveNode,
+	insertPipeline,
 	type Bounds,
 	type DocumentView,
 	type EditKind,
@@ -579,6 +580,16 @@ export const workbench = {
 			const operation = drop ? 'vector_repair drop_offenders=true' : 'vector_repair';
 			return this.setText(await vplInsertNode(doc.text, last.nameSpan, operation));
 		});
+	},
+
+	/**
+	 * Gives a node a copy of another pipeline as one more source: of another graph, or of a `.vpl` it asks
+	 * for. Cancelling the question is not an edit.
+	 */
+	async insertPipeline(nameSpan: Span, from: number | 'file'): Promise<void> {
+		if (from !== 'file') return this.edit((doc) => insertPipeline(doc.graph, nameSpan, { graph: from }));
+		const file = await askForPath(this.pipelineKind?.extensions ?? ['vpl'], 'Insert a Pipeline');
+		if (file) await this.edit((doc) => insertPipeline(doc.graph, nameSpan, { file }));
 	},
 
 	/**

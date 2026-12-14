@@ -502,6 +502,13 @@ export const vplInsertNodeBefore = (
 export const vplAddSource = (text: string, span: Parameters<typeof commands.vplAddSource>[1], operation: string) =>
 	unwrap(commands.vplAddSource(text, span, operation));
 
+/** Gives the node whose name occupies `span` a copy of another pipeline as a source: a file's, or a graph's. */
+export const insertPipeline = (
+	graph: number,
+	span: Parameters<typeof commands.insertPipeline>[1],
+	from: Parameters<typeof commands.insertPipeline>[2]
+) => unwrap(commands.insertPipeline(graph, span, from));
+
 /** Makes everything up to the node whose name occupies `span` the first source of a new `operation`. */
 export const vplCombine = (text: string, span: Parameters<typeof commands.vplCombine>[1], operation: string) =>
 	unwrap(commands.vplCombine(text, span, operation));

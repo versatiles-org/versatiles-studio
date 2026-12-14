@@ -3,6 +3,7 @@
 	import { composition } from '../../map/composition.svelte';
 	import { document } from '../../state/document.svelte';
 	import { exporting } from '../../state/export.svelte';
+	import { graphs } from '../../state/graphs.svelte';
 	import { workbench } from '../../state/workbench.svelte';
 	import {
 		fieldSuggestions,
@@ -61,6 +62,7 @@
 <PipelinePane
 	operations={workbench.operations}
 	graph={composition.stacked.find((entry) => entry.id === selected?.id) ?? null}
+	others={graphs.list.filter((graph) => graph.id !== document.graph)}
 	pipeline={document.current}
 	pipelineRevision={document.revision}
 	properties={producedProperties}
@@ -78,7 +80,8 @@
 		addOperation: (afterNameSpan, operation) => void workbench.addOperation(afterNameSpan, operation),
 		addOperationBefore: (beforeNameSpan, operation) =>
 			void workbench.editText((text) => vplInsertNodeBefore(text, beforeNameSpan, operation)),
-		addSource: (nameSpan, operation) => void workbench.editText((text) => vplAddSource(text, nameSpan, operation)),
+		addSource: (nameSpan, operation) => workbench.editText((text) => vplAddSource(text, nameSpan, operation)),
+		insertPipeline: (nameSpan, from) => workbench.insertPipeline(nameSpan, from),
 		moveSource: (nameSpan, from, to) => void workbench.editText((text) => vplMoveSource(text, nameSpan, from, to)),
 		removeSource: (nameSpan, index) => void workbench.editText((text) => vplRemoveSource(text, nameSpan, index)),
 		combine: (nameSpan, operation) => void workbench.editText((text) => vplCombine(text, nameSpan, operation)),

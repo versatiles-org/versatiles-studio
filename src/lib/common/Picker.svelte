@@ -35,7 +35,7 @@
 		placeholder?: string;
 		/** Opens by itself while this is true: for the question that follows from the last answer. */
 		opened?: boolean;
-		/** Closed, with or without something picked. */
+		/** Closed without anything picked. */
 		onClose?: () => void;
 	} = $props();
 
@@ -73,8 +73,8 @@
 		examined = null;
 	}
 
-	function hide() {
-		if (open) onClose?.();
+	function hide(picked = false) {
+		if (open && !picked) onClose?.();
 		open = false;
 		rect = null;
 	}
@@ -92,7 +92,7 @@
 
 	function choose(item: PickerItem) {
 		if (item.unavailable) return;
-		hide();
+		hide(true);
 		onPick(item.value);
 		trigger?.focus();
 	}

@@ -62,6 +62,7 @@ const nodeActions = {
 	removeSource: noop,
 	combine: noop,
 	keepSource: noop,
+	insertPipeline: noop,
 	remove: noop,
 	commitValue: noop,
 	removeProperty: noop,

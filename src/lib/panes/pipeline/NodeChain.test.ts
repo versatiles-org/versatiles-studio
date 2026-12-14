@@ -201,7 +201,8 @@ function show(input: VplPipeline) {
 		onMoveSource: vi.fn(),
 		onRemoveSource: vi.fn(),
 		onCombine: vi.fn(),
-		onKeepSource: vi.fn()
+		onKeepSource: vi.fn(),
+		onInsertPipeline: vi.fn()
 	};
 	const { rerender } = render(NodeChain, {
 		pipeline: input,
@@ -568,6 +569,36 @@ describe('combining with another source', () => {
 		const { rerender } = show(chain);
 		await rerender({ pipeline: half });
 		expect(menu()).toBeNull();
+	});
+
+	it('offers the pipelines there are before the reads', async () => {
+		const { onInsertPipeline, onAddSource, rerender } = show(half);
+		await rerender({ others: [{ id: 7, name: 'berlin' }] });
+		const button = screen.getByRole('button', { name: '+ source…' });
+		button.click();
+		const list = await screen.findByRole('listbox');
+		expect(list.textContent).toMatch(/Insert a pipeline.*VPL file….*berlin.*Read.*from_debug/);
+		within(list).getByRole('option', { name: 'berlin' }).click();
+		await pick(button, 'VPL file…');
+		expect(onInsertPipeline.mock.calls).toEqual([
+			[span('from_stacked'), 7],
+			[span('from_stacked'), 'file']
+		]);
+		expect(onAddSource).not.toHaveBeenCalled();
+	});
+
+	it('does not mark the box while a file is being looked for, and does when there is none', async () => {
+		const problems = [{ message: 'needs at least two sources', span: span('from_stacked') }];
+		const { onInsertPipeline, rerender } = show(chain);
+		let cancel = () => {};
+		onInsertPipeline.mockReturnValue(new Promise<void>((resolve) => (cancel = resolve)));
+		await pick(rail(0), 'from_stacked');
+		await rerender({ pipeline: half, problems });
+		(await screen.findByRole('option', { name: 'VPL file…' })).click();
+		const mark = () => screen.queryByRole('img', { name: /two sources/ });
+		expect(mark()).toBeNull();
+		cancel();
+		await vi.waitFor(() => expect(mark()).toBeTruthy());
 	});
 
 	it('keeps the only source alone, and only an only one', async () => {

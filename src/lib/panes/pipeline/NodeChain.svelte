@@ -46,7 +46,9 @@
 		onMoveSource,
 		onRemoveSource,
 		onCombine,
-		onKeepSource
+		onKeepSource,
+		others = [],
+		onInsertPipeline
 	}: {
 		pipeline: VplPipeline;
 		/** Where this chain is: the path of the node whose slot holds it, then the slot's index. */
@@ -92,7 +94,7 @@
 		/** Inserts before a node - the start of a branch, the one place no rail after a node reaches. */
 		onAddOperationBefore?: (beforeNameSpan: Span, operation: string) => void;
 		/** Gives a node another source of just this operation - a branch, or a layer of a stack. */
-		onAddSource?: (nameSpan: Span, operation: string) => void;
+		onAddSource?: (nameSpan: Span, operation: string) => void | Promise<void>;
 		/** Puts a node's source in another place among them. */
 		onMoveSource?: (nameSpan: Span, from: number, to: number) => void;
 		/** Takes a source out of a node, with everything in it. */
@@ -101,6 +103,10 @@
 		onCombine?: (nameSpan: Span, operation: string) => void;
 		/** Puts a node's only source in the place of the node. */
 		onKeepSource?: (nameSpan: Span) => void;
+		/** The project's other pipelines, which a source can be a copy of. */
+		others?: { id: number; name: string }[];
+		/** Gives a node a copy of another pipeline as a source: one of `others`, or a file it asks for. */
+		onInsertPipeline?: (nameSpan: Span, from: number | 'file') => void | Promise<void>;
 	} = $props();
 
 	/// Where each node is, and whether it runs.
@@ -132,6 +138,40 @@
 			.sort((a, b) => a.name.localeCompare(b.name))
 			.map((operation) => ({ value: operation.name, description: operation.summary }))
 	);
+
+	/// What a composite's new source can be: a pipeline there is, or one that starts with a read. The
+	/// pipelines first, since each is a whole answer and there are few of them.
+	const inputs = $derived(
+		onInsertPipeline
+			? [
+					{
+						value: 'insert:file',
+						label: 'VPL file…',
+						description: 'Inserts a copy of the pipeline in a file. The file stays as it is.',
+						group: 'Insert a pipeline'
+					},
+					...others.map(({ id, name }) => ({
+						value: `insert:${id}`,
+						label: name,
+						description: `Inserts a copy of ${name}. Changing one later does not change the other.`,
+						group: 'Insert a pipeline'
+					})),
+					...reads.map((read) => ({ ...read, group: 'Read' }))
+				]
+			: reads
+	);
+
+	/// Adds what was picked, and is done asking when that is: until then the box is not marked for
+	/// having one source too few, also while a file is being looked for.
+	async function addInput(node: VplNode, value: string) {
+		const from = /^insert:(.+)$/.exec(value)?.[1];
+		const asked = pipeline;
+		await (from === undefined
+			? onAddSource?.(node.nameSpan, value)
+			: onInsertPipeline?.(node.nameSpan, from === 'file' ? 'file' : Number(from)));
+		// Answered, the pipeline is another one, and this is over. The same one: refused, or no file chosen.
+		if (pipeline === asked) asking = false;
+	}
 
 	/// Each operation's sources field, by name - what says whether it has slots, and what kind.
 	const sourcesOf = $derived(
@@ -250,8 +290,7 @@
 	let asking = $state(false);
 	$effect.pre(() => {
 		const [first] = pipeline.nodes;
-		if (!combining) return;
-		asking = first?.name === combining && first.sources.length === 1;
+		asking = combining !== null && first?.name === combining && first.sources.length === 1;
 		combining = null;
 	});
 
@@ -487,6 +526,8 @@
 									{onRemoveSource}
 									{onCombine}
 									{onKeepSource}
+									{others}
+									{onInsertPipeline}
 								/>
 							</div>
 						{:else if !slot.source}
@@ -495,9 +536,9 @@
 								{#if slot.fill === 'read' && onAddSource && reads.length > 0}
 									<Picker
 										label="+ source…"
-										placeholder="Filter operations…"
-										items={reads}
-										onPick={(name) => onAddSource(node.nameSpan, name)}
+										placeholder="Filter sources…"
+										items={inputs}
+										onPick={(value) => void addInput(node, value)}
 										opened={asking && index === 0}
 										onClose={() => (asking = false)}
 									/>

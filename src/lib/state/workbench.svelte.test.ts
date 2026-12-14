@@ -13,7 +13,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { askForSource } from '../common/import';
+import { askForPath, askForSource } from '../common/import';
 
 /** Every call the workbench makes, in order, so a sequence can be asserted as one. */
 const calls = vi.hoisted(() => [] as string[]);
@@ -51,6 +51,7 @@ const ipc = vi.hoisted(() => ({
 	importKinds: vi.fn(),
 	importOpening: vi.fn(),
 	importReadNode: vi.fn(),
+	insertPipeline: vi.fn(),
 	isProject: vi.fn(),
 	openVpl: vi.fn(),
 	redo: vi.fn(),
@@ -64,7 +65,11 @@ const ipc = vi.hoisted(() => ({
 vi.mock('../ipc/commands', () => ipc);
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
-vi.mock('../common/import', () => ({ anyExtension: () => ['versatiles', 'vpl'], askForSource: vi.fn() }));
+vi.mock('../common/import', () => ({
+	anyExtension: () => ['versatiles', 'vpl'],
+	askForPath: vi.fn(),
+	askForSource: vi.fn()
+}));
 vi.mock('../map/add-source', () => ({ fitToBounds: vi.fn() }));
 vi.mock('../map/composition.svelte', () => ({ composition: { drawn: false, editedName: null } }));
 
@@ -505,5 +510,30 @@ describe('typing in a graph with an operation switched off', () => {
 		await workbench.typing('from_debug | raster_levels | raster_flatten');
 		switches.off = [];
 		expect(calls).toContain('graphs.refresh');
+	});
+});
+
+describe('inserting a pipeline', () => {
+	const span = { start: 0, end: 12 };
+	beforeEach(() => {
+		state.current = doc(1, 'berlin');
+		state.graph = 1;
+		ipc.insertPipeline.mockReset().mockResolvedValue(doc(1, 'berlin'));
+	});
+
+	it('takes another graph as it is, without a question', async () => {
+		await workbench.insertPipeline(span, 2);
+		expect(ipc.insertPipeline).toHaveBeenCalledWith(1, span, { graph: 2 });
+		expect(askForPath).not.toHaveBeenCalled();
+	});
+
+	it('asks for a file, and leaves everything alone when there is none', async () => {
+		vi.mocked(askForPath).mockResolvedValueOnce(null);
+		await workbench.insertPipeline(span, 'file');
+		expect(ipc.insertPipeline).not.toHaveBeenCalled();
+
+		vi.mocked(askForPath).mockResolvedValueOnce('/data/hamburg.vpl');
+		await workbench.insertPipeline(span, 'file');
+		expect(ipc.insertPipeline).toHaveBeenCalledWith(1, span, { file: '/data/hamburg.vpl' });
 	});
 });

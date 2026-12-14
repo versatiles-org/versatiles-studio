@@ -168,6 +168,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 		commands::vpl::remove_graph,
 		commands::vpl::rename_graph,
 		commands::vpl::set_graph,
+		commands::vpl::insert_pipeline,
 		commands::vpl::format_graph,
 		commands::vpl::mount_graph,
 		commands::vpl::forget_builds,

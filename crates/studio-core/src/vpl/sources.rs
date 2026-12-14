@@ -51,6 +51,26 @@ impl Document {
 		self.replace(all, &format!("{operation} [ {source} ]"))
 	}
 
+	/// Gives the node whose name occupies `span` another source that says what `pipeline` says, comments
+	/// and all. A copy: nothing connects the two afterwards.
+	pub fn insert_pipeline(&mut self, span: Span, pipeline: &Document) -> Result<(), ParseError> {
+		let (_, node) = (self.pipeline().node_at(span.start))
+			.ok_or_else(|| ParseError::at("no operation at that position".to_string(), span))?;
+		if sources_are_branches(&node.name) {
+			return Err(ParseError::at(
+				format!("a branch of '{}' does not read tiles of its own", node.name),
+				span,
+			));
+		}
+		let text = pipeline.text().trim();
+		// A comment it begins with would read as the one behind the source before, on that one's line; one it
+		// ends with would take the bracket along.
+		let before = if text.starts_with('#') { "\n" } else { "" };
+		let commented = (pipeline.comments().iter()).any(|comment| pipeline.text()[comment.span.end..].trim().is_empty());
+		let after = if commented { "\n" } else { "" };
+		self.add_source(span, &format!("{before}{text}{after}"))
+	}
+
 	/// Puts the only source of the node whose name occupies `span` in the place of the node: the way back
 	/// from [`combine`](Self::combine). What the operation was told about its sources goes with it.
 	pub fn keep_source(&mut self, span: Span) -> Result<(), ParseError> {
@@ -355,6 +375,31 @@ mod tests {
 		assert_eq!(document.text(), combined);
 		document.keep_source(name(&document, 0)).unwrap();
 		assert_eq!(document.text(), text);
+	}
+
+	#[test]
+	fn a_pipeline_is_inserted_with_its_comments() {
+		let inserted = |text: &str, pipeline: &str| {
+			let pipeline = Document::parse(pipeline).unwrap();
+			after(text, |document, span| document.insert_pipeline(span, &pipeline))
+		};
+		assert_eq!(
+			inserted("from_stacked [ a ] | x", "b n=1 | c\n"),
+			"from_stacked [ a, b n=1 | c ] | x"
+		);
+		let noted = inserted("from_stacked [ a ] | x", "# what it is\nb\n# and then\n| c # done\n");
+		assert_eq!(
+			noted,
+			"from_stacked [ a, \n# what it is\nb\n# and then\n| c # done\n ] | x"
+		);
+		// Moved, it takes them along, and the other one is not given any.
+		let up = Document::parse(moved(&noted, 1, 0)).unwrap();
+		assert_eq!(up.comments().len(), 3);
+		assert!(up.text().trim_end_matches(" ] | x").trim_end().ends_with('a'), "{up}");
+
+		let mut branch = Document::parse("from_debug | vector_branch expr='$zoom > 3'").unwrap();
+		let span = branch.pipeline().nodes[1].name_span;
+		assert!(branch.insert_pipeline(span, &Document::parse("b").unwrap()).is_err());
 	}
 
 	#[test]

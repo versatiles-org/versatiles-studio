@@ -37,6 +37,7 @@
 		branchFits = [],
 		suggestions = {},
 		graph = null,
+		others = [],
 		pipeline,
 		pipelineRevision,
 		crop,
@@ -57,6 +58,8 @@
 		suggestions?: Record<string, Record<string, string[]>>;
 		/** The graph being edited, as the sources list holds it - its eyes and its counts ([Q49]). */
 		graph?: GraphInfo | null;
+		/** The project's other graphs, which this one can take a copy of as a source. */
+		others?: { id: number; name: string }[];
 		/** This window's pipeline, owned by the core (Q25). */
 		pipeline: DocumentView | null;
 		/** What an export of this graph is narrowed to, and what that costs (F2, C6, S5.2). */
@@ -89,7 +92,9 @@
 			/** Inserts a transform before the node whose name occupies `span` - the start of a branch. */
 			addOperationBefore: (beforeNameSpan: Span, operation: string) => void;
 			/** Gives the node whose name occupies `span` another source, of just that operation. */
-			addSource: (nameSpan: Span, operation: string) => void;
+			addSource: (nameSpan: Span, operation: string) => void | Promise<void>;
+			/** Gives that node a copy of another graph as a source, or of a file it asks for. */
+			insertPipeline: (nameSpan: Span, from: number | 'file') => void | Promise<void>;
 			/** Puts a source of that node in another place among them. */
 			moveSource: (nameSpan: Span, from: number, to: number) => void;
 			/** Takes a source out of that node, with everything in it. */
@@ -288,6 +293,8 @@
 				onRemoveSource={nodeActions.removeSource}
 				onCombine={nodeActions.combine}
 				onKeepSource={nodeActions.keepSource}
+				{others}
+				onInsertPipeline={nodeActions.insertPipeline}
 			/>
 		{/if}
 	</div>

@@ -259,6 +259,62 @@ pub async fn set_graph(
 	Ok(DocumentView::of(graph, &project.history))
 }
 
+/// Where a pipeline to insert comes from.
+#[derive(Debug, Clone, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum InsertFrom {
+	/// A `.vpl` file.
+	File(String),
+	/// Another graph of this project, as it is now.
+	Graph(GraphId),
+}
+
+/// Gives the node whose name occupies `span` a copy of another pipeline as one more source.
+///
+/// **Not a text edit like the ones below**, since the text is not all of it: a copy of a graph has the
+/// same operations switched off, and a file's relative paths mean the file's directory, not the project's.
+#[tauri::command]
+#[specta::specta]
+pub async fn insert_pipeline(
+	window: tauri::Window,
+	state: State<'_, AppState>,
+	id: GraphId,
+	span: Span,
+	from: InsertFrom,
+) -> Result<DocumentView, VplError> {
+	let refused = |message: String| VplError {
+		message,
+		span: Span::new(0, 0),
+	};
+	let held = state.project(&window).await;
+	let mut project = held.lock().await;
+
+	let (pipeline, off) = match from {
+		InsertFrom::Graph(other) => {
+			let found = (project.graphs.get(other)).ok_or_else(|| refused("no such graph".to_string()))?;
+			// Both resolve against the project, so its paths are right as they are.
+			(found.document.clone(), found.disabled.clone())
+		}
+		InsertFrom::File(path) => {
+			let text =
+				std::fs::read_to_string(&path).map_err(|error| refused(format!("could not read {path}: {error}")))?;
+			// The span would be one in the file, and is shown against this document.
+			let text = studio_core::bundle::reanchor(&text, Path::new(&path).parent(), &project.dir)
+				.map_err(|error| refused(format!("{path} is not a pipeline: {error:#}")))?;
+			(Document::parse(text)?, std::collections::BTreeSet::new())
+		}
+	};
+
+	let Some(graph) = project.graphs.get_mut(id) else {
+		return Err(refused("no such graph".to_string()));
+	};
+	graph.insert_pipeline(span, &pipeline, &off)?;
+	let text = graph.document.text().to_string();
+	project.history.push(Target::Graph(id), text, EditKind::Structured);
+	let graph = project.graphs.get(id).expect("just edited");
+	Ok(DocumentView::of(graph, &project.history))
+}
+
 /// Lays a graph's VPL out again, keeping its comments ([vt#249], S1.11).
 ///
 /// **Recorded as an edit, not a rewrite.** It goes on the undo stack like anything else, and the

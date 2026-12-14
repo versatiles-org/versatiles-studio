@@ -17,7 +17,7 @@
 //! [Q32]: ../../docs/decisions.md
 
 use crate::export::Bounds;
-use crate::vpl::{Document, follow};
+use crate::vpl::{Document, ParseError, Span, follow};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -126,6 +126,26 @@ impl Graph {
 	/// Not an edit: an operation of the same name in a file just opened is not the one switched off.
 	pub fn overwrite(&mut self, document: Document) {
 		self.put(document, &BTreeMap::new());
+	}
+
+	/// Gives the node whose name occupies `span` a copy of `pipeline` as another source, with what is
+	/// switched off in it - `off` - switched off in the copy: it is to give the tiles the original does.
+	pub fn insert_pipeline(
+		&mut self,
+		span: Span,
+		pipeline: &Document,
+		off: &BTreeSet<Vec<usize>>,
+	) -> Result<(), ParseError> {
+		let mut document = self.document.clone();
+		document.insert_pipeline(span, pipeline)?;
+		self.edit(document);
+		if let Some((path, node)) = self.document.pipeline().node_at(span.start) {
+			let source = [path, vec![node.sources.len() - 1]].concat();
+			self
+				.disabled
+				.extend(off.iter().map(|inside| [source.as_slice(), inside].concat()));
+		}
+		Ok(())
 	}
 
 	/// Puts back a document this graph had before - undo, and redo.
@@ -888,6 +908,34 @@ mod tests {
 		let graph = graphs.get_mut(id).unwrap();
 		graph.restore(doc(CHAIN));
 		assert_eq!(running(graph), ["from_debug", "raster_overview"]);
+	}
+
+	#[test]
+	fn a_copy_of_a_pipeline_has_the_same_switched_off() {
+		let (mut graphs, id) = without_overview();
+		let original = graphs.get(id).unwrap().clone();
+		let into = graphs.add(
+			"b",
+			doc("from_stacked [ from_color, from_debug | raster_levels ]"),
+			None,
+		);
+		graphs.set_node_enabled(into, &[0, 1, 1], false).unwrap();
+		let graph = graphs.get_mut(into).unwrap();
+		let before = graph.document.clone();
+		let span = before.pipeline().nodes[0].name_span;
+
+		let copied = "from_stacked [ from_color, from_debug, from_debug format=png | raster_flatten ]";
+		graph
+			.insert_pipeline(span, &original.document, &original.disabled)
+			.unwrap();
+		assert_eq!(graph.to_pipeline().unwrap().to_string(), copied);
+
+		// Also when it is taken back and done again.
+		let after = graph.document.clone();
+		graph.restore(before);
+		assert_eq!(graph.disabled.len(), 1);
+		graph.restore(after);
+		assert_eq!(graph.to_pipeline().unwrap().to_string(), copied);
 	}
 
 	/// Nobody could switch it on again: the first operation has no switch.

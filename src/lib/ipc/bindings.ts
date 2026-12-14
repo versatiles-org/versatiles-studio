@@ -758,6 +758,13 @@ export const commands = {
 /**  The document was replaced wholesale, e.g. by opening a file. */
 "replaced" | null) => typedError<DocumentView, VplError>(__TAURI_INVOKE("set_graph", { id, text, kind })),
 	/**
+	 *  Gives the node whose name occupies `span` a copy of another pipeline as one more source.
+	 * 
+	 *  **Not a text edit like the ones below**, since the text is not all of it: a copy of a graph has the
+	 *  same operations switched off, and a file's relative paths mean the file's directory, not the project's.
+	 */
+	insertPipeline: (id: number, span: Span, from: InsertFrom) => typedError<DocumentView, VplError>(__TAURI_INVOKE("insert_pipeline", { id, span, from })),
+	/**
 	 *  Lays a graph's VPL out again, keeping its comments ([vt#249], S1.11).
 	 * 
 	 *  **Recorded as an edit, not a rewrite.** It goes on the undo stack like anything else, and the
@@ -1772,6 +1779,13 @@ export type ImportKind = {
 	 */
 	needs: string[],
 };
+
+/**  Where a pipeline to insert comes from. */
+export type InsertFrom = 
+/**  A `.vpl` file. */
+({ file: string }) & { graph?: never } | 
+/**  Another graph of this project, as it is now. */
+({ graph: number }) & { file?: never };
 
 /**
  *  A job as the status bar lists it.
