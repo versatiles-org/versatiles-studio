@@ -168,8 +168,11 @@ jobs:
             artefact: windows-x86_64
             platform: windows-x86_64
     runs-on: ${{ matrix.runner }}
-    # A cold cache rebuilds GDAL from source, which is most of the time here (Q19, Q20).
-    timeout-minutes: 60
+    # A cold cache rebuilds GDAL from source, which is most of the time here (Q19, Q20). The Intel
+    # Mac is always cold - CI has no row for it, so there is no cache on `main` to start from - and
+    # it took 34 to 52 minutes in v0.6.0 to v0.9.0, then ran past 60 in v0.10.0. A hung build costs
+    # the extra hour; a timed-out one costs a whole release.
+    timeout-minutes: 120
     permissions:
       # Each bundle uploads its own installers into the draft the job above opened, so the assets
       # arrive as they are built rather than waiting for the slowest platform and being copied twice.
@@ -192,7 +195,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: release-${{ matrix.artefact }}
+          # **The same key as CI's `bundle` job**, so a release starts from the cache CI keeps
+          # warm on `main`. A cache saved under a tag is visible to that tag alone, so with a key of
+          # its own every release compiled GDAL from scratch. Both jobs are named `bundle` and run
+          # on the same runners, which is what makes the keys meet; the Intel Mac has no CI row
+          # and stays cold.
+          key: bundle-${{ matrix.runner }}
           cache-on-failure: true
       - run: npm ci
       # The bundled tier is gitignored and is what makes the app work offline from first launch
