@@ -34,7 +34,7 @@
  */
 
 import type { Map as MaplibreMap } from 'maplibre-gl';
-import { addContainerToMap, fitToBounds, removeContainerFromMap } from '../map/add-source';
+import { addContainerToMap, fitToBounds, removeContainerFromMap, viewInside } from '../map/add-source';
 import { whyNotRenderable } from '../map/tile-format';
 import { walk } from '../vpl/nodes';
 import {
@@ -365,8 +365,13 @@ export const preview = {
 		// **Unless someone just opened it** ([`frameNext`]): opening a source is asking to look at it,
 		// in a window that has been looking elsewhere as much as in a new one. Animated when the map
 		// was already showing something, so the move reads as one; instant onto an empty map.
-		const frame = asked || (!wasFramed && !restored);
-		if (frame && result.info.bbox) fitToBounds(map, result.info.bbox, asked && wasFramed, result.info);
+		//
+		// **Not when the view already lies inside it** (#45): the camera stays where the person was
+		// working. Opening the world's elevation again from a mountain at z12.5 framed the world.
+		const bbox = result.info.bbox;
+		const covered = asked && bbox && viewInside(map, bbox, result.info);
+		const frame = (asked && !covered) || (!wasFramed && !restored);
+		if (frame && bbox) fitToBounds(map, bbox, asked && wasFramed, result.info);
 
 		// The hairlines are what a *styled* map does not need: when the recipe renders these tiles,
 		// its own layers draw them and a line over the top would be a second opinion (S4.3). Asked

@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification, Map as MaplibreMap } from 'maplibre-gl';
-import { addContainerToMap, fitToBounds, removeContainerFromMap } from './add-source';
+import { addContainerToMap, fitToBounds, removeContainerFromMap, viewInside } from './add-source';
 
 /** A raster mount, which is the whole of what a `png` container draws. */
 function raster(name: string, tileFormat = 'png', revision = 1, maxZoom = 14) {
@@ -259,5 +259,51 @@ describe('framing a source', () => {
 		(map as unknown as { cameraForBounds: () => undefined }).cameraForBounds = () => undefined;
 		fitToBounds(map, BERLIN, false, { minZoom: 14, maxZoom: 16 });
 		expect(moves).toEqual([]);
+	});
+});
+
+/** #45: opening a source frames it, unless the view already lies inside it. */
+describe('whether the view lies inside a source', () => {
+	const WORLD: [number, number, number, number] = [-180, -85.05, 180, 85.05];
+	const ALPS: [number, number, number, number] = [5, 44, 16, 48];
+	/** Around the Matterhorn. */
+	const MATTERHORN: [number, number, number, number] = [7.6, 45.95, 7.7, 46];
+
+	function looking([west, south, east, north]: [number, number, number, number], zoom: number) {
+		return {
+			getZoom: () => zoom,
+			getBounds: () => ({
+				getWest: () => west,
+				getSouth: () => south,
+				getEast: () => east,
+				getNorth: () => north
+			})
+		} as unknown as MaplibreMap;
+	}
+
+	it('says yes for a view inside the extent, at a zoom with tiles', () => {
+		expect(viewInside(looking(MATTERHORN, 12.5), WORLD, { minZoom: 0, maxZoom: 14 })).toBe(true);
+		expect(viewInside(looking(MATTERHORN, 12.5), ALPS, { minZoom: 0, maxZoom: 14 })).toBe(true);
+	});
+
+	it('says no for a view that reaches past the extent', () => {
+		expect(viewInside(looking([4, 45, 8, 47], 8), ALPS)).toBe(false);
+		expect(viewInside(looking([6, 43, 8, 47], 8), ALPS)).toBe(false);
+	});
+
+	// z12.5 of a source that stops at z12 is its own z12 tiles, drawn larger.
+	it('counts the zoom past the last one as covered, and none after it', () => {
+		expect(viewInside(looking(MATTERHORN, 12.5), WORLD, { minZoom: 0, maxZoom: 12 })).toBe(true);
+		expect(viewInside(looking(MATTERHORN, 13), WORLD, { minZoom: 0, maxZoom: 12 })).toBe(false);
+	});
+
+	it('says no below the lowest zoom with tiles', () => {
+		expect(viewInside(looking(MATTERHORN, 12.5), WORLD, { minZoom: 13, maxZoom: 16 })).toBe(false);
+	});
+
+	// Panned across the antimeridian, the view's edges run past 180 - still the world.
+	it('takes any longitude for a source around the whole world', () => {
+		expect(viewInside(looking([170, -10, 190, 10], 4), WORLD)).toBe(true);
+		expect(viewInside(looking([170, -10, 190, 10], 4), ALPS)).toBe(false);
 	});
 });

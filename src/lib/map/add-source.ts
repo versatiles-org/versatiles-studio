@@ -164,6 +164,33 @@ export function fitToBounds(
 }
 
 /**
+ * Whether the map is already looking at part of a container: the whole view inside its extent, at a
+ * zoom it has tiles for (#45).
+ *
+ * For opening a source, which frames it - except over a view the source already covers. Framing
+ * the elevation of the whole world from the Matterhorn at z12.5 took the person to z0.8, away from
+ * the place they were working on, and asked for the slowest tiles there are on the way.
+ *
+ * **Up to the zoom past the last one**, because that is still its own tiles, drawn larger: z12.5 of a
+ * source that stops at z12 shows z12 tiles. Below `minZoom` there is nothing to see, so that is not
+ * covered.
+ *
+ * **Any longitude for a source around the whole world.** Panned across the antimeridian, the view's
+ * edges run past ±180, and the world still covers it.
+ */
+export function viewInside(
+	map: MaplibreMap,
+	[west, south, east, north]: [number, number, number, number],
+	zooms?: { minZoom: number; maxZoom: number }
+): boolean {
+	const zoom = map.getZoom();
+	if (zooms && (zoom < zooms.minZoom || zoom >= zooms.maxZoom + 1)) return false;
+	const view = map.getBounds();
+	const across = east - west >= 360 || (view.getWest() >= west && view.getEast() <= east);
+	return across && view.getSouth() >= south && view.getNorth() <= north;
+}
+
+/**
  * Takes a mount off the map: the layers added under `name` here, and the source they drew from once
  * nothing else is drawing from it.
  *

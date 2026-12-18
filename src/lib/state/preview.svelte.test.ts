@@ -13,8 +13,11 @@ const removed: string[] = [];
 const fitted: unknown[] = [];
 /** Whether each of `fitted` was animated, in the same order. */
 const animated: boolean[] = [];
+/** Whether the map's view lies inside what is built - see `viewInside`. */
+let inside = false;
 
 vi.mock('../map/add-source', () => ({
+	viewInside: () => inside,
 	addContainerToMap: (_map: unknown, p: unknown) => (added.push(p), true),
 	removeContainerFromMap: (_map: unknown, name: string) => void removed.push(name),
 	fitToBounds: (_map: unknown, bbox: unknown, animate = false) => {
@@ -62,6 +65,7 @@ beforeEach(() => {
 	added.length = 0;
 	removed.length = 0;
 	fitted.length = 0;
+	inside = false;
 	animated.length = 0;
 	vi.resetAllMocks();
 });
@@ -307,6 +311,24 @@ describe('the preview on the map', () => {
 			ipc.mountGraph.mockResolvedValueOnce(mounted('opened'));
 			await preview.refresh({ map, pipeline: document(), styled: unstyled, restored: true });
 			expect(animated).toEqual([false]);
+		});
+
+		// #45: opening the world's elevation again from a mountain framed the world.
+		it('leaves the camera where it is when the view already lies inside it', async () => {
+			ipc.mountGraph.mockResolvedValueOnce(mounted('first'));
+			await preview.refresh({ map, pipeline: document(), styled: unstyled, restored: false });
+
+			inside = true;
+			preview.frameNext();
+			ipc.mountGraph.mockResolvedValueOnce(mounted('opened'));
+			await preview.refresh({ map, pipeline: document(), styled: unstyled, restored: true });
+			expect(fitted, 'framed once, when the data first appeared').toHaveLength(1);
+
+			// The request is spent on that build: the edits after it leave the camera alone too.
+			inside = false;
+			ipc.mountGraph.mockResolvedValueOnce(mounted('edited'));
+			await preview.refresh({ map, pipeline: document(), styled: unstyled, restored: true });
+			expect(fitted).toHaveLength(1);
 		});
 
 		it('frames it once, and leaves the edits after it alone', async () => {
