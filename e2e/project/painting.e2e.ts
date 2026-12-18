@@ -1,0 +1,116 @@
+/**
+ * Setting a layer's paint in the property table, and finding it again in a reopened project (#49).
+ *
+ * **What the unit tests could not see.** In the application the preview comes back as the layer's
+ * own paint while it is typed, and the first version measured a commit against that - so Enter
+ * recorded nothing, in every test passing. Only the real store, the real core and a real window put
+ * the pieces in that order.
+ */
+
+import { browser, expect, $ } from '@wdio/globals';
+import type { ChainablePromiseElement } from 'webdriverio';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LAUNCHER, fire, invoke, openPane, openProject, switchTo, waitForGone } from '../support';
+
+const DIR = mkdtempSync(join(tmpdir(), 'studio-e2e-painting-'));
+const RED = '#ff0000';
+
+type Recipe = {
+	sources: Record<string, { appearance?: { overrides?: Record<string, { paint?: Record<string, unknown> }> } }>;
+};
+
+/** The paint the recipe records for the first layer whose id ends in `debug_x`. */
+async function recordedPaint(): Promise<Record<string, unknown> | undefined> {
+	const overrides = (await invoke<Recipe>('style')).sources.debug?.appearance?.overrides ?? {};
+	const id = Object.keys(overrides).find((key) => key.endsWith('debug_x'));
+	return id ? overrides[id]?.paint : undefined;
+}
+
+/** Opens the `debug_x` layer's editor, finding it through the pane's search, and returns its colour cell. */
+async function colourCell() {
+	await openPane('Layers');
+	await $('input[placeholder="Filter layers…"]').setValue('debug_x');
+	const opener = $('button[aria-label^="Filter for"][aria-label$="debug_x"]');
+	await opener.waitForDisplayed({ timeout: 20_000, timeoutMsg: 'no debug_x layer in the Layers pane' });
+	if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click();
+	const table = $('[aria-label^="Paint properties of"]');
+	await table.waitForDisplayed({ timeout: 10_000, timeoutMsg: 'the property table never opened' });
+	return table.$('input[data-key$="-color"]');
+}
+
+/**
+ * Types a value into a cell, then presses Return or Escape - as the events the browser would send.
+ *
+ * **Because the driver cannot**, as with `choose` in `support.ts`: its keys reach the field as text
+ * but without the browser's own default actions, so Return never becomes the `change` a person's
+ * Return fires, and `setValue` fires a `change` of its own when it clears - which the table rightly
+ * reads as the field emptied and left. What is dispatched here is what typing sends: `input` for the
+ * text, then `change` for Return or a `keydown` for Escape. Everything above the DOM is real.
+ */
+async function enter(cell: ChainablePromiseElement, text: string, then: 'Enter' | 'Escape'): Promise<void> {
+	await browser.execute(
+		(element: HTMLElement, value: string, key: string) => {
+			element.focus();
+			(element as HTMLInputElement).value = value;
+			element.dispatchEvent(new Event('input', { bubbles: true }));
+			if (key === 'Enter') element.dispatchEvent(new Event('change', { bubbles: true }));
+			else element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+		},
+		await cell,
+		text,
+		then
+	);
+}
+
+describe('setting paint in the property table', () => {
+	before(openProject);
+
+	it('records a typed colour as the layer’s own when Enter is pressed', async () => {
+		expect(await recordedPaint()).toBe(undefined);
+		const cell = await colourCell();
+		await enter(cell, RED, 'Enter');
+
+		await browser.waitUntil(async () => Object.values((await recordedPaint()) ?? {}).includes(RED), {
+			timeout: 10_000,
+			timeoutMsg: 'the recipe never recorded the colour'
+		});
+		await expect(cell).toHaveValue(RED);
+	});
+
+	it('refuses what MapLibre would refuse, and records nothing', async () => {
+		const cell = await colourCell();
+		await enter(cell, '12', 'Enter');
+		await expect($('[role="alert"]*=color expected')).toBeDisplayed();
+		await enter(cell, '12', 'Escape');
+		await expect(cell).toHaveValue(RED);
+		expect(Object.values((await recordedPaint()) ?? {})).toEqual([RED]);
+	});
+
+	it('keeps the colour through a save and a reopen', async () => {
+		await invoke('save_project', { dir: DIR, style: null });
+
+		await fire('open_launcher');
+		await switchTo(LAUNCHER);
+		await $('h1').waitForExist({ timeout: 20_000, timeoutMsg: 'the launcher never finished loading' });
+		const before = await browser.getWindowHandles();
+		await fire('open_in_new_window', { source: DIR });
+		await waitForGone(LAUNCHER);
+		const isNew = (handle: string) => !before.includes(handle);
+		await browser.waitUntil(async () => (await browser.getWindowHandles()).some(isNew), {
+			timeout: 20_000,
+			timeoutMsg: 'no second window opened for the project'
+		});
+		await switchTo((await browser.getWindowHandles()).find(isNew)!);
+		await $('.chain').waitForExist({ timeout: 30_000, timeoutMsg: 'the reopened project never read' });
+
+		expect(Object.values((await recordedPaint()) ?? {})).toEqual([RED]);
+		await expect(await colourCell()).toHaveValue(RED);
+	});
+
+	it('did all of it without recording a problem', async () => {
+		const problems = await invoke<{ message: string }[]>('diagnostics');
+		expect(problems.map((problem) => problem.message)).toEqual([]);
+	});
+});
