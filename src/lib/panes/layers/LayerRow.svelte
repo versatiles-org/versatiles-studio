@@ -7,6 +7,8 @@
 	import { filterOf, format, isOverridden, parse } from './filter';
 	import Note from '../../common/Note.svelte';
 	import LayerProperties from './LayerProperties.svelte';
+	import ExpressionEditor from './ExpressionEditor.svelte';
+	import type { Words } from './operators';
 	import type { Filled } from '../../map/style';
 
 	// One layer, with everything that can be said about it in a row (D3).
@@ -24,6 +26,7 @@
 		spec = undefined,
 		override = {},
 		filled = null,
+		words = { keys: [], read: 'none', scanning: false },
 		hiddenBy = null,
 		choosing = false,
 		onColour,
@@ -39,6 +42,8 @@
 		override?: LayerOverride;
 		/** A value Studio fills in on this layer, if one (Q78). */
 		filled?: Filled | null;
+		/** What this layer's features hold, for the expression helper (#55). */
+		words?: Words;
 		/** The path of the closed eye above this layer, if there is one. */
 		hiddenBy?: string | null;
 		/** Whether this layer's colour is being chosen, in the panel the swatch opens. */
@@ -224,13 +229,16 @@
 	<!-- Under the row it belongs to, not in a modal: a filter is guesswork about data you cannot see,
 	     so the map has to stay visible while it is typed. -->
 	<div class="editor">
-		<textarea
-			class="expression"
-			rows="5"
-			spellcheck="false"
-			aria-label="Filter expression for {id}"
-			aria-invalid={!parsed.ok}
-			bind:value={draft}></textarea>
+		<!-- The one expression editor, the same a property's panel has (#55): a filter is an expression
+		     that gives true or false. -->
+		<ExpressionEditor
+			bind:text={draft}
+			def="filter"
+			key="filter"
+			{words}
+			label="Filter expression for {id}"
+			invalid={!parsed.ok}
+		/>
 
 		{#snippet useOwn()}
 			{#if isOverridden(override)}
@@ -259,6 +267,7 @@
 			{spec}
 			own={override.paint as Record<string, unknown> | undefined}
 			{filled}
+			{words}
 			onPreview={onPreviewPaint}
 			onCommit={onCommitPaint}
 		/>
@@ -319,23 +328,6 @@
 		margin: var(--space-1) 0 var(--space-2) var(--space-4);
 		padding-left: var(--space-2);
 		border-left: 2px solid var(--rule);
-
-		.expression {
-			width: 100%;
-			padding: var(--space-1);
-			border: 1px solid var(--rule);
-			border-radius: var(--radius);
-			background: var(--surface);
-			color: var(--ink);
-			font-family: var(--font-mono);
-			font-size: var(--text-xs);
-			line-height: 1.45;
-			resize: vertical;
-
-			&[aria-invalid='true'] {
-				border-color: var(--error);
-			}
-		}
 	}
 
 	/* Smaller than the kit's colour well: a row is one line tall. */

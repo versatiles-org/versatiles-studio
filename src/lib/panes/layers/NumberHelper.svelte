@@ -12,8 +12,8 @@
 	// The field beside it takes any number, past that end too.
 	//
 	// **A curve where the spec allows one**: numbers it marks as interpolated over the zoom. It reads and
-	// writes one shape (`curve.ts`); an expression of any other shape opens on the spec's default and
-	// stays as it is unless something here is changed - the helper never rewrites what it cannot show.
+	// writes one shape (`curve.ts`); an expression of any other shape gets the expression helper instead
+	// (`PropertyHelper`), so this never opens on something it cannot show.
 	//
 	// **Choosing a tab is a choice**: "Per zoom" on a number tries it as a flat curve, which draws the
 	// same, and closing records that - the form the next edit starts from.
@@ -46,8 +46,6 @@
 	let mode = $state<'one' | 'zoom'>('one');
 	let one = $state(0);
 	let curve = $state<Curve>({ base: 1, stops: [] });
-	/** Something the helper cannot show is there, and stays until it is replaced. */
-	let foreign = $state(false);
 	let track = $state({ min: 0, max: 1, step: 0.01 });
 
 	/** A round end for a slider: 10, 20, 50, 100… above a value. */
@@ -61,7 +59,6 @@
 		if (open) return close();
 		const read = readCurve(value);
 		const start = typeof value === 'number' ? value : (helper.fallback ?? helper.minimum ?? 0);
-		foreign = value !== undefined && typeof value !== 'number' && read === null;
 		mode = read && helper.byZoom ? 'zoom' : 'one';
 		one = read ? (read.stops[0]?.[1] ?? start) : start;
 		curve = read ?? curveFrom(one);
@@ -151,9 +148,6 @@
 				onSelect={choose}
 				label="How {label} is given"
 			/>
-		{/if}
-		{#if foreign && chosen === undefined}
-			<p class="foreign">Now an expression this cannot show. It stays unless you change something here.</p>
 		{/if}
 		{#if mode === 'one'}
 			<label class="row">
@@ -251,13 +245,8 @@
 	}
 
 	.units,
-	.head,
-	.foreign {
+	.head {
 		color: var(--ink-2);
-	}
-
-	.foreign {
-		margin: 0;
 	}
 
 	.stops {

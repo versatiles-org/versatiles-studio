@@ -8,7 +8,7 @@
 	// **Tried while it is open, recorded when it closes** (Q77): dragging a slider is fifty values, and
 	// fifty undo steps would make undo useless. So this only says how it was closed - a click elsewhere,
 	// Return or a scroll records (`onClose`), Escape takes the map back (`onCancel`) - and the helper
-	// inside decides what that means for what it holds.
+	// inside decides what that means for what it holds. Shift+Return is left to the field, for a line.
 	//
 	// **Rendered only while open**, so its listeners on the window exist only while there is something
 	// for them to close.
@@ -37,7 +37,7 @@
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			onCancel();
-		} else if (event.key === 'Enter') {
+		} else if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
 			onClose();
 		}

@@ -4,6 +4,7 @@
 	import { composition } from '../../map/composition.svelte';
 	import { colouring } from '../../state/colouring.svelte';
 	import { style } from '../../state/style.svelte';
+	import { vocabulary } from '../../state/vocabulary.svelte';
 	import { workbench } from '../../state/workbench.svelte';
 
 	// The Layers pane, connected (S10.10).
@@ -26,6 +27,7 @@
 	rows={composition.rows}
 	sources={composition.sources}
 	choosing={(source, layer) => colouring.holds(source, layer)}
+	vocabulary={(graph, source) => vocabulary.of(graph, source)}
 	actions={{
 		setHidden: (graph, path, hidden) => void style.setHidden(graph, path, hidden).then(() => workbench.refresh()),
 		setOverride: (graph, layer, patch) => void style.setLayerFor(graph, layer, patch),
@@ -37,6 +39,7 @@
 			void style.commitPaint();
 		},
 		colour: (graph, source, layer, trigger) => void colouring.toggle({ graph, source, layer, trigger }),
+		scan: (graph, source) => vocabulary.scanOf(graph, source),
 		select: (graph) => void workbench.select(graph),
 		reorder: (range, at) => void reorder(range, at)
 	}}

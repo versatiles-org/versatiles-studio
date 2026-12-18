@@ -25,6 +25,8 @@ export interface Definition {
 	minimum?: number;
 	maximum?: number;
 	values?: Record<string, unknown> | unknown[];
+	/** What an array holds: `number`, `string`… */
+	value?: string;
 	/** Whether an expression may compute it, and from what: `zoom`, `feature`… */
 	expression?: { interpolated?: boolean; parameters?: string[] };
 }

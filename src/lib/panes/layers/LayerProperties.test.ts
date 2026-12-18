@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { LayerSpecification } from 'maplibre-gl';
 import LayerProperties from './LayerProperties.svelte';
+import type { Words } from './operators';
 
 const contours = {
 	id: 'contours',
@@ -21,10 +22,19 @@ const contours = {
 	paint: { 'line-color': '#8a6a4a', 'line-width': ['case', ['get', 'major'], 1.3, 0.6] }
 } as unknown as LayerSpecification;
 
-function draw(own?: Record<string, unknown>) {
+const WORDS: Words = {
+	keys: [
+		{ key: 'hue', features: 12, more: false, values: [{ literal: "'red'", count: 8 }] },
+		{ key: 'major', features: 12, more: false, values: [{ literal: 'true', count: 3 }] }
+	],
+	read: 'sampled',
+	scanning: false
+};
+
+function draw(own?: Record<string, unknown>, words: Words = WORDS) {
 	const onPreview = vi.fn();
 	const onCommit = vi.fn();
-	render(LayerProperties, { id: 'contours', type: 'line', spec: contours, own, onPreview, onCommit });
+	render(LayerProperties, { id: 'contours', type: 'line', spec: contours, own, words, onPreview, onCommit });
 	return { onPreview, onCommit };
 }
 
@@ -167,11 +177,11 @@ describe('the helpers beside a field (#52)', () => {
 		expect(onCommit).toHaveBeenCalledWith({ 'line-translate-anchor': 'map' });
 	});
 
-	it('says an enum holds an expression rather than pretending it is an option', () => {
+	// The select cannot show an expression, so the expression helper stands there instead (#55).
+	it('gives an enum that holds an expression the expression helper', () => {
 		draw({ 'line-translate-anchor': ['get', 'anchor'] });
-		const select = helper('line-translate-anchor') as HTMLSelectElement;
-		expect(select.value).toBe('');
-		expect(select.selectedOptions[0]?.text).toBe('ƒ expression');
+		expect(helper('line-translate-anchor').tagName).toBe('BUTTON');
+		expect(helper('line-translate-anchor').textContent?.trim()).toBe('ƒ');
 	});
 
 	it('sets a boolean with a checkbox, starting from the default', async () => {
@@ -195,12 +205,6 @@ describe('the helpers beside a field (#52)', () => {
 		expect(box.checked).toBe(true);
 		await fireEvent.click(box);
 		expect(onCommit).toHaveBeenCalledWith({ 'fill-antialias': false });
-	});
-
-	it('offers none where the written value is all there is', () => {
-		draw({ 'line-dasharray': [2, 1] });
-		expect(field('line-dasharray').value).toBe('[2,1]');
-		expect(screen.queryByLabelText('line-dasharray of contours, from its values')).toBeNull();
 	});
 });
 
@@ -284,11 +288,14 @@ describe('the number helper (#51)', () => {
 		expect((screen.getByLabelText('Base of the curve') as HTMLInputElement).value).toBe('1.5');
 	});
 
-	// The theme's width is a `case` by contour class: not a curve, and opening must not touch it.
-	it('leaves an expression it did not write as it is', async () => {
+	// The theme's width is a `case` by contour class: not a curve, so the expression helper has it -
+	// and opening it and closing again changes nothing (#55).
+	it('leaves an expression it did not write to the expression helper, unchanged', async () => {
 		const { onPreview, onCommit } = draw();
 		await open();
-		expect(screen.getByText(/an expression this cannot show/)).toBeTruthy();
+		expect(
+			(screen.getByLabelText('Expression for line-width of contours, from its values') as HTMLTextAreaElement).value
+		).toBe('["case",["get","major"],1.3,0.6]');
 		await fireEvent.pointerDown(document.body);
 		expect(onPreview).not.toHaveBeenCalled();
 		expect(onCommit).not.toHaveBeenCalled();
@@ -302,5 +309,61 @@ describe('the number helper (#51)', () => {
 		await fireEvent.keyDown(window, { key: 'Escape' });
 		expect(onPreview).toHaveBeenLastCalledWith(null);
 		expect(onCommit).not.toHaveBeenCalled();
+	});
+});
+
+describe('the expression helper (#55)', () => {
+	const open = () => fireEvent.click(screen.getByRole('button', { name: 'line-color of contours, from its values' }));
+	const area = () =>
+		screen.getByLabelText('Expression for line-color of contours, from its values') as HTMLTextAreaElement;
+	const pick = (what: string, value: string) =>
+		fireEvent.change(
+			screen.getByLabelText(`Insert ${what} into Expression for line-color of contours, from its values`),
+			{
+				target: { value }
+			}
+		);
+
+	it('writes an expression from the operators and the source’s properties, tried live and recorded on Return', async () => {
+		const { onPreview, onCommit } = draw({ 'line-color': ['get', 'colour'] });
+		await open();
+		await fireEvent.input(area(), { target: { value: '' } });
+		await pick('an operator', 'to-color');
+		expect(area().value).toBe('["to-color", ]');
+		await pick('a property', 'hue');
+		expect(area().value).toBe('["to-color", ["get","hue"]]');
+		expect(onPreview).toHaveBeenLastCalledWith({ 'line-color': ['to-color', ['get', 'hue']] });
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).toHaveBeenCalledTimes(1);
+		expect(onCommit).toHaveBeenCalledWith({ 'line-color': ['to-color', ['get', 'hue']] });
+	});
+
+	it('offers the values of the property just inserted, as JSON', async () => {
+		draw({ 'line-color': ['get', 'colour'] });
+		await open();
+		await fireEvent.input(area(), { target: { value: '["match", ]' } });
+		area().setSelectionRange(10, 10);
+		await pick('a property', 'hue');
+		const values = screen.getByLabelText(
+			'Insert a value of hue into Expression for line-color of contours, from its values'
+		);
+		expect([...(values as HTMLSelectElement).options].map((option) => option.text)).toEqual(['value…', '"red" · 8']);
+	});
+
+	it('says what MapLibre refuses, and records nothing for it', async () => {
+		const { onCommit } = draw({ 'line-color': ['get', 'colour'] });
+		await open();
+		await fireEvent.input(area(), { target: { value: '["get", 12]' } });
+		expect(screen.getByRole('alert').textContent).toMatch(/string expected|Expected/);
+		expect(area().getAttribute('aria-invalid')).toBe('true');
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+
+	it('is beside a value no other helper reads', () => {
+		draw({ 'line-dasharray': [2, 1] });
+		expect(
+			screen.getByRole('button', { name: 'line-dasharray of contours, from its values' }).textContent?.trim()
+		).toBe('ƒ');
 	});
 });

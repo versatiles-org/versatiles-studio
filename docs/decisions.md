@@ -370,6 +370,9 @@ layers there are 1,825 colour paint properties and **not one is an expression**,
 carry a filter and **every one is**. **Text, not a builder**, because a row-per-clause editor would
 cover most filters and refuse the rest.
 
+**Amended by #55: one editor for filters and properties**, since Studio writes expressions itself
+now. Still text, with the valid operators and the source's properties inserted at the caret.
+
 ### Q51 - An override applies on every basis
 
 The layer tree is offered for every vector source, so an override made there has to reach the style

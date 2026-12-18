@@ -278,3 +278,44 @@ describe('the colour of a layer', () => {
 		expect(screen.getByText('ƒ')).toBeTruthy();
 	});
 });
+
+// The filter is edited in the one expression editor, with the source's properties at hand (#55).
+describe('the filter of a layer', () => {
+	const grid = {
+		version: 8,
+		sources: {},
+		layers: [{ id: 'grid', type: 'fill', source: 's', 'source-layer': 'grid', paint: {} }]
+	} as unknown as typeof own;
+
+	it('is written from the operators and the source’s properties, and applied after a pause', async () => {
+		const vocabulary = vi.fn(() => ({
+			layers: [
+				{ layer: 'grid', keys: [{ key: 'n', features: 4, more: false, values: [{ literal: '5', count: 4 }] }] },
+				{ layer: 'other', keys: [{ key: 'elsewhere', features: 9, more: false, values: [] }] }
+			],
+			read: 'sampled' as const,
+			scanning: false
+		}));
+		const actions = draw({
+			rows: [{ id: 'cells/grid', ownId: 'grid', source: 'cells', type: 'fill', hidden: null }],
+			sources: { cells: { graph: 3, hidden: [], overrides: {}, style: grid } },
+			vocabulary
+		} as never);
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Filter layers' }), { target: { value: 'grid' } });
+		await fireEvent.click(screen.getByRole('button', { name: /^Filter for grid/ }));
+		expect(vocabulary).toHaveBeenCalledWith(3, 'cells');
+
+		const into = (what: string) => screen.getByLabelText(`Insert ${what} into Filter expression for grid`);
+		// Only the layer's own source layer: `elsewhere` is another layer's.
+		expect([...(into('a property') as HTMLSelectElement).options].map((option) => option.value)).toEqual(['', 'n']);
+		await fireEvent.change(into('an operator'), { target: { value: '==' } });
+		await fireEvent.change(into('a property'), { target: { value: 'n' } });
+		await fireEvent.change(into('a value of n'), { target: { value: '5' } });
+		expect((screen.getByLabelText('Filter expression for grid') as HTMLTextAreaElement).value).toBe(
+			'["==", ["get","n"], 5]'
+		);
+
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		expect(actions.setOverride).toHaveBeenCalledWith(3, 'grid', { filter: ['==', ['get', 'n'], 5] });
+	});
+});

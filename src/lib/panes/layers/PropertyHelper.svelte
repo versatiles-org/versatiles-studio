@@ -1,7 +1,10 @@
 <script lang="ts">
 	import ColourHelper from './ColourHelper.svelte';
+	import ExpressionHelper from './ExpressionHelper.svelte';
 	import NumberHelper from './NumberHelper.svelte';
-	import type { Helper } from './properties';
+	import { readCurve } from './curve';
+	import type { Words } from './operators';
+	import type { Definition, Helper } from './properties';
 
 	// The helper beside a property's field, by the spec's type (Q75).
 	//
@@ -12,6 +15,10 @@
 
 	let {
 		helper,
+		def,
+		key,
+		words,
+		judge,
 		value,
 		label,
 		onTry,
@@ -19,6 +26,12 @@
 		onCancel
 	}: {
 		helper: Helper | null;
+		/** The property's definition, if the spec knows it: what the expression helper offers by. */
+		def: Definition | undefined;
+		key: string;
+		words: Words;
+		/** MapLibre's objection to a value for this property, or `null`. */
+		judge: (value: unknown) => string | null;
 		/** The property's value as the map has it: its own, the theme's, or nothing. */
 		value: unknown;
 		/** Named for a screen reader, since the control alone does not say which property it sets. */
@@ -30,39 +43,49 @@
 		onCancel: () => void;
 	} = $props();
 
-	/** An expression, which none of these helpers can show - so they say so rather than guess. */
-	const computed = $derived(Array.isArray(value));
+	/**
+	 * Which helper goes beside the field: the type's, where it can show the value, and the expression
+	 * helper where it cannot (#55) - a type without a helper, or an expression the type's cannot read,
+	 * which for a number is anything but a curve. An expression is an array that begins with a name;
+	 * `[2, 1]` is a dash pattern.
+	 */
+	const shown = $derived.by(() => {
+		const expression = Array.isArray(value) && typeof value[0] === 'string';
+		if (helper === null) return null;
+		if (!expression) return helper;
+		return helper.kind === 'number' && helper.byZoom && readCurve(value) !== null ? helper : null;
+	});
 </script>
 
-{#if helper?.kind === 'enum'}
-	<!-- **The value as it is, even when it is none of the options.** An expression, or nothing set,
-	     selects the empty entry, which says which of the two it is; picking an option replaces it. -->
+{#if shown?.kind === 'enum'}
+	<!-- The value as it is, even when it is none of the options: nothing set selects the empty entry,
+	     and picking an option replaces it. -->
 	<select
 		class="helper"
 		aria-label={label}
-		value={typeof value === 'string' && helper.options.includes(value) ? value : ''}
+		value={typeof value === 'string' && shown.options.includes(value) ? value : ''}
 		onchange={(event) => onSet(event.currentTarget.value)}
 	>
-		<option value="" disabled>{computed ? 'ƒ expression' : '—'}</option>
-		{#each helper.options as option (option)}
-			<option value={option}>{option}{option === helper.fallback ? ' (default)' : ''}</option>
+		<option value="" disabled>—</option>
+		{#each shown.options as option (option)}
+			<option value={option}>{option}{option === shown.fallback ? ' (default)' : ''}</option>
 		{/each}
 	</select>
-{:else if helper?.kind === 'boolean'}
-	<!-- Indeterminate over an expression: neither ticked nor not, because it is decided per feature. -->
+{:else if shown?.kind === 'boolean'}
 	<input
 		type="checkbox"
 		class="helper"
 		aria-label={label}
-		title={helper.fallback === undefined ? label : `${label} - ${helper.fallback} by default`}
-		checked={computed ? false : ((value ?? helper.fallback) as boolean) === true}
-		indeterminate={computed}
+		title={shown.fallback === undefined ? label : `${label} - ${shown.fallback} by default`}
+		checked={((value ?? shown.fallback) as boolean) === true}
 		onchange={(event) => onSet(event.currentTarget.checked)}
 	/>
-{:else if helper?.kind === 'color'}
-	<ColourHelper {value} fallback={helper.fallback} {label} {onTry} {onSet} {onCancel} />
-{:else if helper?.kind === 'number'}
-	<NumberHelper {helper} {value} {label} {onTry} {onSet} {onCancel} />
+{:else if shown?.kind === 'color'}
+	<ColourHelper {value} fallback={shown.fallback} {label} {onTry} {onSet} {onCancel} />
+{:else if shown?.kind === 'number'}
+	<NumberHelper helper={shown} {value} {label} {onTry} {onSet} {onCancel} />
+{:else if def}
+	<ExpressionHelper {value} {def} {key} {words} {label} {judge} {onTry} {onSet} {onCancel} />
 {:else}
 	<span></span>
 {/if}

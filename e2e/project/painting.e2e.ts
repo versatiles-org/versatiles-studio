@@ -161,6 +161,25 @@ describe('setting paint in the property table', () => {
 		await expect($('input[data-key$="-opacity"]')).toHaveValue('["interpolate",["linear"],["zoom"],8,0.35,14,0.9]');
 	});
 
+	// #55: the filter is edited in the expression editor, which offers what the source's tiles hold -
+	// the real vocabulary, read from the real build, for this layer's own source layer.
+	it('offers the layer’s properties and the operators in the filter editor', async () => {
+		await colourCell();
+		const properties = $('select[aria-label^="Insert a property into Filter expression for"]');
+		await properties.waitForExist({ timeout: 10_000, timeoutMsg: 'the filter editor has no property list' });
+		const offered = await browser.execute(
+			(element: HTMLElement) =>
+				[...(element as HTMLSelectElement).options].map((option) => option.value).filter(Boolean),
+			await properties
+		);
+		expect(offered.length).toBeGreaterThan(0);
+		const operators = await browser.execute(
+			(element: HTMLElement) => [...(element as HTMLSelectElement).options].map((option) => option.value),
+			await $('select[aria-label^="Insert an operator into Filter expression for"]')
+		);
+		expect(operators).toEqual(expect.arrayContaining(['==', 'all', 'has', 'match']));
+	});
+
 	it('did all of it without recording a problem', async () => {
 		const problems = await invoke<{ message: string }[]>('diagnostics');
 		expect(problems.map((problem) => problem.message)).toEqual([]);

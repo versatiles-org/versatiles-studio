@@ -5,6 +5,7 @@
 	import Icon from '../../common/Icon.svelte';
 	import Note from '../../common/Note.svelte';
 	import PropertyHelper from './PropertyHelper.svelte';
+	import type { Words } from './operators';
 	import { addable, check, definitions, helperOf, read, rowsOf, write, type Definition } from './properties';
 
 	// A layer's paint properties, as a table of written values (#49, Q75).
@@ -26,6 +27,7 @@
 		spec = undefined,
 		own = undefined,
 		filled = null,
+		words = { keys: [], read: 'none', scanning: false },
 		onPreview,
 		onCommit
 	}: {
@@ -38,6 +40,8 @@
 		own?: Paint;
 		/** A value Studio fills in on this layer, if one (Q78). */
 		filled?: Filled | null;
+		/** What the layer's features hold, for the expression helper (#55). */
+		words?: Words;
 		/** Shows this paint on the map without recording it, or stops showing it (`null`). */
 		onPreview: (paint: Paint | null) => void;
 		/** Records this paint as the layer's own - one undo step. */
@@ -188,6 +192,10 @@
 		/>
 		<PropertyHelper
 			helper={helperOf(def)}
+			{def}
+			key={row.key}
+			{words}
+			judge={(value) => check(type, row.key, value)}
 			value={row.value}
 			label="{row.key} of {id}, from its values"
 			onTry={(value) => attempt(row.key, value)}

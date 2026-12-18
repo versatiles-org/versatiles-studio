@@ -7,6 +7,9 @@
 	import LayerRow from './LayerRow.svelte';
 	import { filledIn } from '../../map/style';
 	import Note from '../../common/Note.svelte';
+	import type { Vocabulary } from '../../state/vocabulary.svelte';
+	import { keysOf } from '../pipeline/expression';
+	import type { Words } from './operators';
 
 	// What the map paints, project-wide ([the layer stack](../../../../docs/layers.md)).
 	//
@@ -32,6 +35,7 @@
 		rows = [],
 		sources = {},
 		choosing = () => false,
+		vocabulary,
 		actions
 	}: {
 		/** Every drawn layer in paint order, from `Composed.rows`. */
@@ -43,6 +47,8 @@
 		>;
 		/** Whether this layer's colour is being chosen, in the panel beside the pane. */
 		choosing?: (source: string, layer: string) => boolean;
+		/** What a source's tiles hold, for the expression helper (#55) - see `vocabulary.svelte.ts`. */
+		vocabulary?: (graph: number, source: string) => Vocabulary;
 		actions: {
 			/** The eye on a group - a path within one source ([Q36] keeps it sparse). */
 			setHidden: (graph: number, path: string, hidden: boolean) => void;
@@ -57,6 +63,8 @@
 			select: (graph: number) => void;
 			/** Moves the rows `[from, to)` to the gap at `at` - the whole reorder, as one gesture. */
 			reorder: (range: Range, at: number) => void;
+			/** Reads a source's property values, which the expression helper offers. */
+			scan?: (graph: number, source: string) => void;
 		};
 	} = $props();
 
@@ -93,6 +101,20 @@
 		const spec = specOf(source, ownId);
 		const style = styleOf(source);
 		return spec && style ? filledIn(spec, style.layers, sources[source]?.overrides ?? {}) : null;
+	};
+
+	/** What a layer's features hold - its own source layer's properties - for the expression helper. */
+	const wordsOf = (source: string, ownId: string): Words | undefined => {
+		const graph = sources[source]?.graph;
+		if (graph === undefined || !vocabulary) return undefined;
+		const read = vocabulary(graph, source);
+		const layer = (specOf(source, ownId) as { 'source-layer'?: string } | undefined)?.['source-layer'] ?? null;
+		return {
+			keys: keysOf(read.layers, layer),
+			read: read.read,
+			scanning: read.scanning,
+			onScan: actions.scan ? () => actions.scan?.(graph, source) : undefined
+		};
 	};
 
 	/// Whether an eye covers this group: the path itself, one above it, or the source's own row -
@@ -142,6 +164,7 @@
 						spec={specOf(node.source, node.ownId)}
 						override={overrideOf(node.source, node.ownId)}
 						filled={filledOf(node.source, node.ownId)}
+						words={wordsOf(node.source, node.ownId)}
 						hiddenBy={node.hidden}
 						choosing={choosing(node.source, node.ownId)}
 						onColour={(swatch) => {

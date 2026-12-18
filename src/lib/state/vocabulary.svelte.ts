@@ -12,7 +12,7 @@
  */
 
 import type { LayerProperties } from '../ipc/commands';
-import { composition } from '../map/composition.svelte';
+import { preview } from './preview.svelte';
 import { scans } from './contents.svelte';
 import { workbench } from './workbench.svelte';
 
@@ -24,26 +24,41 @@ export interface Vocabulary {
 	scanning: boolean;
 }
 
+/**
+ * What one graph's tiles hold: its scan when that describes its last build, the build's probed keys
+ * otherwise. The Layers pane asks this of the source a layer belongs to, which need not be selected.
+ */
+function of(graph: number, name: string): Vocabulary {
+	const build = preview.built[name] ?? null;
+	const scan = scans.of(graph);
+	const scanning = scan.running ?? false;
+	const contents = scan.contents;
+	if (contents && !scans.stale(graph, build?.tileUrl ?? null) && contents.properties.length > 0) {
+		return { layers: contents.properties, read: contents.sampled ? 'sampled' : 'full', scanning };
+	}
+	const probed = (build?.layers ?? []).map((layer) => ({
+		layer: layer.name,
+		keys: layer.propertyKeys.map((key) => ({ key, features: 0, values: [], more: false }))
+	}));
+	return { layers: probed, read: 'none', scanning };
+}
+
 export const vocabulary = {
 	get current(): Vocabulary {
 		const selected = workbench.selected;
-		const build = composition.editedBuild;
-		const scan = selected ? scans.of(selected.id) : null;
-		const scanning = scan?.running ?? false;
-		const contents = scan?.contents;
-		if (selected && contents && !scans.stale(selected.id, build?.tileUrl ?? null) && contents.properties.length > 0) {
-			return { layers: contents.properties, read: contents.sampled ? 'sampled' : 'full', scanning };
-		}
-		const probed = (build?.layers ?? []).map((layer) => ({
-			layer: layer.name,
-			keys: layer.propertyKeys.map((key) => ({ key, features: 0, values: [], more: false }))
-		}));
-		return { layers: probed, read: 'none', scanning };
+		return selected ? of(selected.id, selected.name) : { layers: [], read: 'none', scanning: false };
 	},
 
-	/** Reads the selected source's layers - a sample, as the Analysis pane's first reading is. */
+	of,
+
+	/** Reads a graph's layers - a sample, as the Analysis pane's first reading is. */
+	scanOf(graph: number, name: string): void {
+		void scans.scan(graph, preview.built[name]?.tileUrl ?? null, false);
+	},
+
+	/** Reads the selected source's layers. */
 	scan(): void {
 		const selected = workbench.selected;
-		if (selected) void scans.scan(selected.id, composition.editedBuild?.tileUrl ?? null, false);
+		if (selected) this.scanOf(selected.id, selected.name);
 	}
 };
