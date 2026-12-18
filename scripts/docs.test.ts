@@ -256,7 +256,8 @@ describe('documentation size', () => {
 		// Raised for Q74, Tab following the platform rather than reaching every button on a Mac.
 		// Raised for Q73's WebDAV: how its password stays out of every URL.
 		// Raised for Q75, a layer's properties as a table from the style spec, and its three open questions.
-		'docs/decisions.md': 6950,
+		// Raised for Q77 and Q78, settled out of Q75's open questions.
+		'docs/decisions.md': 7050,
 		// Raised for Release 6, which records S10 as built and S11 as planned.
 		// Raised for S13, the kit everywhere, which names what every excluded surface had drifted to.
 		// Raised for Release 7, which plans S14: the pane's tables, the heat map and the tile dialog.

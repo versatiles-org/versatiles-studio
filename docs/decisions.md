@@ -30,17 +30,6 @@ need a `layout` beside them in the core, and symbols alone have 47. The table of
 [Q75](#q75---a-layers-properties-are-a-table-from-the-style-spec-with-helpers-by-type) could take them
 from the start, or prove itself on paint first.
 
-### Q77 - Live and recorded on Done, or one undo step per change
-
-The colour panel applies every change at once and records nothing until Done, so trying ten colours is
-one step back. A table of many properties may want each change to be a step of its own instead.
-
-### Q78 - What becomes of the rules that fill in values
-
-Choosing a colour raises the opacity to 0.8, contour heights take their line's colour, and an outline
-takes its area's colours. Once every property can be set, each rule either stays as a default that a
-value someone sets overrides, or goes.
-
 ---
 
 ## The application
@@ -449,10 +438,24 @@ per-zoom curve, an enum or a boolean its values, a property that varies by featu
 helper. They sit beside the field, as in the pipeline pane (C2), so a property the spec adds works
 without a change in Studio. The alternative, a control per property as #47 first asked for width and
 opacity, covers what someone thought of and stops there. A row says whether its value is the theme's
-or an override, with a reset of its own. Open:
-[Q76](#q76---do-layout-properties-enter-the-recipe-in-the-first-version),
-[Q77](#q77---live-and-recorded-on-done-or-one-undo-step-per-change),
-[Q78](#q78---what-becomes-of-the-rules-that-fill-in-values).
+or an override, with a reset of its own. Still open:
+[Q76](#q76---do-layout-properties-enter-the-recipe-in-the-first-version).
+
+### Q77 - A property change is one undo step
+
+**Live while it is dragged or typed, recorded once when it is committed** - a field confirmed, a helper's
+Use - which is how a slider already previews (D1). The table's properties have nothing to do with each
+other, so one ⌘Z takes back one of them. Recording on Done, as the colour panel does, lost: there a
+session is one choice tried ten ways, here it would undo changes nobody meant to group. The colour
+panel keeps its Done.
+
+### Q78 - Values Studio fills in stay, as defaults
+
+Contour heights take their line's colour, an outline takes its area's colours, and a faint layer
+coloured by value is raised to 0.8 opacity. **Each stays, and a value someone sets wins.** The table
+marks a value a rule filled in with where it came from, and the opacity the third rule writes is an
+override like any other, there to be changed. Dropping them would make every such layer wrong until
+it was fixed by hand.
 
 ## The interface
 
