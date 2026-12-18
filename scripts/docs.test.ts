@@ -197,7 +197,10 @@ describe('the decision log', () => {
 
 	it('files every decision under a chapter', () => {
 		const text = read('docs/decisions.md');
-		const before = text.slice(0, text.search(/^## (?!Open questions)/m));
+		// The open questions are a chapter too: a question is numbered there and moves once settled. The
+		// lookahead below only kept that heading from ending the preamble, so a numbered question in it
+		// still counted as "above every chapter" - unseen until the section first held one.
+		const before = text.slice(0, text.search(/^## /m));
 		expect(
 			[...before.matchAll(/^### Q\d+/gm)].map((match) => match[0]),
 			'this one is above every chapter'
@@ -252,7 +255,8 @@ describe('documentation size', () => {
 		// Raised for Q73, the file dialog of Studio's own, and why it signs in without passwords.
 		// Raised for Q74, Tab following the platform rather than reaching every button on a Mac.
 		// Raised for Q73's WebDAV: how its password stays out of every URL.
-		'docs/decisions.md': 6600,
+		// Raised for Q75, a layer's properties as a table from the style spec, and its three open questions.
+		'docs/decisions.md': 6950,
 		// Raised for Release 6, which records S10 as built and S11 as planned.
 		// Raised for S13, the kit everywhere, which names what every excluded surface had drifted to.
 		// Raised for Release 7, which plans S14: the pane's tables, the heat map and the tile dialog.

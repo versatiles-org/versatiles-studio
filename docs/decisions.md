@@ -21,7 +21,25 @@ the numbers are identities, not an order to read in. Evidence for upstream claim
 
 ## Open questions
 
-None. New questions get a `Q` number here, and move into the chapter they belong to once settled.
+New questions get a `Q` number here, and move into the chapter they belong to once settled.
+
+### Q76 - Do layout properties enter the recipe in the first version
+
+`LayerOverride` holds paint, filter and zoom range. `line-cap`, `text-size` or `symbol-placement`
+need a `layout` beside them in the core, and symbols alone have 47. The table of
+[Q75](#q75---a-layers-properties-are-a-table-from-the-style-spec-with-helpers-by-type) could take them
+from the start, or prove itself on paint first.
+
+### Q77 - Live and recorded on Done, or one undo step per change
+
+The colour panel applies every change at once and records nothing until Done, so trying ten colours is
+one step back. A table of many properties may want each change to be a step of its own instead.
+
+### Q78 - What becomes of the rules that fill in values
+
+Choosing a colour raises the opacity to 0.8, contour heights take their line's colour, and an outline
+takes its area's colours. Once every property can be set, each rule either stays as a default that a
+value someone sets overrides, or goes.
 
 ---
 
@@ -419,6 +437,22 @@ of the builder by name rather than kept as a table of v5's five, and **satellite
 imagery under a themed overlay, which the background control already says. Amends
 [Q36](#q36---the-core-owns-the-recipe)'s "preset" to a theme the core stores as a string, and
 [Q51](#q51---an-override-applies-on-every-basis) still holds - the inspector style takes overrides.
+
+### Q75 - A layer's properties are a table from the style spec, with helpers by type
+
+**Every property MapLibre has can be set on a layer**, in a table generated from
+`@maplibre/maplibre-gl-style-spec` for the layer's type: the properties with a value, the theme's or
+an override, and `+ property…` for the rest. The cell is the written value, checked by the spec's own
+validator, so whatever MapLibre accepts can be typed. **Helpers go by the spec's type, not by
+property**: a colour gets the picker with alpha, a number its range, a number that follows the zoom a
+per-zoom curve, an enum or a boolean its values, a property that varies by feature the by-value
+helper. They sit beside the field, as in the pipeline pane (C2), so a property the spec adds works
+without a change in Studio. The alternative, a control per property as #47 first asked for width and
+opacity, covers what someone thought of and stops there. A row says whether its value is the theme's
+or an override, with a reset of its own. Open:
+[Q76](#q76---do-layout-properties-enter-the-recipe-in-the-first-version),
+[Q77](#q77---live-and-recorded-on-done-or-one-undo-step-per-change),
+[Q78](#q78---what-becomes-of-the-rules-that-fill-in-values).
 
 ## The interface
 
