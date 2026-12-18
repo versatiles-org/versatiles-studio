@@ -71,6 +71,9 @@
 			}
 		],
 		"createUpdaterArtifacts": true,
+		"macOS": {
+			"signingIdentity": "-"
+		},
 		"linux": {
 			"deb": {
 				"desktopTemplate": "linux/main.desktop"
