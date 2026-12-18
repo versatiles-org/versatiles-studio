@@ -312,6 +312,19 @@ describe('a tile that never arrives', () => {
 		expect([tiles.rendering, tiles.queued]).toEqual([0, 0]);
 	});
 
+	// #46: with two sources on the map, the coordinate alone could not say which of them was slow.
+	it('names the source in what it says', async () => {
+		vi.stubGlobal('fetch', pending().fetch);
+
+		const first = ask(`${SCHEME}://127.0.0.1:1/tiles/elevation/0/0/0?v=2`);
+		await vi.advanceTimersByTimeAsync(DEADLINE + 1);
+		expect(String(await first)).toContain(`tile 0/0/0 of elevation took longer than ${DEADLINE} ms`);
+
+		expect(String(await ask(`${SCHEME}://127.0.0.1:1/tiles/elevation/0/0/0?v=2`))).toContain(
+			'tile 0/0/0 of elevation was given up on'
+		);
+	});
+
 	/**
 	 * **The second tile does not wait again.** MapLibre re-requests on every pan and a cancelled
 	 * request is not remembered upstream, so without this, sitting at a bad zoom burns the deadline

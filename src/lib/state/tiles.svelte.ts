@@ -275,6 +275,18 @@ class TileError extends Error {
  * into them, and a mechanism whose whole job is to describe a wait is worth being sure about
  * without having to sit and watch a map.
  */
+/**
+ * Which tile, of which source, for a message that has to say (#46).
+ *
+ * The coordinate alone was all a slow tile used to report, and with two sources on the map - the
+ * same container twice, in the case that raised it - the log could not say which of them was slow.
+ * The mount is in the URL already: the server serves each one at `/tiles/<mount>/z/x/y`.
+ */
+function tileOf(url: string, key: string): string {
+	const mount = /\/tiles\/([^/?]+)\//.exec(url)?.[1];
+	return mount ? `tile ${key} of ${decodeURIComponent(mount)}` : `tile ${key}`;
+}
+
 export const fetchTile: AddProtocolAction = async (params, controller) => {
 	const url = params.url.replace(`${SCHEME}://`, 'http://');
 	const coord = coordFromUrl(url);
@@ -294,7 +306,7 @@ export const fetchTile: AddProtocolAction = async (params, controller) => {
 	// tile whose neighbour has just proved it cannot arrive.
 	if (slow && key && coord && tooSlow.has(slow)) {
 		refused = { ...refused, [key]: coord };
-		throw new Error(`tile ${key} was given up on: this zoom takes longer than ${DEADLINE} ms to build`);
+		throw new Error(`${tileOf(url, key)} was given up on: this zoom takes longer than ${DEADLINE} ms to build`);
 	}
 
 	// **A retry is waiting, not failed.** A reload or an edit asks for a coordinate that was given up
@@ -348,7 +360,7 @@ export const fetchTile: AddProtocolAction = async (params, controller) => {
 		if (expired && key && coord && slow) {
 			tooSlow.add(slow);
 			refused = { ...refused, [key]: coord };
-			throw new Error(`tile ${key} took longer than ${DEADLINE} ms to build`, { cause: error });
+			throw new Error(`${tileOf(url, key)} took longer than ${DEADLINE} ms to build`, { cause: error });
 		}
 		throw error;
 	} finally {
