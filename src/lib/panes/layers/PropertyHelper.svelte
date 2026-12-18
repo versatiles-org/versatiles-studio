@@ -1,24 +1,32 @@
 <script lang="ts">
+	import ColourHelper from './ColourHelper.svelte';
 	import type { Helper } from './properties';
 
 	// The helper beside a property's field, by the spec's type (Q75).
 	//
 	// **Beside the field, never instead of it**, as in the pipeline pane (C2): the field holds the
 	// written value, which can be an expression no helper can show, and a helper only ever writes a
-	// plain value into it. What a helper sets is committed at once - one undo step, as Return is (Q77).
+	// plain value into it. What a helper sets is one undo step, as Return is (Q77): a select or a
+	// checkbox at once, a helper that is dragged when it closes, having shown each value meanwhile.
 
 	let {
 		helper,
 		value,
 		label,
-		onSet
+		onTry,
+		onSet,
+		onCancel
 	}: {
 		helper: Helper | null;
 		/** The property's value as the map has it: its own, the theme's, or nothing. */
 		value: unknown;
 		/** Named for a screen reader, since the control alone does not say which property it sets. */
 		label: string;
+		/** Shows a value on the map without recording it. */
+		onTry: (value: unknown) => void;
 		onSet: (value: unknown) => void;
+		/** Takes the map back to what is recorded. */
+		onCancel: () => void;
 	} = $props();
 
 	/** An expression, which none of these helpers can show - so they say so rather than guess. */
@@ -50,6 +58,8 @@
 		indeterminate={computed}
 		onchange={(event) => onSet(event.currentTarget.checked)}
 	/>
+{:else if helper?.kind === 'color'}
+	<ColourHelper {value} fallback={helper.fallback} {label} {onTry} {onSet} {onCancel} />
 {:else}
 	<span></span>
 {/if}

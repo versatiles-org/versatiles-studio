@@ -12,7 +12,7 @@
  * it, because the written form is what the style holds and what an expression can only be.
  */
 
-import { latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { Color, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { LayerSpecification } from 'maplibre-gl';
 import type { Filled } from '../../map/style';
 
@@ -117,7 +117,10 @@ export function write(value: unknown): string {
  * kind carries what it needs from the spec, so a property the spec adds gets the helper of its type
  * without a change here.
  */
-export type Helper = { kind: 'enum'; options: string[]; fallback?: string } | { kind: 'boolean'; fallback?: boolean };
+export type Helper =
+	| { kind: 'enum'; options: string[]; fallback?: string }
+	| { kind: 'boolean'; fallback?: boolean }
+	| { kind: 'color'; fallback?: string };
 
 export function helperOf(def: Definition | undefined): Helper | null {
 	if (!def) return null;
@@ -125,10 +128,40 @@ export function helperOf(def: Definition | undefined): Helper | null {
 		const options = Array.isArray(def.values) ? def.values.map(String) : Object.keys(def.values);
 		return { kind: 'enum', options, fallback: typeof def.default === 'string' ? def.default : undefined };
 	}
+	if (def.type === 'color') {
+		return { kind: 'color', fallback: typeof def.default === 'string' ? def.default : undefined };
+	}
 	if (def.type === 'boolean') {
 		return { kind: 'boolean', fallback: typeof def.default === 'boolean' ? def.default : undefined };
 	}
 	return null;
+}
+
+/**
+ * A written colour as a colour well and an opacity can show it, or `null` if it is not one.
+ *
+ * **MapLibre's own parser**, so every spelling the map accepts - `red`, `#f008`, `hsl(…)` - opens the
+ * helper on the colour it draws. `@versatiles/style`'s refuses names, which a theme may well use.
+ */
+export function colourOf(value: unknown): { hex: string; alpha: number } | null {
+	if (typeof value !== 'string') return null;
+	const color = Color.parse(value);
+	if (!color) return null;
+	// `toString` undoes the premultiplied alpha the parser stores: `rgba(255,0,0,0.5)`.
+	const parts = /rgba\(([\d.]+),([\d.]+),([\d.]+),([\d.]+)\)/.exec(color.toString());
+	if (!parts) return null;
+	const hex = parts
+		.slice(1, 4)
+		.map((part) => Math.round(Number(part)).toString(16).padStart(2, '0'))
+		.join('');
+	return { hex: `#${hex}`, alpha: Number(parts[4]) };
+}
+
+/** A colour as the field writes it: hex when opaque, `rgba()` when not - the spelling a person reads. */
+export function colourText(hex: string, alpha: number): string {
+	if (alpha >= 1) return hex.toLowerCase();
+	const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+	return `rgba(${r}, ${g}, ${b}, ${Math.round(alpha * 100) / 100})`;
 }
 
 /** The source a validated layer needs, by its type: none, imagery, elevation or vector tiles. */

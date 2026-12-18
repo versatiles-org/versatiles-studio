@@ -202,3 +202,50 @@ describe('the helpers beside a field (#52)', () => {
 		expect(screen.queryByLabelText('line-width of contours, from its values')).toBeNull();
 	});
 });
+
+describe('the colour helper (#50)', () => {
+	const swatch = () => screen.getByRole('button', { name: 'line-color of contours, from its values' });
+	const opacity = () => screen.getByLabelText('Opacity') as HTMLInputElement;
+
+	it('opens on the colour the layer has, and changes nothing by opening', async () => {
+		const { onPreview, onCommit } = draw();
+		await fireEvent.click(swatch());
+		expect((screen.getByLabelText('Colour') as HTMLInputElement).value).toBe('#8a6a4a');
+		expect(opacity().value).toBe('100');
+		await fireEvent.pointerDown(document.body);
+		expect(onPreview).not.toHaveBeenCalled();
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+
+	// Q77: fifty values while dragging, one step when it closes.
+	it('shows each opacity on the map, and records the last one when it closes', async () => {
+		const { onPreview, onCommit } = draw();
+		await fireEvent.click(swatch());
+		await fireEvent.input(opacity(), { target: { value: '60' } });
+		await fireEvent.input(opacity(), { target: { value: '50' } });
+		expect(onPreview).toHaveBeenLastCalledWith({ 'line-color': 'rgba(138, 106, 74, 0.5)' });
+		expect(onCommit).not.toHaveBeenCalled();
+		await fireEvent.pointerDown(document.body);
+		expect(onCommit).toHaveBeenCalledTimes(1);
+		expect(onCommit).toHaveBeenCalledWith({ 'line-color': 'rgba(138, 106, 74, 0.5)' });
+	});
+
+	it('takes the map back on Escape', async () => {
+		const { onPreview, onCommit } = draw();
+		await fireEvent.click(swatch());
+		await fireEvent.input(opacity(), { target: { value: '50' } });
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(onPreview).toHaveBeenLastCalledWith(null);
+		expect(onCommit).not.toHaveBeenCalled();
+		expect(screen.queryByLabelText('Opacity')).toBeNull();
+	});
+
+	it('round-trips a colour with alpha through the field', async () => {
+		const { onCommit } = draw({ 'line-color': 'rgba(0, 128, 255, 0.25)' });
+		await fireEvent.click(swatch());
+		expect(opacity().value).toBe('25');
+		await fireEvent.input(screen.getByLabelText('Colour'), { target: { value: '#ff0000' } });
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).toHaveBeenCalledWith({ 'line-color': 'rgba(255, 0, 0, 0.25)' });
+	});
+});

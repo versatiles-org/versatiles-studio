@@ -122,6 +122,20 @@
 		onCommit(next);
 	}
 
+	/** Shows a value a helper is trying, in the field and on the map, without recording it. */
+	function attempt(key: string, value: unknown) {
+		recorded ??= { ...own };
+		drafts = { ...drafts, [key]: write(value) };
+		onPreview(withValue(key, value));
+	}
+
+	/** Gives up what a helper was trying. */
+	function abandon(key: string) {
+		forget(key);
+		recorded = null;
+		onPreview(null);
+	}
+
 	function escape(event: KeyboardEvent, key: string) {
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
@@ -176,7 +190,9 @@
 			helper={helperOf(def)}
 			value={row.value}
 			label="{row.key} of {id}, from its values"
+			onTry={(value) => attempt(row.key, value)}
 			onSet={(value) => set(row.key, value)}
+			onCancel={() => abandon(row.key)}
 		/>
 		<!-- Always rendered, hidden where there is nothing to undo, as the row's own reset is. -->
 		<button

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
-import { addable, check, definitions, helperOf, read, rowsOf, write } from './properties';
+import { addable, check, colourOf, colourText, definitions, helperOf, read, rowsOf, write } from './properties';
 
 const contours = {
 	id: 'contours',
@@ -152,5 +152,35 @@ describe('the helper beside a field (Q75)', () => {
 
 	it('has none for a key the spec does not know', () => {
 		expect(helperOf(undefined)).toBeNull();
+	});
+});
+
+describe('a colour in the helper (#50)', () => {
+	it('reads every spelling MapLibre does, alpha apart', () => {
+		expect(colourOf('red')).toEqual({ hex: '#ff0000', alpha: 1 });
+		expect(colourOf('#ff000080')).toEqual({ hex: '#ff0000', alpha: 0.5019607843137255 });
+		expect(colourOf('rgba(0, 128, 255, 0.25)')).toEqual({ hex: '#0080ff', alpha: 0.25 });
+		expect(colourOf('hsl(120, 50%, 50%)')).toEqual({ hex: '#40bf40', alpha: 1 });
+	});
+
+	it('reads nothing from an expression or a word that is not a colour', () => {
+		expect(colourOf(['get', 'colour'])).toBeNull();
+		expect(colourOf('nonsense')).toBeNull();
+	});
+
+	it('writes hex when opaque and rgba when not, and reads back what it wrote', () => {
+		expect(colourText('#FF0000', 1)).toBe('#ff0000');
+		expect(colourText('#0080ff', 0.25)).toBe('rgba(0, 128, 255, 0.25)');
+		for (const [hex, alpha] of [
+			['#123456', 1],
+			['#abcdef', 0.4]
+		] as const) {
+			expect(colourOf(colourText(hex, alpha))).toEqual({ hex, alpha });
+		}
+	});
+
+	it('is the helper of every colour property', () => {
+		expect(helperOf(definitions('line')['line-color'])).toEqual({ kind: 'color', fallback: '#000000' });
+		expect(helperOf(definitions('symbol')['text-halo-color'])).toMatchObject({ kind: 'color' });
 	});
 });
