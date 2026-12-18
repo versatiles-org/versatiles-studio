@@ -25,6 +25,8 @@ export interface Definition {
 	minimum?: number;
 	maximum?: number;
 	values?: Record<string, unknown> | unknown[];
+	/** Whether an expression may compute it, and from what: `zoom`, `feature`… */
+	expression?: { interpolated?: boolean; parameters?: string[] };
 }
 
 /** One row: a property with a value, and whose value it is. */
@@ -120,7 +122,8 @@ export function write(value: unknown): string {
 export type Helper =
 	| { kind: 'enum'; options: string[]; fallback?: string }
 	| { kind: 'boolean'; fallback?: boolean }
-	| { kind: 'color'; fallback?: string };
+	| { kind: 'color'; fallback?: string }
+	| { kind: 'number'; minimum?: number; maximum?: number; byZoom: boolean; units?: string; fallback?: number };
 
 export function helperOf(def: Definition | undefined): Helper | null {
 	if (!def) return null;
@@ -130,6 +133,17 @@ export function helperOf(def: Definition | undefined): Helper | null {
 	}
 	if (def.type === 'color') {
 		return { kind: 'color', fallback: typeof def.default === 'string' ? def.default : undefined };
+	}
+	if (def.type === 'number') {
+		return {
+			kind: 'number',
+			minimum: def.minimum,
+			maximum: def.maximum,
+			// A curve only where the spec says the value may follow the zoom and be interpolated along it.
+			byZoom: def.expression?.interpolated === true && (def.expression.parameters ?? []).includes('zoom'),
+			units: def.units,
+			fallback: typeof def.default === 'number' ? def.default : undefined
+		};
 	}
 	if (def.type === 'boolean') {
 		return { kind: 'boolean', fallback: typeof def.default === 'boolean' ? def.default : undefined };

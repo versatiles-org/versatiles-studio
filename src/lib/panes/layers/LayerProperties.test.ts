@@ -198,8 +198,9 @@ describe('the helpers beside a field (#52)', () => {
 	});
 
 	it('offers none where the written value is all there is', () => {
-		draw();
-		expect(screen.queryByLabelText('line-width of contours, from its values')).toBeNull();
+		draw({ 'line-dasharray': [2, 1] });
+		expect(field('line-dasharray').value).toBe('[2,1]');
+		expect(screen.queryByLabelText('line-dasharray of contours, from its values')).toBeNull();
 	});
 });
 
@@ -247,5 +248,59 @@ describe('the colour helper (#50)', () => {
 		await fireEvent.input(screen.getByLabelText('Colour'), { target: { value: '#ff0000' } });
 		await fireEvent.keyDown(window, { key: 'Enter' });
 		expect(onCommit).toHaveBeenCalledWith({ 'line-color': 'rgba(255, 0, 0, 0.25)' });
+	});
+});
+
+describe('the number helper (#51)', () => {
+	const open = () => fireEvent.click(screen.getByRole('button', { name: 'line-width of contours, from its values' }));
+
+	it('sets one number with the slider, recorded when it closes', async () => {
+		const { onPreview, onCommit } = draw({ 'line-width': 2 });
+		await open();
+		const slider = screen.getByLabelText('Value') as HTMLInputElement;
+		expect(slider.value).toBe('2');
+		await fireEvent.input(slider, { target: { value: '3.5' } });
+		expect(onPreview).toHaveBeenLastCalledWith({ 'line-width': 3.5 });
+		expect(onCommit).not.toHaveBeenCalled();
+		await fireEvent.pointerDown(document.body);
+		expect(onCommit).toHaveBeenCalledTimes(1);
+		expect(onCommit).toHaveBeenCalledWith({ 'line-width': 3.5 });
+	});
+
+	it('sets a curve over the zoom as an interpolate expression', async () => {
+		const { onCommit } = draw({ 'line-width': 2 });
+		await open();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Per zoom' }));
+		await fireEvent.input(screen.getByLabelText('Value at stop 2'), { target: { value: '6' } });
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).toHaveBeenCalledWith({ 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2, 14, 6] });
+	});
+
+	it('opens a curve it wrote on its stops', async () => {
+		draw({ 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 5, 0.5, 12, 3] });
+		await open();
+		expect(screen.getByRole('tab', { name: 'Per zoom' }).getAttribute('aria-selected')).toBe('true');
+		expect((screen.getByLabelText('Zoom of stop 2') as HTMLInputElement).value).toBe('12');
+		expect((screen.getByLabelText('Base of the curve') as HTMLInputElement).value).toBe('1.5');
+	});
+
+	// The theme's width is a `case` by contour class: not a curve, and opening must not touch it.
+	it('leaves an expression it did not write as it is', async () => {
+		const { onPreview, onCommit } = draw();
+		await open();
+		expect(screen.getByText(/an expression this cannot show/)).toBeTruthy();
+		await fireEvent.pointerDown(document.body);
+		expect(onPreview).not.toHaveBeenCalled();
+		expect(onCommit).not.toHaveBeenCalled();
+		expect(field('line-width').value).toBe('["case",["get","major"],1.3,0.6]');
+	});
+
+	it('takes the map back on Escape', async () => {
+		const { onPreview, onCommit } = draw({ 'line-width': 2 });
+		await open();
+		await fireEvent.input(screen.getByLabelText('Value'), { target: { value: '5' } });
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(onPreview).toHaveBeenLastCalledWith(null);
+		expect(onCommit).not.toHaveBeenCalled();
 	});
 });

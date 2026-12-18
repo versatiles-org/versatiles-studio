@@ -38,7 +38,7 @@ lib/shell/            the frame and its bar: AppShell · BetaRibbon · Sidebar �
 lib/panes/sources/    SourcesPane · SourcesSection - which graphs there are and which are drawn; order is the Layers pane's (Q50, Q62)
 lib/panes/pipeline/   PipelinePane · PipelineSection and its parts: GraphList · NodeChain · NodeCard · NodeArgument · VplEditor · CropSection · ExportDialog
 lib/panes/style/      StylePane · StyleSection
-lib/panes/layers/     LayersPane · LayersSection · LayerRow · LayerProperties · PropertyHelper · ColourHelper - a layer's paint as a table from the style spec, with helpers by type (Q75)
+lib/panes/layers/     LayersPane · LayersSection · LayerRow · LayerProperties · PropertyHelper · ColourHelper · NumberHelper · HelperPopover - a layer's paint as a table from the style spec, with helpers by type (Q75)
 lib/panes/project/    CopyDialog
 lib/panes/inspector/  Inspector · InspectorSection
 lib/panes/analysis/   Analysis · AnalysisSection · LayerShares · SpecChecks - what the selected source weighs (S14, Q72)

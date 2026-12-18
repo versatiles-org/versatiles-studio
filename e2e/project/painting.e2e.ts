@@ -40,6 +40,33 @@ async function colourCell() {
 	return table.$('input[data-key$="-color"]');
 }
 
+/** Presses a key as the browser would deliver it to the window, where a helper's panel listens. */
+async function press(key: 'Enter' | 'Escape'): Promise<void> {
+	await browser.execute(
+		(name: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })),
+		key
+	);
+}
+
+/** Sets a number field in a helper's panel, as typing would: `input` only, which is what it listens to. */
+async function type(field: ChainablePromiseElement, value: string): Promise<void> {
+	await browser.execute(
+		(element: HTMLElement, text: string) => {
+			(element as HTMLInputElement).value = text;
+			element.dispatchEvent(new Event('input', { bubbles: true }));
+		},
+		await field,
+		value
+	);
+}
+
+/** Opens the number helper beside the layer's opacity, on the curve. */
+async function opacityCurve(): Promise<void> {
+	await colourCell();
+	await $('button.icon[aria-label*="-opacity of"]').click();
+	await $('[role="tab"]=Per zoom').click();
+}
+
 /**
  * Types a value into a cell, then presses Return or Escape - as the events the browser would send.
  *
@@ -107,6 +134,31 @@ describe('setting paint in the property table', () => {
 
 		expect(Object.values((await recordedPaint()) ?? {})).toEqual([RED]);
 		await expect(await colourCell()).toHaveValue(RED);
+	});
+
+	// #51, through the real store: what the panel tries is not recorded until Return, and Escape
+	// takes the map back to what is.
+	it('records an opacity per zoom from the number helper', async () => {
+		await opacityCurve();
+		await type($('[aria-label="Value at stop 2"]'), '0.9');
+		await press('Enter');
+		const curve = (paint: Record<string, unknown> | undefined) =>
+			Object.values(paint ?? {}).find((value) => Array.isArray(value) && value[0] === 'interpolate');
+		await browser.waitUntil(async () => curve(await recordedPaint()) !== undefined, {
+			timeout: 10_000,
+			timeoutMsg: 'the recipe never recorded the curve'
+		});
+		expect(curve(await recordedPaint())).toEqual(['interpolate', ['linear'], ['zoom'], 8, 0.35, 14, 0.9]);
+	});
+
+	it('records nothing when the number helper is left with Escape', async () => {
+		const before = await recordedPaint();
+		await opacityCurve();
+		await type($('[aria-label="Value at stop 1"]'), '0.1');
+		await press('Escape');
+		await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5_000, timeoutMsg: 'the helper never closed' });
+		expect(await recordedPaint()).toEqual(before);
+		await expect($('input[data-key$="-opacity"]')).toHaveValue('["interpolate",["linear"],["zoom"],8,0.35,14,0.9]');
 	});
 
 	it('did all of it without recording a problem', async () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { place, type Placement } from '../../common/popup';
 	import { PURE } from '../../styles/tokens';
+	import HelperPopover from './HelperPopover.svelte';
 	import { colourOf, colourText } from './properties';
 
 	// The colour helper of the property table (#50): a swatch, and under it a colour well with an opacity.
@@ -8,9 +8,8 @@
 	// **An opacity of its own**, because the browser's colour well has none in every WebView Studio runs
 	// in, and a colour's alpha is half of why anyone opens this - a halo or a line half seen.
 	//
-	// **Tried while it is open, recorded when it closes** (Q77): dragging the opacity is fifty values,
-	// and fifty undo steps would make undo useless. Closing it - a click elsewhere, Return, a scroll -
-	// records the last one; Escape puts the map back.
+	// **Tried while it is open, recorded when it closes** (Q77), as every helper's panel is: see
+	// `HelperPopover`.
 
 	let {
 		value,
@@ -30,19 +29,17 @@
 	} = $props();
 
 	const shown = $derived(colourOf(value ?? fallback));
-	let open = $state<Placement | null>(null);
+	let open = $state(false);
 	/** What was chosen while open, `null` until something is. Opening alone changes nothing. */
 	let chosen = $state<{ hex: string; alpha: number } | null>(null);
 	let swatch = $state<HTMLButtonElement>();
-	let panel = $state<HTMLElement>();
 
 	// Black under an expression, as the spec's own default colour is: something the well can start from.
 	const current = $derived(chosen ?? shown ?? { hex: PURE.black, alpha: 1 });
 
 	function toggle() {
 		if (open) return close();
-		const rect = swatch!.getBoundingClientRect();
-		open = place(rect, { width: window.innerWidth, height: window.innerHeight }, 200);
+		open = true;
 		chosen = null;
 	}
 
@@ -54,36 +51,17 @@
 	/** Closes, recording what was chosen - or nothing, if nothing was. */
 	function close() {
 		if (chosen) onSet(colourText(chosen.hex, chosen.alpha));
-		open = null;
+		open = false;
 		chosen = null;
 	}
 
 	function cancel() {
 		if (chosen) onCancel();
-		open = null;
+		open = false;
 		chosen = null;
 		swatch?.focus();
 	}
-
-	function key(event: KeyboardEvent) {
-		if (!open) return;
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			cancel();
-		} else if (event.key === 'Enter') {
-			event.preventDefault();
-			close();
-		}
-	}
-
-	function outside(event: PointerEvent) {
-		if (!open) return;
-		const target = event.target as Node;
-		if (!panel?.contains(target) && !swatch?.contains(target)) close();
-	}
 </script>
-
-<svelte:window onkeydown={key} onpointerdown={outside} onscrollcapture={() => open && close()} />
 
 <button
 	bind:this={swatch}
@@ -92,22 +70,14 @@
 	class:empty={shown === null}
 	style:--colour={colourText(current.hex, current.alpha)}
 	aria-label={label}
-	aria-expanded={open !== null}
+	aria-expanded={open}
 	title={shown === null ? `${label} - an expression, or not a colour` : label}
 	onclick={toggle}
 ></button>
 
-{#if open}
-	<div
-		bind:this={panel}
-		class="panel popover"
-		role="dialog"
-		aria-label={label}
-		style:left="{open.left}px"
-		style:top={open.top === undefined ? undefined : `${open.top}px`}
-		style:bottom={open.bottom === undefined ? undefined : `${open.bottom}px`}
-	>
-		<label>
+{#if open && swatch}
+	<HelperPopover anchor={swatch} {label} onClose={close} onCancel={cancel}>
+		<label class="row">
 			<span>Colour</span>
 			<input
 				type="color"
@@ -115,7 +85,7 @@
 				oninput={(event) => pick({ hex: event.currentTarget.value, alpha: current.alpha })}
 			/>
 		</label>
-		<label>
+		<label class="row">
 			<span>Opacity</span>
 			<input
 				type="range"
@@ -126,7 +96,7 @@
 			/>
 			<output>{Math.round(current.alpha * 100)} %</output>
 		</label>
-	</div>
+	</HelperPopover>
 {/if}
 
 <style>
@@ -151,21 +121,10 @@
 		}
 	}
 
-	/* The face is the kit's `.popover`; this is where it sits and how it is laid out. */
-	.panel {
-		position: fixed;
-		z-index: 40;
+	.row {
 		display: grid;
-		gap: var(--space-2);
-		width: 12rem;
-		padding: var(--space-2);
-		font-size: var(--text-xs);
-
-		label {
-			display: grid;
-			grid-template-columns: var(--label-width) minmax(0, 1fr) auto;
-			align-items: center;
-			gap: var(--space-1);
-		}
+		grid-template-columns: var(--label-width) minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--space-1);
 	}
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ColourHelper from './ColourHelper.svelte';
+	import NumberHelper from './NumberHelper.svelte';
 	import type { Helper } from './properties';
 
 	// The helper beside a property's field, by the spec's type (Q75).
@@ -60,6 +61,8 @@
 	/>
 {:else if helper?.kind === 'color'}
 	<ColourHelper {value} fallback={helper.fallback} {label} {onTry} {onSet} {onCancel} />
+{:else if helper?.kind === 'number'}
+	<NumberHelper {helper} {value} {label} {onTry} {onSet} {onCancel} />
 {:else}
 	<span></span>
 {/if}

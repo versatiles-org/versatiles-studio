@@ -140,6 +140,36 @@ describe('every surface, photographed', () => {
 		if (funnels.length > 0) await funnels[0].click();
 	});
 
+	// The property table's helpers, open: a colour's well and opacity, a number's curve (#50, #51).
+	it('the property table and its helpers', async () => {
+		await openPane('Layers');
+		await $('input[placeholder="Filter layers…"]').setValue('debug_x');
+		const opener = $('button[aria-label^="Filter for"][aria-label$="debug_x"]');
+		await opener.waitForDisplayed({ timeout: 20_000, timeoutMsg: 'no debug_x layer in the Layers pane' });
+		if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click();
+		const table = $('[aria-label^="Paint properties of"]');
+		await table.waitForDisplayed({ timeout: 10_000, timeoutMsg: 'the property table never opened' });
+		// `nearest`: `center` scrolled the window itself, and the status bar with it.
+		await table.scrollIntoView({ block: 'nearest' });
+		await shot('11b-layers-property-table');
+		const swatch = table.$('button.swatch');
+		if (await swatch.isExisting()) {
+			await swatch.click();
+			await shot('11c-layers-colour-helper');
+			await escape();
+		}
+		const number = table.$('button.icon[aria-label$="from its values"]');
+		if (await number.isExisting()) {
+			await number.click();
+			const perZoom = $('[role="tab"]=Per zoom');
+			if (await perZoom.isExisting()) await perZoom.click();
+			await shot('11d-layers-number-curve');
+			await escape();
+		}
+		await opener.click();
+		await $('input[placeholder="Filter layers…"]').setValue('');
+	});
+
 	it('the export dialog', async () => {
 		await $('button=Export tiles…').click();
 		await $('button=Estimate size').waitForDisplayed({ timeout: 10_000, timeoutMsg: 'it never appeared' });

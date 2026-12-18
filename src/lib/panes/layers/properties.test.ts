@@ -184,3 +184,24 @@ describe('a colour in the helper (#50)', () => {
 		expect(helperOf(definitions('symbol')['text-halo-color'])).toMatchObject({ kind: 'color' });
 	});
 });
+
+describe('the number helper (#51)', () => {
+	it('knows a number’s range, and whether it may follow the zoom', () => {
+		expect(helperOf(definitions('line')['line-width'])).toEqual({
+			kind: 'number',
+			minimum: 0,
+			maximum: undefined,
+			byZoom: true,
+			units: 'pixels',
+			fallback: 1
+		});
+		expect(helperOf(definitions('line')['line-opacity'])).toMatchObject({ minimum: 0, maximum: 1, byZoom: true });
+	});
+
+	// Every paint number may follow the zoom today; the rule is the spec's, so it is tested as one.
+	it('offers no curve where the spec allows none', () => {
+		const fixed = { type: 'number', expression: { interpolated: false, parameters: ['zoom'] } };
+		expect(helperOf(fixed)).toMatchObject({ kind: 'number', byZoom: false });
+		expect(helperOf({ type: 'number' })).toMatchObject({ kind: 'number', byZoom: false });
+	});
+});
