@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
-import { addable, check, definitions, read, rowsOf, write } from './properties';
+import { addable, check, definitions, helperOf, read, rowsOf, write } from './properties';
 
 const contours = {
 	id: 'contours',
@@ -115,5 +115,42 @@ describe('checking a value', () => {
 		expect(check('raster', 'raster-opacity', 0.5)).toBeNull();
 		expect(check('hillshade', 'hillshade-exaggeration', 0.5)).toBeNull();
 		expect(check('symbol', 'text-color', 'red')).toBeNull();
+	});
+});
+
+describe('the helper beside a field (Q75)', () => {
+	it('offers an enum its values from the spec, with the default', () => {
+		expect(helperOf(definitions('line')['line-translate-anchor'])).toEqual({
+			kind: 'enum',
+			options: ['map', 'viewport'],
+			fallback: 'map'
+		});
+	});
+
+	it('offers a boolean a checkbox, with the default', () => {
+		expect(helperOf(definitions('fill')['fill-antialias'])).toEqual({ kind: 'boolean', fallback: true });
+	});
+
+	// By type, so every enum and boolean of every layer type has one - none of them listed here.
+	it('has one for every enum and boolean the spec has', () => {
+		for (const type of [
+			'background',
+			'fill',
+			'line',
+			'symbol',
+			'raster',
+			'circle',
+			'fill-extrusion',
+			'heatmap',
+			'hillshade'
+		]) {
+			for (const [key, def] of Object.entries(definitions(type))) {
+				if (def.type === 'enum' || def.type === 'boolean') expect(helperOf(def), key).not.toBeNull();
+			}
+		}
+	});
+
+	it('has none for a key the spec does not know', () => {
+		expect(helperOf(undefined)).toBeNull();
 	});
 });

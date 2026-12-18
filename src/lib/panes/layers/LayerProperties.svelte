@@ -4,7 +4,8 @@
 	import type { Filled } from '../../map/style';
 	import Icon from '../../common/Icon.svelte';
 	import Note from '../../common/Note.svelte';
-	import { addable, check, definitions, read, rowsOf, write, type Definition } from './properties';
+	import PropertyHelper from './PropertyHelper.svelte';
+	import { addable, check, definitions, helperOf, read, rowsOf, write, type Definition } from './properties';
 
 	// A layer's paint properties, as a table of written values (#49, Q75).
 	//
@@ -106,10 +107,15 @@
 		const verdict = judge(key, text);
 		// The note already says why, and the map keeps what is recorded.
 		if ('problem' in verdict) return onPreview(null);
+		set(key, verdict.value);
+	}
+
+	/** Records a value as the layer's own - from the field's Return, or from a helper - as one step. */
+	function set(key: string, value: unknown) {
 		forget(key);
 		added = added.filter((each) => each !== key);
 		if (problem?.key === key) problem = null;
-		const next = withValue(key, verdict.value);
+		const next = withValue(key, value);
 		const unchanged = JSON.stringify(next) === JSON.stringify(base);
 		recorded = null;
 		if (unchanged) return onPreview(null);
@@ -166,6 +172,12 @@
 			onchange={() => commit(row.key)}
 			onkeydown={(event) => escape(event, row.key)}
 		/>
+		<PropertyHelper
+			helper={helperOf(def)}
+			value={row.value}
+			label="{row.key} of {id}, from its values"
+			onSet={(value) => set(row.key, value)}
+		/>
 		<!-- Always rendered, hidden where there is nothing to undo, as the row's own reset is. -->
 		<button
 			type="button"
@@ -201,11 +213,12 @@
 {/if}
 
 <style>
-	/* The name on a line of its own, and the value under it the whole width with its reset beside it. A
-	   pane is about 260 px wide, and a name beside its value left an expression a dozen characters. */
+	/* The name on a line of its own, and the value under it the whole width with its helper and its
+	   reset beside it. A pane is about 260 px wide, and a name beside its value left an expression a
+	   dozen characters. */
 	.properties {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0 var(--space-1);
 		font-size: var(--text-xs);

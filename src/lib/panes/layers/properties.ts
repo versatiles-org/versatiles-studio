@@ -110,6 +110,27 @@ export function write(value: unknown): string {
 	return JSON.stringify(value);
 }
 
+/**
+ * Which helper sits beside a property's field, by the spec's type and never by the property (Q75).
+ *
+ * `null` where the written value is all there is - for now, everything but the types below. Each
+ * kind carries what it needs from the spec, so a property the spec adds gets the helper of its type
+ * without a change here.
+ */
+export type Helper = { kind: 'enum'; options: string[]; fallback?: string } | { kind: 'boolean'; fallback?: boolean };
+
+export function helperOf(def: Definition | undefined): Helper | null {
+	if (!def) return null;
+	if (def.type === 'enum' && def.values) {
+		const options = Array.isArray(def.values) ? def.values.map(String) : Object.keys(def.values);
+		return { kind: 'enum', options, fallback: typeof def.default === 'string' ? def.default : undefined };
+	}
+	if (def.type === 'boolean') {
+		return { kind: 'boolean', fallback: typeof def.default === 'boolean' ? def.default : undefined };
+	}
+	return null;
+}
+
 /** The source a validated layer needs, by its type: none, imagery, elevation or vector tiles. */
 function sourceFor(type: string): Record<string, unknown> | null {
 	const tiles = ['x/{z}/{x}/{y}'];

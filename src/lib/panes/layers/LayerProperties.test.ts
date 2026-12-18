@@ -154,3 +154,51 @@ describe('typing and committing (Q77)', () => {
 		expect(onCommit).not.toHaveBeenCalled();
 	});
 });
+
+describe('the helpers beside a field (#52)', () => {
+	const helper = (key: string) => screen.getByLabelText(`${key} of contours, from its values`);
+
+	it('sets an enum from the spec’s values, as one step', async () => {
+		const { onCommit } = draw({ 'line-translate-anchor': 'viewport' });
+		const select = helper('line-translate-anchor') as HTMLSelectElement;
+		expect(select.value).toBe('viewport');
+		expect([...select.options].map((option) => option.text)).toContain('map (default)');
+		await fireEvent.change(select, { target: { value: 'map' } });
+		expect(onCommit).toHaveBeenCalledWith({ 'line-translate-anchor': 'map' });
+	});
+
+	it('says an enum holds an expression rather than pretending it is an option', () => {
+		draw({ 'line-translate-anchor': ['get', 'anchor'] });
+		const select = helper('line-translate-anchor') as HTMLSelectElement;
+		expect(select.value).toBe('');
+		expect(select.selectedOptions[0]?.text).toBe('ƒ expression');
+	});
+
+	it('sets a boolean with a checkbox, starting from the default', async () => {
+		const onCommit = vi.fn();
+		const area = {
+			id: 'area',
+			type: 'fill',
+			source: 's',
+			'source-layer': 'l',
+			paint: {}
+		} as unknown as LayerSpecification;
+		render(LayerProperties, {
+			id: 'area',
+			type: 'fill',
+			spec: area,
+			own: { 'fill-antialias': true },
+			onPreview: vi.fn(),
+			onCommit
+		});
+		const box = screen.getByLabelText('fill-antialias of area, from its values') as HTMLInputElement;
+		expect(box.checked).toBe(true);
+		await fireEvent.click(box);
+		expect(onCommit).toHaveBeenCalledWith({ 'fill-antialias': false });
+	});
+
+	it('offers none where the written value is all there is', () => {
+		draw();
+		expect(screen.queryByLabelText('line-width of contours, from its values')).toBeNull();
+	});
+});
