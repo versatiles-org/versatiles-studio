@@ -45,6 +45,17 @@ describe('the rows of the table', () => {
 		expect(rows.at(-1)).toEqual({ key: 'line-colour', value: 'red', from: 'own' });
 	});
 
+	// Q78: a value Studio fills in is shown as one, and gives way to a value someone sets.
+	it('marks a value a rule filled in, and lets one someone set win', () => {
+		const filled = { key: 'line-color', value: ['match', ['get', 'kind'], 'a', 'red', 'blue'], follows: 'its area' };
+		expect(rowsOf('line', contours, undefined, filled)[0]).toEqual({ ...filled, from: 'rule' });
+		expect(rowsOf('line', contours, { 'line-color': 'red' }, filled)[0]).toEqual({
+			key: 'line-color',
+			value: 'red',
+			from: 'own'
+		});
+	});
+
 	it('offers to add only what has no value yet', () => {
 		const left = addable('line', contours, { 'line-opacity': 0.5 });
 		expect(left).toContain('line-dasharray');

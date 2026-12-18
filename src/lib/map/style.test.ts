@@ -4,6 +4,7 @@ import {
 	demEncoding,
 	deriveStyle,
 	drawsAnything,
+	filledIn,
 	hillshadePaint,
 	hillshadeStyle,
 	TERRAIN_SUFFIX,
@@ -260,6 +261,41 @@ describe('overrides on every basis the layer tree is offered on', () => {
 	it('still validates as a style once an override is on it', () => {
 		const { hidden } = hideFirstLayer('inspector', OWN_NAMES);
 		expect(validateStyleMin(hidden)).toEqual([]);
+	});
+});
+
+// Q78: the one rule the map draws by and the Layers pane marks by, so the two cannot disagree.
+describe('filledIn', () => {
+	const layer = (id: string, type: string, paint: object = {}) => ({ id, type, source: 's', paint }) as never;
+	const byValue = ['match', ['get', 'kind'], 'a', '#ff0000', '#0000ff'];
+	const area = layer('parcels', 'fill', { 'fill-color': byValue });
+	const edge = layer('parcels:edge', 'line');
+	const heights = layer('contours:labels', 'symbol');
+
+	it('gives contour heights the colour of their line, unless they have their own', () => {
+		const line = { contours: { paint: { 'line-color': '#ff0000' } } };
+		expect(filledIn(heights, [heights], line)).toEqual({
+			key: 'text-color',
+			value: '#ff0000',
+			follows: 'the colour of its contour lines'
+		});
+		expect(filledIn(heights, [heights], {})).toBeNull();
+		const own = { ...line, 'contours:labels': { paint: { 'text-color': '#00ff00' } } };
+		expect(filledIn(heights, [heights], own)).toBeNull();
+	});
+
+	it('gives an outline its area’s colours by value, unless it has its own', () => {
+		expect(filledIn(edge, [area, edge], {})).toEqual({
+			key: 'line-color',
+			value: byValue,
+			follows: 'the colours of its area'
+		});
+		expect(filledIn(edge, [layer('parcels', 'fill', { 'fill-color': '#ff0000' }), edge], {})).toBeNull();
+		expect(filledIn(edge, [area, edge], { 'parcels:edge': { paint: { 'line-color': '#00ff00' } } })).toBeNull();
+	});
+
+	it('fills in nothing on any other layer', () => {
+		expect(filledIn(area, [area, edge], {})).toBeNull();
 	});
 });
 

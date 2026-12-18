@@ -150,37 +150,56 @@ function byType(style: StyleSpecification, overrides: VectorAppearance['override
 	return out;
 }
 
-/**
- * A derived style whose heights are in the colour given to their contour lines.
- *
- * A label is read as part of the line it is on. One given a colour of its own keeps it.
- */
-function labelled(style: StyleSpecification, overrides: VectorAppearance['overrides']): StyleSpecification {
-	const paintOf = (id: string) => (overrides[id]?.paint ?? {}) as Record<string, unknown>;
-	const layers = style.layers.map((layer) => {
-		if (layer.type !== 'symbol' || !layer.id.endsWith(LABELS)) return layer;
-		const line = paintOf(layer.id.slice(0, -LABELS.length))['line-color'];
-		if (line === undefined || paintOf(layer.id)['text-color'] !== undefined) return layer;
-		return { ...layer, paint: { ...layer.paint, 'text-color': line } } as LayerSpecification;
-	});
-	return { ...style, layers };
+/** A value Studio fills in on a layer, and what it follows (Q78). */
+export interface Filled {
+	key: string;
+	value: unknown;
+	/** What the value is taken from, as the property table says it: "follows …". */
+	follows: string;
 }
 
 /**
- * A derived style whose outlines go with their areas, where those are coloured by a value (#44).
+ * The value a rule of Studio's fills in on this layer, if one does (Q78).
  *
- * An area and its outline are two layers in one colour. Five colours on the first and the old one on the
- * second is a net over the map - and over the features without a value, which are left out, the net is
- * all there is. In the area's own colours it is gone from both. One given a colour keeps it.
+ * **Two rules, one answer for the map and the table.** The map draws what this returns, and the Layers
+ * pane marks the same row as filled in, so the two cannot disagree about which value is whose. Each
+ * stays a default: a layer given the property itself keeps it.
+ *
+ * A contour line's heights take the line's colour, because a label is read as part of the line it is on.
+ *
+ * An area's outline takes the area's colours where those are by value (#44). An area and its outline are
+ * two layers in one colour; five colours on the first and the old one on the second is a net over the
+ * map, and over the features without a value - which are left out - the net is all there is.
+ *
+ * `layers` is the style as drawn, overrides applied, since an area's colours by value are an override.
  */
-function outlined(style: StyleSpecification, overrides: VectorAppearance['overrides']): StyleSpecification {
-	const colourOf = (id: string) => style.layers.find((layer) => layer.id === id && layer.type === 'fill')?.paint;
+export function filledIn(
+	layer: LayerSpecification,
+	layers: LayerSpecification[],
+	overrides: VectorAppearance['overrides']
+): Filled | null {
+	const paintOf = (id: string) => (overrides[id]?.paint ?? {}) as Record<string, unknown>;
+	if (layer.type === 'symbol' && layer.id.endsWith(LABELS)) {
+		const line = paintOf(layer.id.slice(0, -LABELS.length))['line-color'];
+		if (line === undefined || paintOf(layer.id)['text-color'] !== undefined) return null;
+		return { key: 'text-color', value: line, follows: 'the colour of its contour lines' };
+	}
+	if (layer.type === 'line' && layer.id.endsWith(EDGE)) {
+		const areaId = layer.id.slice(0, -EDGE.length);
+		const area = layers.find((each) => each.id === areaId && each.type === 'fill')?.paint as
+			Record<string, unknown> | undefined;
+		const colours = area?.['fill-color'];
+		if (!Array.isArray(colours) || paintOf(layer.id)['line-color'] !== undefined) return null;
+		return { key: 'line-color', value: colours, follows: 'the colours of its area' };
+	}
+	return null;
+}
+
+/** A derived style with the values Studio fills in ([`filledIn`]). */
+function filled(style: StyleSpecification, overrides: VectorAppearance['overrides']): StyleSpecification {
 	const layers = style.layers.map((layer) => {
-		if (layer.type !== 'line' || !layer.id.endsWith(EDGE)) return layer;
-		const area = (colourOf(layer.id.slice(0, -EDGE.length)) as Record<string, unknown> | undefined)?.['fill-color'];
-		const own = (overrides[layer.id]?.paint as Record<string, unknown> | undefined)?.['line-color'];
-		if (!Array.isArray(area) || own !== undefined) return layer;
-		return { ...layer, paint: { ...layer.paint, 'line-color': area } } as LayerSpecification;
+		const fill = filledIn(layer, style.layers, overrides);
+		return fill ? ({ ...layer, paint: { ...layer.paint, [fill.key]: fill.value } } as LayerSpecification) : layer;
 	});
 	return { ...style, layers };
 }
@@ -404,7 +423,7 @@ export function styleFor(
 		const drawn = deriveStyle(layers, sources, serverBaseUrl);
 		if (!drawn) return { style: null, basis: 'none' };
 		const changes = byType(drawn, overrides);
-		const style = labelled(outlined(withOverrides(drawn, changes), changes), changes);
+		const style = filled(withOverrides(drawn, changes), changes);
 		return { style: declaringEncoding(style, tileFormat), basis };
 	};
 

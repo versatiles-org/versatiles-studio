@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { LayerSpecification } from 'maplibre-gl';
+	import type { Filled } from '../../map/style';
 	import Icon from '../../common/Icon.svelte';
 	import Note from '../../common/Note.svelte';
 	import { addable, check, definitions, read, rowsOf, write, type Definition } from './properties';
@@ -23,6 +24,7 @@
 		type,
 		spec = undefined,
 		own = undefined,
+		filled = null,
 		onPreview,
 		onCommit
 	}: {
@@ -33,6 +35,8 @@
 		spec?: LayerSpecification;
 		/** The paint set on this layer, over the theme's. */
 		own?: Paint;
+		/** A value Studio fills in on this layer, if one (Q78). */
+		filled?: Filled | null;
 		/** Shows this paint on the map without recording it, or stops showing it (`null`). */
 		onPreview: (paint: Paint | null) => void;
 		/** Records this paint as the layer's own - one undo step. */
@@ -48,7 +52,7 @@
 	let table = $state<HTMLElement>();
 
 	const rows = $derived.by(() => {
-		const present = rowsOf(type, spec, own);
+		const present = rowsOf(type, spec, own, filled);
 		const fresh = added.filter((key) => !present.some((row) => row.key === key));
 		return [...present, ...fresh.map((key) => ({ key, value: undefined, from: 'new' as const }))];
 	});
@@ -133,11 +137,13 @@
 <div class="properties" bind:this={table} role="group" aria-label="Paint properties of {id}">
 	{#each rows as row (row.key)}
 		{@const def = defs[row.key]}
-		<span class="key truncate" class:unknown={!def} title={about(def)}>{row.key}</span>
+		<span class="key" class:unknown={!def} title={about(def)}>
+			{row.key}{#if row.from === 'rule'}<span class="follows"> · follows {row.follows}</span>{/if}
+		</span>
 		<input
 			type="text"
 			class="value"
-			class:theme={row.from === 'theme' && drafts[row.key] === undefined}
+			class:theme={row.from !== 'own' && drafts[row.key] === undefined}
 			data-key={row.key}
 			spellcheck="false"
 			aria-label="{row.key} of {id}"
@@ -196,8 +202,15 @@
 	.key {
 		grid-column: 1 / -1;
 		margin-top: var(--space-1);
+		/* Wrapped, not cut: what a filled-in value follows is the part worth reading. */
+		overflow-wrap: anywhere;
 		font-family: var(--font-mono);
 		color: var(--ink-2);
+
+		/* What a filled-in value follows: said once, beside the name, in the font of a sentence. */
+		.follows {
+			font-family: var(--font-ui);
+		}
 
 		/* A key the spec does not know does nothing on the map, which is worth seeing. */
 		&.unknown {

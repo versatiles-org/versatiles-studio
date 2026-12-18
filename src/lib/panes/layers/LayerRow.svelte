@@ -7,6 +7,7 @@
 	import { filterOf, format, isOverridden, parse } from './filter';
 	import Note from '../../common/Note.svelte';
 	import LayerProperties from './LayerProperties.svelte';
+	import type { Filled } from '../../map/style';
 
 	// One layer, with everything that can be said about it in a row (D3).
 	//
@@ -22,6 +23,7 @@
 		type,
 		spec = undefined,
 		override = {},
+		filled = null,
 		hiddenBy = null,
 		choosing = false,
 		onColour,
@@ -35,6 +37,8 @@
 		/** The layer as its own style has it, for reading what the override is changing. */
 		spec?: LayerSpecification;
 		override?: LayerOverride;
+		/** A value Studio fills in on this layer, if one (Q78). */
+		filled?: Filled | null;
 		/** The path of the closed eye above this layer, if there is one. */
 		hiddenBy?: string | null;
 		/** Whether this layer's colour is being chosen, in the panel the swatch opens. */
@@ -254,6 +258,7 @@
 			{type}
 			{spec}
 			own={override.paint as Record<string, unknown> | undefined}
+			{filled}
 			onPreview={onPreviewPaint}
 			onCommit={onCommitPaint}
 		/>

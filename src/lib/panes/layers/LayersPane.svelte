@@ -5,6 +5,7 @@
 	import { covers, tree, type Group, type Node } from './tree';
 	import { canMove, step, type Range } from './move';
 	import LayerRow from './LayerRow.svelte';
+	import { filledIn } from '../../map/style';
 	import Note from '../../common/Note.svelte';
 
 	// What the map paints, project-wide ([the layer stack](../../../../docs/layers.md)).
@@ -87,6 +88,12 @@
 	const styleOf = (source: string) => sources[source]?.style ?? null;
 	const specOf = (source: string, ownId: string) => styleOf(source)?.layers.find((layer) => layer.id === ownId);
 	const overrideOf = (source: string, ownId: string) => sources[source]?.overrides[ownId] ?? {};
+	/** The value Studio fills in on a layer, asked of the rule the map draws by (Q78). */
+	const filledOf = (source: string, ownId: string) => {
+		const spec = specOf(source, ownId);
+		const style = styleOf(source);
+		return spec && style ? filledIn(spec, style.layers, sources[source]?.overrides ?? {}) : null;
+	};
 
 	/// Whether an eye covers this group: the path itself, one above it, or the source's own row -
 	/// whose path is empty and whose eye hides everything the source draws without stopping its build
@@ -134,6 +141,7 @@
 						type={node.type}
 						spec={specOf(node.source, node.ownId)}
 						override={overrideOf(node.source, node.ownId)}
+						filled={filledOf(node.source, node.ownId)}
 						hiddenBy={node.hidden}
 						choosing={choosing(node.source, node.ownId)}
 						onColour={(swatch) => {

@@ -14,6 +14,7 @@
 
 import { latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { LayerSpecification } from 'maplibre-gl';
+import type { Filled } from '../../map/style';
 
 /** What the spec says about one property. Only the fields the table reads. */
 export interface Definition {
@@ -30,8 +31,12 @@ export interface Definition {
 export interface Row {
 	key: string;
 	value: unknown;
-	/** `own` is an override someone set; `theme` is what the layer's style already says. */
-	from: 'own' | 'theme';
+	/**
+	 * `own` is an override someone set; `theme` is what the layer's style already says; `rule` is a value
+	 * Studio fills in (Q78), with what it follows.
+	 */
+	from: 'own' | 'theme' | 'rule';
+	follows?: string;
 }
 
 type Paint = Record<string, unknown>;
@@ -44,11 +49,19 @@ export function definitions(type: string): Record<string, Definition> {
 /**
  * The properties that have a value, the layer's own first where both have one.
  *
+ * **A value a rule filled in is marked as one** (Q78): it sits in the style beside the theme's, and
+ * showing it as the theme's would hide that it changes when the value it follows does.
+ *
  * In the spec's order, which groups a property with its relatives - colour, opacity, width - rather than
  * scattering them alphabetically. A key the spec does not know (a typo carried in an old project) goes
  * last, so it can be seen and reset rather than silently dropped.
  */
-export function rowsOf(type: string, spec: LayerSpecification | undefined, own: Paint | undefined): Row[] {
+export function rowsOf(
+	type: string,
+	spec: LayerSpecification | undefined,
+	own: Paint | undefined,
+	filled: Filled | null = null
+): Row[] {
 	const theme = ((spec as { paint?: Paint } | undefined)?.paint ?? {}) as Paint;
 	const mine = own ?? {};
 	const known = Object.keys(definitions(type));
@@ -56,6 +69,7 @@ export function rowsOf(type: string, spec: LayerSpecification | undefined, own: 
 	const rows: Row[] = [];
 	for (const key of keys) {
 		if (key in mine) rows.push({ key, value: mine[key], from: 'own' });
+		else if (filled?.key === key) rows.push({ key, value: filled.value, from: 'rule', follows: filled.follows });
 		else if (key in theme) rows.push({ key, value: theme[key], from: 'theme' });
 	}
 	return rows;

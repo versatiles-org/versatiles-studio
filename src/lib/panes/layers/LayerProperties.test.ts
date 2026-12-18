@@ -60,6 +60,18 @@ describe('what the table shows', () => {
 	});
 });
 
+// Q78: a value a rule filled in says what it follows, and is shown as nobody's choice.
+it('marks a value Studio filled in, and what it follows', () => {
+	const onPreview = vi.fn();
+	const onCommit = vi.fn();
+	const filled = { key: 'line-color', value: '#ff0000', follows: 'the colours of its area' };
+	render(LayerProperties, { id: 'contours', type: 'line', spec: contours, filled, onPreview, onCommit });
+	expect(field('line-color').value).toBe('#ff0000');
+	expect(field('line-color').classList.contains('theme')).toBe(true);
+	expect(screen.getByText(/follows the colours of its area/)).toBeTruthy();
+	expect(screen.getByLabelText('Reset line-color of contours').getAttribute('aria-hidden')).toBe('true');
+});
+
 describe('typing and committing (Q77)', () => {
 	it('previews a value while it is typed, and records nothing', async () => {
 		const { onPreview, onCommit } = draw();
