@@ -148,19 +148,49 @@ input[type='number'] {
 }
 
 /*
+ * Studio is an application, not a page: its labels, headings, buttons and rows are not text to copy.
+ * A drag that started in the wrong place, or ⌘A outside a field, used to paint the whole window
+ * blue - every pane title and button caption at once - and nothing in that selection was worth
+ * copying.
+ *
+ * So nothing is selectable by default, and the text someone does copy opts back in: what they type,
+ * code and logs (the VPL text, a job's log, a problem's stack), the values in a list of facts, and
+ * the notes that name a path or say what went wrong. A component whose text is content rather than
+ * chrome - `Note`, `JsonTree` - opts in in its own block.
+ *
+ * Both spellings, because WKWebView still reads only the prefixed one.
+ */
+body {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+input,
+textarea,
+[contenteditable],
+pre,
+code,
+kbd,
+samp,
+dd {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/*
  * While a pane edge is being dragged.
  *
- * The whole document stops being selectable, because a pointer drag that started on the resizer
- * otherwise sweeps a text selection across whatever it passes over - which reads as text flickering
- * blue for a few frames. The cursor is held to `col-resize` for the same reason: the pointer is
- * captured by the handle, so the cursor should not change just because it is over the map.
- *
- * Only ever set while a drag is in flight. Making the shell permanently unselectable would be a
- * far worse trade - the VPL text and every path in the inspector are meant to be copyable.
+ * Nothing at all is selectable, not even the text that opts in above, because a pointer drag that
+ * started on the resizer otherwise sweeps a text selection across whatever it passes over - which
+ * reads as text flickering blue for a few frames. The cursor is held to `col-resize` for the same
+ * reason: the pointer is captured by the handle, so the cursor should not change just because it is
+ * over the map. Both are `!important` because a component that opts its text in (`Note`) outranks
+ * this selector.
  */
 body.resizing,
 body.resizing * {
-	user-select: none;
+	-webkit-user-select: none !important;
+	user-select: none !important;
 	cursor: col-resize !important;
 }
 

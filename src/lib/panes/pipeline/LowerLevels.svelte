@@ -62,6 +62,5 @@
 		line-height: 1.45;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
-		user-select: text;
 	}
 </style>

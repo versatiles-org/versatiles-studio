@@ -60,6 +60,9 @@
 		line-height: 1.45;
 		/* A note can name a long path, and it must break rather than widen the pane. */
 		overflow-wrap: anywhere;
+		/* The path, or the error, is what someone copies out of it - the shell is not selectable. */
+		-webkit-user-select: text;
+		user-select: text;
 	}
 
 	.empty,

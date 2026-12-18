@@ -81,6 +81,14 @@
 		line-height: 1.55;
 	}
 
+	/* A property's name and value are content - a feature's tags, a TileJSON field - and someone
+	   copies them. The fold's own label is a control, so it stays unselectable like the shell. */
+	li > .key,
+	.val {
+		-webkit-user-select: text;
+		user-select: text;
+	}
+
 	.key {
 		color: var(--ink-2);
 
