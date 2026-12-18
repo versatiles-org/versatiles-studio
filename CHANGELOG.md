@@ -3,6 +3,36 @@
 What changed in each release. Written for someone deciding whether
 to update, not for the next developer - the commit log is that.
 
+## v0.10.1 - 2026-12-18
+
+### Features
+
+- mark a paint value Studio fills in with what it follows, from the rule the map draws by (#49)
+- set any paint property of a layer in a table built from the style spec, checked by its validator (#49)
+
+### Fixes
+
+- sign the whole macOS app ad-hoc, so macOS no longer calls a downloaded copy damaged
+- open the file Studio was launched with on macOS instead of aborting before setup
+- record a typed paint value, measured against the recorded paint and not the preview (#49)
+- name the source in a slow tile's message, so a log with two sources says which was slow (#46)
+- keep the camera when a newly opened source already covers the view, closes #45
+- stop text selection from spreading over the whole window, keeping it for fields, code, notes, facts and feature properties
+
+### Documentation
+
+- record a property change as one undo step (Q77) and keep the values Studio fills in as defaults (Q78) (#49)
+- set any style property from a table built from the style spec, with helpers by type (Q75), and its three open questions
+- link VPL operations to the new reference at versatiles.org/versatiles-rs/vpl
+
+### Tests
+
+- set a paint value in the property table, and keep it through a save and a reopen (#49)
+
+### Chores
+
+- update versatiles to 5.18.1, the style spec to 27.6.0 and compatible dependencies
+
 ## v0.10.0 - 2026-12-14
 
 ### Features
