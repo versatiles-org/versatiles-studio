@@ -68,6 +68,29 @@ for (const scheme of ['light', 'dark'] as const) {
 	});
 }
 
+// #49: a layer opened shows its filter and its paint, every property with a value, the theme's quieter.
+for (const scheme of ['light', 'dark'] as const) {
+	test(`photographs a layer's paint table, ${scheme}`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		const core = await openWorkbench(page);
+		const header = page.getByRole('button', { name: /^Layers\b/i });
+		if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+		// Searching opens every group that holds a match, which is the way to one layer in 253.
+		await page.getByRole('textbox', { name: 'Filter layers' }).fill('water-river');
+		const opener = page.getByRole('button', { name: /^Filter for water-river/ }).first();
+		await opener.click();
+		const table = page.getByRole('group', { name: /^Paint properties of / });
+		await expect(table).toBeVisible();
+		await expect(table.getByRole('textbox').first()).toHaveClass(/theme/);
+		await table.scrollIntoViewIfNeeded();
+		await page
+			.locator('.sidebar')
+			.first()
+			.screenshot({ path: `${SHOTS}/layer-properties-${scheme}.png` });
+		expectAllAnswered(core);
+	});
+}
+
 // The button is at the end of the numbers, so it may only stay put if they never change width - and
 // its note has to be seen, which a readout that clips its overflow would prevent.
 test('copies the map location from a button that does not move', async ({ page }) => {

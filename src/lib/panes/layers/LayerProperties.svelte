@@ -1,0 +1,233 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import type { LayerSpecification } from 'maplibre-gl';
+	import Icon from '../../common/Icon.svelte';
+	import Note from '../../common/Note.svelte';
+	import { addable, check, definitions, read, rowsOf, write, type Definition } from './properties';
+
+	// A layer's paint properties, as a table of written values (#49, Q75).
+	//
+	// **Every property the spec has, not the ones we thought of.** The rows are what has a value - the
+	// theme's, or one set here - and `+ property…` offers the rest of the spec for this layer type. The
+	// cell is the written value, as an argument is in the pipeline pane; helpers for colours, numbers and
+	// expressions will sit beside it (#50-#55) without replacing it.
+	//
+	// **Live while typed, one step when committed** (Q77): each keystroke that makes a value MapLibre
+	// would draw is shown on the map through the store's preview, and Enter or leaving the field records
+	// it as one undo step. Escape takes the map back to what is recorded.
+
+	type Paint = Record<string, unknown>;
+
+	let {
+		id,
+		type,
+		spec = undefined,
+		own = undefined,
+		onPreview,
+		onCommit
+	}: {
+		/** The layer's id, for naming its fields to a screen reader. */
+		id: string;
+		type: string;
+		/** The layer as its own style has it: where the theme's values are read. */
+		spec?: LayerSpecification;
+		/** The paint set on this layer, over the theme's. */
+		own?: Paint;
+		/** Shows this paint on the map without recording it, or stops showing it (`null`). */
+		onPreview: (paint: Paint | null) => void;
+		/** Records this paint as the layer's own - one undo step. */
+		onCommit: (paint: Paint) => void;
+	} = $props();
+
+	const defs = $derived(definitions(type));
+	/** Text being typed, by property. A property absent here shows what is recorded. */
+	let drafts = $state<Record<string, string>>({});
+	/** Properties added from the list that have no value yet. */
+	let added = $state<string[]>([]);
+	let problem = $state<{ key: string; text: string } | null>(null);
+	let table = $state<HTMLElement>();
+
+	const rows = $derived.by(() => {
+		const present = rowsOf(type, spec, own);
+		const fresh = added.filter((key) => !present.some((row) => row.key === key));
+		return [...present, ...fresh.map((key) => ({ key, value: undefined, from: 'new' as const }))];
+	});
+	const choices = $derived(addable(type, spec, own).filter((key) => !added.includes(key)));
+
+	/** What a property's text means: a value to draw, one to leave to the theme, or why neither. */
+	function judge(key: string, text: string): { value: unknown } | { problem: string } {
+		const result = read(text);
+		if (!result.ok) return { problem: result.problem };
+		if (result.value === undefined) return { value: undefined };
+		const refused = check(type, key, result.value);
+		return refused === null ? { value: result.value } : { problem: refused };
+	}
+
+	function withValue(key: string, value: unknown): Paint {
+		const next = { ...own };
+		if (value === undefined) delete next[key];
+		else next[key] = value;
+		return next;
+	}
+
+	function typed(key: string, text: string) {
+		drafts = { ...drafts, [key]: text };
+		const verdict = judge(key, text);
+		if ('problem' in verdict) {
+			problem = { key, text: verdict.problem };
+			onPreview(null);
+			return;
+		}
+		problem = null;
+		onPreview(withValue(key, verdict.value));
+	}
+
+	function forget(key: string) {
+		const { [key]: _gone, ...rest } = drafts;
+		drafts = rest;
+	}
+
+	function commit(key: string) {
+		const text = drafts[key];
+		if (text === undefined) return;
+		const verdict = judge(key, text);
+		// The note already says why, and the map keeps what is recorded.
+		if ('problem' in verdict) return onPreview(null);
+		forget(key);
+		added = added.filter((each) => each !== key);
+		if (problem?.key === key) problem = null;
+		const next = withValue(key, verdict.value);
+		if (JSON.stringify(next) === JSON.stringify(own ?? {})) return onPreview(null);
+		onCommit(next);
+	}
+
+	function escape(event: KeyboardEvent, key: string) {
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		forget(key);
+		if (problem?.key === key) problem = null;
+		onPreview(null);
+	}
+
+	function reset(key: string) {
+		forget(key);
+		if (problem?.key === key) problem = null;
+		onCommit(withValue(key, undefined));
+	}
+
+	async function add(key: string) {
+		if (!key) return;
+		added = [...added, key];
+		drafts = { ...drafts, [key]: '' };
+		await tick();
+		table?.querySelector<HTMLInputElement>(`input[data-key="${CSS.escape(key)}"]`)?.focus();
+	}
+
+	/** What a property is, for the tooltip on its name: the spec's own words and unit. */
+	function about(def: Definition | undefined): string {
+		if (!def) return 'Not a property of this layer type - MapLibre ignores it.';
+		return [def.doc, def.units ? `In ${def.units}.` : ''].filter(Boolean).join(' ');
+	}
+</script>
+
+<div class="properties" bind:this={table} role="group" aria-label="Paint properties of {id}">
+	{#each rows as row (row.key)}
+		{@const def = defs[row.key]}
+		<span class="key truncate" class:unknown={!def} title={about(def)}>{row.key}</span>
+		<input
+			type="text"
+			class="value"
+			class:theme={row.from === 'theme' && drafts[row.key] === undefined}
+			data-key={row.key}
+			spellcheck="false"
+			aria-label="{row.key} of {id}"
+			aria-invalid={problem?.key === row.key}
+			placeholder={def?.default === undefined ? '' : write(def.default)}
+			value={drafts[row.key] ?? write(row.value)}
+			oninput={(event) => typed(row.key, event.currentTarget.value)}
+			onchange={() => commit(row.key)}
+			onkeydown={(event) => escape(event, row.key)}
+		/>
+		<!-- Always rendered, hidden where there is nothing to undo, as the row's own reset is. -->
+		<button
+			type="button"
+			class="icon"
+			class:idle={row.from !== 'own'}
+			tabindex={row.from === 'own' ? 0 : -1}
+			aria-hidden={row.from !== 'own'}
+			aria-label="Reset {row.key} of {id}"
+			title="Back to the style’s own {row.key}"
+			onclick={() => reset(row.key)}
+		>
+			<Icon name="undo" size="1em" />
+		</button>
+	{/each}
+</div>
+
+<div class="slot" style:--lines={2}>
+	{#if problem}
+		<Note live tone="problem">{problem.key}: {problem.text}</Note>
+	{/if}
+</div>
+
+{#if choices.length > 0}
+	<label class="more">
+		<span class="visually-hidden">Add a paint property to {id}</span>
+		<select value="" onchange={(event) => void add(event.currentTarget.value)}>
+			<option value="" disabled>+ property…</option>
+			{#each choices as key (key)}
+				<option value={key}>{key}</option>
+			{/each}
+		</select>
+	</label>
+{/if}
+
+<style>
+	/* The name on a line of its own, and the value under it the whole width with its reset beside it. A
+	   pane is about 260 px wide, and a name beside its value left an expression a dozen characters. */
+	.properties {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0 var(--space-1);
+		font-size: var(--text-xs);
+	}
+
+	.key {
+		grid-column: 1 / -1;
+		margin-top: var(--space-1);
+		font-family: var(--font-mono);
+		color: var(--ink-2);
+
+		/* A key the spec does not know does nothing on the map, which is worth seeing. */
+		&.unknown {
+			color: var(--error);
+			text-decoration: line-through;
+		}
+	}
+
+	.value {
+		min-width: 0;
+		padding: 0 var(--space-1);
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+
+		/* The theme's value, set by nobody here: readable, but quieter than one someone chose. */
+		&.theme {
+			color: var(--ink-2);
+		}
+
+		&[aria-invalid='true'] {
+			border-color: var(--error);
+		}
+	}
+
+	.idle {
+		visibility: hidden;
+	}
+
+	.more select {
+		padding: 0 var(--space-1);
+		font-size: var(--text-xs);
+	}
+</style>

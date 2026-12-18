@@ -6,6 +6,7 @@
 	import { colourOf, isExpression, paintedColour } from './paint';
 	import { filterOf, format, isOverridden, parse } from './filter';
 	import Note from '../../common/Note.svelte';
+	import LayerProperties from './LayerProperties.svelte';
 
 	// One layer, with everything that can be said about it in a row (D3).
 	//
@@ -24,7 +25,9 @@
 		hiddenBy = null,
 		choosing = false,
 		onColour,
-		onOverride
+		onOverride,
+		onPreviewPaint,
+		onCommitPaint
 	}: {
 		/** The layer's id in its own source's style, which is what an override is keyed on. */
 		id: string;
@@ -39,6 +42,10 @@
 		/** The swatch was pressed. It hands itself over, since the panel goes beside it. */
 		onColour: (swatch: HTMLElement) => void;
 		onOverride: (id: string, patch: LayerOverride) => void;
+		/** Shows other paint on the map without recording it, or stops (`null`) - the property table. */
+		onPreviewPaint: (paint: Record<string, unknown> | null) => void;
+		/** Records the layer's own paint as one undo step (Q77). */
+		onCommitPaint: (paint: Record<string, unknown>) => void;
 	} = $props();
 
 	const visible = $derived(override.visible !== false && hiddenBy === null);
@@ -184,9 +191,7 @@
 		class="icon funnel"
 		class:set={isOverridden(override)}
 		class:open={editing}
-		title={filterOf(spec, override) === null
-			? 'This layer has no filter - add one'
-			: 'Edit which features this layer draws'}
+		title="Edit this layer: which features it draws, and its paint properties"
 		aria-expanded={editing}
 		aria-label="Filter for {id}"
 		onclick={toggleFilter}
@@ -241,6 +246,17 @@
 				{/if}
 			</Note>
 		</div>
+
+		<!-- The layer's paint, every property the spec has for its type (#49). Under the filter, because the
+		     filter says what is drawn and the paint how. -->
+		<LayerProperties
+			{id}
+			{type}
+			{spec}
+			own={override.paint as Record<string, unknown> | undefined}
+			onPreview={onPreviewPaint}
+			onCommit={onCommitPaint}
+		/>
 	</div>
 {/if}
 

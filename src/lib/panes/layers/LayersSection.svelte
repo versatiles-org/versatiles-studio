@@ -29,6 +29,13 @@
 	actions={{
 		setHidden: (graph, path, hidden) => void style.setHidden(graph, path, hidden).then(() => workbench.refresh()),
 		setOverride: (graph, layer, patch) => void style.setLayerFor(graph, layer, patch),
+		previewPaint: (graph, source, layer, paint) =>
+			paint === null ? style.cancelPaint() : style.previewPaint({ graph, name: source, layer, paint }),
+		// Through the preview, so the map keeps the new paint while the core answers (`commitPaint`).
+		commitPaint: (graph, source, layer, paint) => {
+			style.previewPaint({ graph, name: source, layer, paint });
+			void style.commitPaint();
+		},
 		colour: (graph, source, layer, trigger) => void colouring.toggle({ graph, source, layer, trigger }),
 		select: (graph) => void workbench.select(graph),
 		reorder: (range, at) => void reorder(range, at)

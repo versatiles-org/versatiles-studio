@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { LayerSpecification } from 'maplibre-gl';
+import { addable, check, definitions, read, rowsOf, write } from './properties';
+
+const contours = {
+	id: 'contours',
+	type: 'line',
+	source: 's',
+	'source-layer': 'contour',
+	paint: { 'line-color': '#8a6a4a', 'line-width': ['case', ['get', 'major'], 1.3, 0.6] }
+} as unknown as LayerSpecification;
+
+describe('the properties of a layer type', () => {
+	// The point of building on the spec: every property is there without a list of ours.
+	it('come from the style spec', () => {
+		const line = definitions('line');
+		expect(Object.keys(line)).toEqual(expect.arrayContaining(['line-color', 'line-width', 'line-opacity']));
+		expect(line['line-width']).toMatchObject({ type: 'number', minimum: 0 });
+		expect(Object.keys(definitions('symbol'))).toContain('text-halo-color');
+	});
+
+	it('are none for a type the spec does not know', () => {
+		expect(definitions('nonsense')).toEqual({});
+	});
+});
+
+describe('the rows of the table', () => {
+	it('shows what the theme says, in the spec’s order', () => {
+		expect(rowsOf('line', contours, undefined)).toEqual([
+			{ key: 'line-color', value: '#8a6a4a', from: 'theme' },
+			{ key: 'line-width', value: ['case', ['get', 'major'], 1.3, 0.6], from: 'theme' }
+		]);
+	});
+
+	it('puts a value someone set in place of the theme’s', () => {
+		const rows = rowsOf('line', contours, { 'line-width': 0.5, 'line-opacity': 0.5 });
+		expect(rows).toContainEqual({ key: 'line-width', value: 0.5, from: 'own' });
+		expect(rows).toContainEqual({ key: 'line-opacity', value: 0.5, from: 'own' });
+		expect(rows.filter((row) => row.key === 'line-width')).toHaveLength(1);
+	});
+
+	// A typo carried in an old project: shown, so it can be reset, rather than dropped unseen.
+	it('keeps a key the spec does not know, at the end', () => {
+		const rows = rowsOf('line', contours, { 'line-colour': 'red' });
+		expect(rows.at(-1)).toEqual({ key: 'line-colour', value: 'red', from: 'own' });
+	});
+
+	it('offers to add only what has no value yet', () => {
+		const left = addable('line', contours, { 'line-opacity': 0.5 });
+		expect(left).toContain('line-dasharray');
+		expect(left).not.toContain('line-color');
+		expect(left).not.toContain('line-opacity');
+	});
+});
+
+describe('the text of a cell', () => {
+	it('reads a colour or a word without quotes', () => {
+		expect(read('#336699')).toEqual({ ok: true, value: '#336699' });
+		expect(read(' round ')).toEqual({ ok: true, value: 'round' });
+		expect(read('rgba(0, 0, 0, 0.5)')).toEqual({ ok: true, value: 'rgba(0, 0, 0, 0.5)' });
+	});
+
+	it('reads numbers, JSON words and expressions as JSON', () => {
+		expect(read('0.5')).toEqual({ ok: true, value: 0.5 });
+		expect(read('-1')).toEqual({ ok: true, value: -1 });
+		expect(read('true')).toEqual({ ok: true, value: true });
+		expect(read('["get", "name"]')).toEqual({ ok: true, value: ['get', 'name'] });
+	});
+
+	it('reads nothing as no value of the layer’s own', () => {
+		expect(read('  ')).toEqual({ ok: true, value: undefined });
+	});
+
+	it('says when JSON is broken', () => {
+		expect(read('["get", "name"')).toEqual({ ok: false, problem: 'This is not valid JSON.' });
+	});
+
+	// `write` is `read`'s inverse, so a value shown and committed unchanged is the same value.
+	it('writes a value so that reading it gives it back', () => {
+		for (const value of ['#336699', 'round', 0.5, true, ['get', 'name'], '2', 'true', ' padded']) {
+			expect(read(write(value))).toEqual({ ok: true, value });
+		}
+		expect(write('#336699')).toBe('#336699');
+		expect(write('2')).toBe('"2"');
+	});
+});
+
+describe('checking a value', () => {
+	it('accepts what MapLibre would draw, expressions included', () => {
+		expect(check('line', 'line-width', 2)).toBeNull();
+		expect(check('line', 'line-color', '#f008')).toBeNull();
+		expect(check('line', 'line-width', ['case', ['get', 'major'], 1.3, 0.6])).toBeNull();
+		expect(check('line', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 5, 0.2, 12, 1])).toBeNull();
+	});
+
+	it('says why it refuses one, without the path into the style', () => {
+		expect(check('line', 'line-width', 'x')).toBe('number expected, string found');
+		expect(check('line', 'line-width', -1)).toBe('-1 is less than the minimum value 0');
+	});
+
+	// Each type needs a source of its own kind, or the check would refuse the layer rather than the value.
+	it('checks every layer type against a source it can use', () => {
+		expect(check('background', 'background-color', 'red')).toBeNull();
+		expect(check('raster', 'raster-opacity', 0.5)).toBeNull();
+		expect(check('hillshade', 'hillshade-exaggeration', 0.5)).toBeNull();
+		expect(check('symbol', 'text-color', 'red')).toBeNull();
+	});
+});

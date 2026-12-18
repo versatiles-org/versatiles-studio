@@ -1,0 +1,127 @@
+/**
+ * A layer's paint properties as a table: which there are, what each holds, and whether a value is one
+ * MapLibre would draw (#49, Q75).
+ *
+ * **From the style spec, not from a list of ours.** `@maplibre/maplibre-gl-style-spec` describes every
+ * property of every layer type - its type, default, range and documentation - so a property the spec
+ * adds is in the table without a change here. A list kept in Studio would cover what someone thought of
+ * and stop there, which is what #47's two controls would have been.
+ *
+ * **The cell is the written value**, as an argument is in the pipeline pane: a number, a colour, a word,
+ * or an expression in JSON. Helpers for particular types sit beside it (#50-#55); none of them replaces
+ * it, because the written form is what the style holds and what an expression can only be.
+ */
+
+import { latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import type { LayerSpecification } from 'maplibre-gl';
+
+/** What the spec says about one property. Only the fields the table reads. */
+export interface Definition {
+	type: string;
+	default?: unknown;
+	doc?: string;
+	units?: string;
+	minimum?: number;
+	maximum?: number;
+	values?: Record<string, unknown> | unknown[];
+}
+
+/** One row: a property with a value, and whose value it is. */
+export interface Row {
+	key: string;
+	value: unknown;
+	/** `own` is an override someone set; `theme` is what the layer's style already says. */
+	from: 'own' | 'theme';
+}
+
+type Paint = Record<string, unknown>;
+
+/** Every paint property a layer of this type has, in the spec's own order. */
+export function definitions(type: string): Record<string, Definition> {
+	return ((latest as unknown as Record<string, unknown>)[`paint_${type}`] ?? {}) as Record<string, Definition>;
+}
+
+/**
+ * The properties that have a value, the layer's own first where both have one.
+ *
+ * In the spec's order, which groups a property with its relatives - colour, opacity, width - rather than
+ * scattering them alphabetically. A key the spec does not know (a typo carried in an old project) goes
+ * last, so it can be seen and reset rather than silently dropped.
+ */
+export function rowsOf(type: string, spec: LayerSpecification | undefined, own: Paint | undefined): Row[] {
+	const theme = ((spec as { paint?: Paint } | undefined)?.paint ?? {}) as Paint;
+	const mine = own ?? {};
+	const known = Object.keys(definitions(type));
+	const keys = [...known, ...Object.keys({ ...theme, ...mine }).filter((key) => !known.includes(key))];
+	const rows: Row[] = [];
+	for (const key of keys) {
+		if (key in mine) rows.push({ key, value: mine[key], from: 'own' });
+		else if (key in theme) rows.push({ key, value: theme[key], from: 'theme' });
+	}
+	return rows;
+}
+
+/** The properties that can still be added: those of the type with no value yet. */
+export function addable(type: string, spec: LayerSpecification | undefined, own: Paint | undefined): string[] {
+	const present = new Set(rowsOf(type, spec, own).map((row) => row.key));
+	return Object.keys(definitions(type)).filter((key) => !present.has(key));
+}
+
+/**
+ * Whether a cell's text is to be read as JSON rather than as a word.
+ *
+ * Most values are a colour or a word - `#336699`, `round`, `rgba(0,0,0,0.5)` - and asking for quotes
+ * round each would be a chore that adds nothing. So text is JSON only when it looks like it: an array,
+ * an object, a quoted string, a number, or one of JSON's three words.
+ */
+const looksLikeJson = (text: string) =>
+	/^[[{"]/.test(text) || /^-?\.?\d/.test(text) || /^(true|false|null)$/.test(text);
+
+/** What a cell's text means. Empty means no value of the layer's own, which falls back to the theme. */
+export function read(text: string): { ok: true; value: unknown } | { ok: false; problem: string } {
+	const trimmed = text.trim();
+	if (trimmed === '') return { ok: true, value: undefined };
+	if (!looksLikeJson(trimmed)) return { ok: true, value: trimmed };
+	try {
+		return { ok: true, value: JSON.parse(trimmed) };
+	} catch {
+		return { ok: false, problem: 'This is not valid JSON.' };
+	}
+}
+
+/** A value as the cell shows it: a word bare, anything else as JSON. The inverse of `read`. */
+export function write(value: unknown): string {
+	if (value === undefined) return '';
+	if (typeof value === 'string' && value.trim() === value && value !== '' && !looksLikeJson(value)) return value;
+	return JSON.stringify(value);
+}
+
+/** The source a validated layer needs, by its type: none, imagery, elevation or vector tiles. */
+function sourceFor(type: string): Record<string, unknown> | null {
+	const tiles = ['x/{z}/{x}/{y}'];
+	if (type === 'background') return null;
+	if (type === 'raster') return { type: 'raster', tiles };
+	if (type === 'hillshade' || type === 'color-relief') return { type: 'raster-dem', tiles };
+	return { type: 'vector', tiles };
+}
+
+/**
+ * Why MapLibre would refuse this value, or `null` if it would draw it.
+ *
+ * **The spec's own validator**, run over a style of one layer, so what it accepts is what the map
+ * accepts - expressions included, checked against the property's type. Its messages name where in the
+ * style the problem is; that prefix says nothing in a table that already shows the property, so it goes.
+ */
+export function check(type: string, key: string, value: unknown): string | null {
+	const source = sourceFor(type);
+	const layer: Record<string, unknown> = { id: 'checked', type, paint: { [key]: value } };
+	if (source) layer.source = 's';
+	if (source?.type === 'vector') layer['source-layer'] = 'l';
+	const errors = validateStyleMin({
+		version: 8,
+		sources: source ? { s: source } : {},
+		layers: [layer]
+	} as never);
+	if (errors.length === 0) return null;
+	return errors[0]!.message.replace(/^layers\[0\]\.paint\.[^:]*:\s*/, '');
+}

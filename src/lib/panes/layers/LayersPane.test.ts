@@ -26,7 +26,15 @@ const rowsOf = (source: string, hidden: (id: string) => string | null = () => nu
 	}));
 
 function draw(over: Partial<Parameters<typeof render>[1]> = {}) {
-	const actions = { setHidden: vi.fn(), setOverride: vi.fn(), colour: vi.fn(), select: vi.fn(), reorder: vi.fn() };
+	const actions = {
+		setHidden: vi.fn(),
+		setOverride: vi.fn(),
+		previewPaint: vi.fn(),
+		commitPaint: vi.fn(),
+		colour: vi.fn(),
+		select: vi.fn(),
+		reorder: vi.fn()
+	};
 	render(LayersPane, {
 		rows: rowsOf('osm'),
 		sources: { osm: { graph: 1, hidden: [], overrides: {}, style: own } },
@@ -48,7 +56,15 @@ describe('the stack it draws', () => {
 				osm: { graph: 1, hidden: [], overrides: {}, style: own },
 				data: { graph: 2, hidden: [], overrides: {}, style: null }
 			},
-			actions: { setHidden: vi.fn(), setOverride: vi.fn(), colour: vi.fn(), select: vi.fn(), reorder: vi.fn() }
+			actions: {
+				setHidden: vi.fn(),
+				setOverride: vi.fn(),
+				previewPaint: vi.fn(),
+				commitPaint: vi.fn(),
+				colour: vi.fn(),
+				select: vi.fn(),
+				reorder: vi.fn()
+			}
 		});
 		const labels = () => [...container.querySelectorAll('button.label')].map((button) => button.textContent?.trim());
 		expect(labels()).toEqual(['data', 'osm']);

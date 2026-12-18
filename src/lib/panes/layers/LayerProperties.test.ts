@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+
+/**
+ * The property table: what it shows, and when it previews and when it records (#49, Q77).
+ *
+ * Prop-driven, like the pane: the table is handed the layer and its own paint, and hands back a preview
+ * or a commit. Which of the two, and when, is the whole of Q77 - live while typed, one step when
+ * committed - so that is what these pin.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import type { LayerSpecification } from 'maplibre-gl';
+import LayerProperties from './LayerProperties.svelte';
+
+const contours = {
+	id: 'contours',
+	type: 'line',
+	source: 's',
+	'source-layer': 'contour',
+	paint: { 'line-color': '#8a6a4a', 'line-width': ['case', ['get', 'major'], 1.3, 0.6] }
+} as unknown as LayerSpecification;
+
+function draw(own?: Record<string, unknown>) {
+	const onPreview = vi.fn();
+	const onCommit = vi.fn();
+	render(LayerProperties, { id: 'contours', type: 'line', spec: contours, own, onPreview, onCommit });
+	return { onPreview, onCommit };
+}
+
+const field = (key: string) => screen.getByLabelText(`${key} of contours`) as HTMLInputElement;
+
+afterEach(cleanup);
+
+describe('what the table shows', () => {
+	it('lists the theme’s values, quieter than a value someone set', () => {
+		draw({ 'line-opacity': 0.5 });
+		expect(field('line-color').value).toBe('#8a6a4a');
+		expect(field('line-width').value).toBe('["case",["get","major"],1.3,0.6]');
+		expect(field('line-color').classList.contains('theme')).toBe(true);
+		expect(field('line-opacity').value).toBe('0.5');
+		expect(field('line-opacity').classList.contains('theme')).toBe(false);
+	});
+
+	it('offers every other paint property of the type', () => {
+		draw();
+		const options = [...screen.getByLabelText('Add a paint property to contours').querySelectorAll('option')];
+		const offered = options.map((option) => option.value);
+		expect(offered).toContain('line-opacity');
+		expect(offered).toContain('line-dasharray');
+		expect(offered).not.toContain('line-color');
+	});
+
+	it('resets only what someone set', () => {
+		draw({ 'line-opacity': 0.5 });
+		expect(screen.getByLabelText('Reset line-opacity of contours').getAttribute('aria-hidden')).toBe('false');
+		expect(
+			screen.getByLabelText('Reset line-color of contours', { selector: 'button' }).getAttribute('aria-hidden')
+		).toBe('true');
+	});
+});
+
+describe('typing and committing (Q77)', () => {
+	it('previews a value while it is typed, and records nothing', async () => {
+		const { onPreview, onCommit } = draw();
+		await fireEvent.input(field('line-color'), { target: { value: '#ff0000' } });
+		expect(onPreview).toHaveBeenLastCalledWith({ 'line-color': '#ff0000' });
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+
+	it('records the value once, when the field is committed', async () => {
+		const { onCommit } = draw({ 'line-opacity': 0.5 });
+		await fireEvent.input(field('line-color'), { target: { value: '#ff0000' } });
+		await fireEvent.change(field('line-color'));
+		expect(onCommit).toHaveBeenCalledTimes(1);
+		expect(onCommit).toHaveBeenCalledWith({ 'line-opacity': 0.5, 'line-color': '#ff0000' });
+	});
+
+	it('refuses what MapLibre would refuse, says why, and shows what is recorded', async () => {
+		const { onPreview, onCommit } = draw();
+		await fireEvent.input(field('line-color'), { target: { value: '12' } });
+		expect(onPreview).toHaveBeenLastCalledWith(null);
+		expect(screen.getByRole('alert').textContent).toContain('line-color: color expected, number found');
+		await fireEvent.change(field('line-color'));
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+
+	it('takes the map back on Escape', async () => {
+		const { onPreview, onCommit } = draw();
+		await fireEvent.input(field('line-color'), { target: { value: '#ff0000' } });
+		await fireEvent.keyDown(field('line-color'), { key: 'Escape' });
+		expect(onPreview).toHaveBeenLastCalledWith(null);
+		expect(field('line-color').value).toBe('#8a6a4a');
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+
+	// An empty field is no value of the layer's own, which leaves the property to the theme.
+	it('gives a property back to the theme when it is emptied, or reset', async () => {
+		const first = draw({ 'line-color': '#ff0000', 'line-opacity': 0.5 });
+		await fireEvent.input(field('line-color'), { target: { value: '' } });
+		await fireEvent.change(field('line-color'));
+		expect(first.onCommit).toHaveBeenLastCalledWith({ 'line-opacity': 0.5 });
+
+		cleanup();
+		const second = draw({ 'line-opacity': 0.5 });
+		await fireEvent.click(screen.getByLabelText('Reset line-opacity of contours'));
+		expect(second.onCommit).toHaveBeenLastCalledWith({});
+	});
+
+	it('adds a property from the list, as an empty row to fill in', async () => {
+		const { onCommit } = draw();
+		await fireEvent.change(screen.getByLabelText('Add a paint property to contours'), {
+			target: { value: 'line-opacity' }
+		});
+		expect(field('line-opacity').value).toBe('');
+		expect(field('line-opacity').placeholder).toBe('1');
+		await fireEvent.input(field('line-opacity'), { target: { value: '0.4' } });
+		await fireEvent.change(field('line-opacity'));
+		expect(onCommit).toHaveBeenCalledWith({ 'line-opacity': 0.4 });
+	});
+
+	// A field left without a change is not an undo step.
+	it('records nothing when a committed value is what was there', async () => {
+		const { onCommit } = draw({ 'line-opacity': 0.5 });
+		await fireEvent.input(field('line-opacity'), { target: { value: '0.5' } });
+		await fireEvent.change(field('line-opacity'));
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+});
