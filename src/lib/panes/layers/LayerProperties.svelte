@@ -50,13 +50,21 @@
 	let added = $state<string[]>([]);
 	let problem = $state<{ key: string; text: string } | null>(null);
 	let table = $state<HTMLElement>();
+	/**
+	 * The layer's paint as recorded when the edit under way began, `null` with none under way.
+	 *
+	 * **Not `own`**, which is what the map shows and so has the preview in it: measured against that, a
+	 * value committed was always the value already there, and Enter recorded nothing.
+	 */
+	let recorded = $state<Paint | null>(null);
+	const base = $derived(recorded ?? own ?? {});
 
 	const rows = $derived.by(() => {
-		const present = rowsOf(type, spec, own, filled);
+		const present = rowsOf(type, spec, base, filled);
 		const fresh = added.filter((key) => !present.some((row) => row.key === key));
 		return [...present, ...fresh.map((key) => ({ key, value: undefined, from: 'new' as const }))];
 	});
-	const choices = $derived(addable(type, spec, own).filter((key) => !added.includes(key)));
+	const choices = $derived(addable(type, spec, base).filter((key) => !added.includes(key)));
 
 	/** What a property's text means: a value to draw, one to leave to the theme, or why neither. */
 	function judge(key: string, text: string): { value: unknown } | { problem: string } {
@@ -68,13 +76,14 @@
 	}
 
 	function withValue(key: string, value: unknown): Paint {
-		const next = { ...own };
+		const next = { ...base };
 		if (value === undefined) delete next[key];
 		else next[key] = value;
 		return next;
 	}
 
 	function typed(key: string, text: string) {
+		recorded ??= { ...own };
 		drafts = { ...drafts, [key]: text };
 		const verdict = judge(key, text);
 		if ('problem' in verdict) {
@@ -101,7 +110,9 @@
 		added = added.filter((each) => each !== key);
 		if (problem?.key === key) problem = null;
 		const next = withValue(key, verdict.value);
-		if (JSON.stringify(next) === JSON.stringify(own ?? {})) return onPreview(null);
+		const unchanged = JSON.stringify(next) === JSON.stringify(base);
+		recorded = null;
+		if (unchanged) return onPreview(null);
 		onCommit(next);
 	}
 
@@ -109,6 +120,7 @@
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		forget(key);
+		recorded = null;
 		if (problem?.key === key) problem = null;
 		onPreview(null);
 	}

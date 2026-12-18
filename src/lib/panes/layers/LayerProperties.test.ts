@@ -131,6 +131,21 @@ describe('typing and committing (Q77)', () => {
 		expect(onCommit).toHaveBeenCalledWith({ 'line-opacity': 0.4 });
 	});
 
+	// What the app does: the preview comes back as the layer's own paint while it is typed. Measured
+	// against that, every commit looked unchanged and Enter recorded nothing.
+	it('records a value though the preview has come back as the layer’s paint', async () => {
+		const onCommit = vi.fn();
+		const props = { id: 'contours', type: 'line', spec: contours, own: { 'line-opacity': 0.5 }, onCommit };
+		const view = render(LayerProperties, {
+			...props,
+			onPreview: (paint: Record<string, unknown> | null) => void view.rerender({ own: paint ?? props.own })
+		});
+		await fireEvent.input(field('line-color'), { target: { value: '#ff0000' } });
+		expect(field('line-color').value).toBe('#ff0000');
+		await fireEvent.change(field('line-color'));
+		expect(onCommit).toHaveBeenCalledWith({ 'line-opacity': 0.5, 'line-color': '#ff0000' });
+	});
+
 	// A field left without a change is not an undo step.
 	it('records nothing when a committed value is what was there', async () => {
 		const { onCommit } = draw({ 'line-opacity': 0.5 });
