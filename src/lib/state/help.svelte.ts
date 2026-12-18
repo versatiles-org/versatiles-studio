@@ -19,6 +19,9 @@ export interface HelpContent {
 	summary: string;
 	/** The prose, verbatim from `field_meta`. */
 	body: string;
+	/** Where the whole text is, when the popover shows only part of it - an operation's page in the
+	 *  VPL reference. Opened in the browser, so it has to be inside the opener's scope. */
+	reference?: string;
 }
 
 interface Shown {

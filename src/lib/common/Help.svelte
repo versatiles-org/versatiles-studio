@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { openUrl } from '@tauri-apps/plugin-opener';
 	import Icon from './Icon.svelte';
 	import { help, dismiss } from '../state/help.svelte';
+	import { status } from '../state/status.svelte';
 
 	// The help popover, drawn beside the sidebar and over the map.
 	//
@@ -58,6 +60,22 @@
 			{/if}
 		</div>
 		{#if shown.content.body}<p class="body">{shown.content.body}</p>{/if}
+		<!-- In the system browser, not the webview: Studio's window holds a document, and a page
+		     loaded over it would be a page with no way back. Only reachable once pinned, since a peek
+		     closes when the pointer leaves the `?`. -->
+		{#if shown.content.reference}
+			{@const reference = shown.content.reference}
+			<a
+				class="reference"
+				href={reference}
+				onclick={(event) => {
+					event.preventDefault();
+					void openUrl(reference).catch((error: unknown) => status.fail(error));
+				}}
+			>
+				Full reference
+			</a>
+		{/if}
 	</div>
 {/if}
 
@@ -97,5 +115,11 @@
 
 	.body {
 		margin: var(--space-2) 0 0;
+	}
+
+	.reference {
+		display: inline-block;
+		margin-top: var(--space-2);
+		color: var(--accent);
 	}
 </style>

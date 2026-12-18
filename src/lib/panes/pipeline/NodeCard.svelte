@@ -15,6 +15,7 @@
 		valueText
 	} from './node-fields';
 	import HelpTrigger from '../../common/HelpTrigger.svelte';
+	import { VPL_REFERENCE } from '../../common/repository';
 	import NodeArgument from './NodeArgument.svelte';
 	import Picker from '../../common/Picker.svelte';
 
@@ -134,10 +135,13 @@
 	/// The summary, not the whole doc: four fifths of that is a prose copy of the parameter list,
 	/// which the rows below already are - and editable. The `kind` is worth saying because nothing
 	/// else in the form does.
+	/// The whole doc is one link away: the VPL reference has a page per operation, built from the
+	/// same text with every versatiles-rs release.
 	const operationHelp = (operation: OperationInfo) => ({
 		title: operation.name,
 		summary: operation.kind === 'read' ? 'reads a source' : 'transforms tiles',
-		body: operation.summary
+		body: operation.summary,
+		reference: `${VPL_REFERENCE}${operation.name}.html`
 	});
 
 	const contentFor = (key: string, field: FieldInfo) => ({
