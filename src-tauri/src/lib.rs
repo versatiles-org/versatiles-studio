@@ -261,6 +261,9 @@ pub fn run() {
 		// application would have no way back - and the capability scopes it to that one host, so
 		// this cannot become a general way out.
 		.plugin(tauri_plugin_opener::init())
+		// Before `setup`, because macOS can hand over the file that launched Studio while `setup` is
+		// still running - see `opened::PendingOpen`.
+		.manage(opened::PendingOpen::default())
 		.setup(move |app| {
 			announce_problems(app.handle(), &diagnostics);
 			// Before anything can fetch: a remote container opened during start-up would otherwise
@@ -313,8 +316,6 @@ pub fn run() {
 				}
 			};
 
-			tauri::Manager::manage(app, opened::PendingOpen::default());
-
 			tauri::Manager::manage(
 				app,
 				AppState {
@@ -347,7 +348,11 @@ pub fn run() {
 			//
 			// After `AppState` is managed, because a window that could not be opened is reported
 			// through the problem log like everything else.
-			opened::receive(app.handle(), opened::from_command_line());
+			//
+			// With them, whatever macOS delivered while this was running: the file Studio was opened
+			// with, held by `opened::receive` until now.
+			let held = tauri::Manager::state::<opened::PendingOpen>(app).take_held();
+			opened::receive(app.handle(), [opened::from_command_line(), held].concat());
 			windows::open_extra_from_env(app.handle())?;
 			if tauri::Manager::webview_windows(app).is_empty() {
 				windows::open_launcher(app.handle())?;

@@ -37,6 +37,12 @@ use tauri::{AppHandle, Emitter, Manager};
 ///   window the thing it was asked to open. Only that window may take it.
 /// * *For nobody in particular*, which is the operating system asking before any window exists. The
 ///   first window to ask takes it, which is the behaviour a double-clicked file has always had.
+///
+/// And a third place, *held*, for what arrives before Studio is set up: see [`receive`].
+///
+/// **Managed on the builder, not in `setup`.** macOS delivers the file that launched Studio while
+/// `setup` is still starting the tile server, and a queue that did not exist yet was a panic inside
+/// an Apple Event handler - which cannot unwind, so Studio aborted before showing anything.
 #[derive(Default)]
 pub struct PendingOpen(Mutex<Queues>);
 
@@ -44,6 +50,7 @@ pub struct PendingOpen(Mutex<Queues>);
 struct Queues {
 	claimed: HashMap<String, Vec<String>>,
 	unclaimed: Vec<String>,
+	held: Vec<String>,
 }
 
 impl PendingOpen {
@@ -71,6 +78,22 @@ impl PendingOpen {
 		let mut taken = queues.claimed.remove(label).unwrap_or_default();
 		taken.append(&mut queues.unclaimed);
 		taken
+	}
+
+	/// Holds paths that arrived before Studio was set up, until `setup` can open a window for them.
+	pub fn hold(&self, paths: impl IntoIterator<Item = String>) {
+		if let Ok(mut queues) = self.0.lock() {
+			queues.held.extend(paths);
+		}
+	}
+
+	/// Takes what was held, once: `setup` asks when it can open a window.
+	pub fn take_held(&self) -> Vec<String> {
+		self
+			.0
+			.lock()
+			.map(|mut queues| std::mem::take(&mut queues.held))
+			.unwrap_or_default()
 	}
 
 	/// Forgets what was waiting for a window that will never ask - one that failed to open.
@@ -110,6 +133,14 @@ pub fn from_command_line() -> Vec<String> {
 /// [S7.7]: ../../docs/history.md
 pub fn receive(app: &AppHandle, paths: Vec<String>) {
 	if paths.is_empty() {
+		return;
+	}
+
+	// **Before `setup` has finished** there is no state to open a window with - this is the file that
+	// launched Studio, on macOS. Held, and opened by `setup` as its last step, beside the files a
+	// command line names.
+	if app.try_state::<crate::state::AppState>().is_none() {
+		app.state::<PendingOpen>().hold(paths);
 		return;
 	}
 
@@ -179,6 +210,21 @@ mod tests {
 			pending.take("window-2"),
 			["/from-the-launcher.versatiles", "/from-the-os.versatiles"]
 		);
+	}
+
+	/// The file that launched Studio on macOS arrives before `setup`, and waits for it - not for a
+	/// window, since none exists yet, and not twice.
+	#[test]
+	fn what_arrived_before_setup_is_held_for_setup_alone() {
+		let pending = PendingOpen::default();
+		pending.hold(["/launched-with.vpl".to_string()]);
+
+		assert!(
+			pending.take("window-1").is_empty(),
+			"a window took what setup was holding"
+		);
+		assert_eq!(pending.take_held(), ["/launched-with.vpl"]);
+		assert!(pending.take_held().is_empty(), "and only once");
 	}
 
 	/// A window that never opened would otherwise hold its handoff for the life of the process.
