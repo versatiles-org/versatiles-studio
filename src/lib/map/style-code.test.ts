@@ -87,6 +87,12 @@ describe('styleCode', () => {
 		expect(code).toContain('line-color');
 	});
 
+	it('applies a layout change too (Q76)', () => {
+		const code = styleCode(recipe({ overrides: { roads: { layout: { 'line-cap': 'round' } } } } as never))!;
+		expect(code).toContain('"line-cap": "round"');
+		expect(code).toContain('if (patch.layout) layer.layout = { ...layer.layout, ...patch.layout };');
+	});
+
 	it('leaves out the keys a patch never set', () => {
 		const code = styleCode(recipe({ overrides: { water: { visible: false, minZoom: null } } } as never))!;
 		// The emitted *data*, not the loop that reads it - the boilerplate names every key it can

@@ -14,7 +14,7 @@ import {
 	segmentRanges,
 	styleFor
 } from './style';
-import { fontsUsed } from './style-code';
+import { fontsUsed, forExport } from './style-code';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { omt } from '@versatiles/style/omt';
 import { protomaps } from '@versatiles/style/protomaps';
@@ -118,6 +118,32 @@ describe('layer overrides', () => {
 		for (const key of Object.keys(before)) {
 			if (key !== 'fill-opacity') expect(after[key]).toEqual(before[key]);
 		}
+	});
+
+	// Q76: layout merged as paint is, and `visibility` left to the eye.
+	it('merges layout, with the eye winning over a visibility written there', () => {
+		const id = renderStyle(recipe(), SOURCES, BASE).layers.find((l) => l.type === 'line')!.id;
+		const style = renderStyle(
+			recipe({
+				overrides: { [id]: { visible: false, layout: { 'line-cap': 'round', visibility: 'visible' } } } as never
+			}),
+			SOURCES,
+			BASE
+		);
+		expect(layerNamed(style, id)!.layout).toMatchObject({ 'line-cap': 'round', visibility: 'none' });
+	});
+
+	// #54's "and export": a label's size set in Studio is in the style.json that is written.
+	it('carries a layout change into the exported style', () => {
+		const id = renderStyle(recipe(), SOURCES, BASE).layers.find((l) => l.type === 'symbol')!.id;
+		const style = renderStyle(
+			recipe({ overrides: { [id]: { layout: { 'text-size': 14 } } } as never }),
+			SOURCES,
+			BASE
+		)!;
+		const exported = forExport(style).layers.find((l) => l.id === id) as { layout?: Record<string, unknown> };
+		expect(exported.layout?.['text-size']).toBe(14);
+		expect(validateStyleMin(forExport(style) as never)).toEqual([]);
 	});
 
 	it('leaves layers with no override exactly as the preset built them', () => {

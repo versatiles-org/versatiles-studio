@@ -93,6 +93,8 @@ function applyOverride(layer: LayerSpecification, patch: LayerOverride | undefin
 	};
 
 	if (patch.paint) next.paint = { ...(next.paint ?? {}), ...(patch.paint as Record<string, unknown>) };
+	// Before `visible`, which owns `visibility` and so wins over a layout that names it (Q76).
+	if (patch.layout) next.layout = { ...(next.layout ?? {}), ...(patch.layout as Record<string, unknown>) };
 	if (patch.filter !== undefined && patch.filter !== null) next.filter = patch.filter;
 	if (patch.minZoom !== undefined && patch.minZoom !== null) next.minzoom = patch.minZoom;
 	if (patch.maxZoom !== undefined && patch.maxZoom !== null) next.maxzoom = patch.maxZoom;

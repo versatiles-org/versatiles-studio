@@ -235,6 +235,17 @@ describe('the colour helper (#50)', () => {
 		expect(onCommit).toHaveBeenCalledWith({ 'line-color': 'rgba(138, 106, 74, 0.5)' });
 	});
 
+	// Trying a value re-renders the table, and the pane's scroll position can follow: that must not
+	// close the panel and record what was only being tried.
+	it('stays open through a scroll while its button is in view', async () => {
+		const { onCommit } = draw();
+		await fireEvent.click(swatch());
+		await fireEvent.input(opacity(), { target: { value: '50' } });
+		await fireEvent.scroll(document.body);
+		expect(screen.getByLabelText('Opacity')).toBeTruthy();
+		expect(onCommit).not.toHaveBeenCalled();
+	});
+
 	it('takes the map back on Escape', async () => {
 		const { onPreview, onCommit } = draw();
 		await fireEvent.click(swatch());
@@ -365,5 +376,66 @@ describe('the expression helper (#55)', () => {
 		expect(
 			screen.getByRole('button', { name: 'line-dasharray of contours, from its values' }).textContent?.trim()
 		).toBe('ƒ');
+	});
+});
+
+describe('the layout table (Q76, #54)', () => {
+	const labels = {
+		id: 'heights',
+		type: 'symbol',
+		source: 's',
+		'source-layer': 'contour',
+		layout: { 'text-field': '{ele}', 'text-size': 11, visibility: 'visible' }
+	} as unknown as LayerSpecification;
+	const words: Words = {
+		keys: [{ key: 'name', features: 3, more: false, values: [] }],
+		read: 'sampled',
+		scanning: false
+	};
+
+	function layout(own?: Record<string, unknown>) {
+		const onPreview = vi.fn();
+		const onCommit = vi.fn();
+		render(LayerProperties, {
+			id: 'heights',
+			type: 'symbol',
+			spec: labels,
+			part: 'layout',
+			own,
+			words,
+			onPreview,
+			onCommit
+		});
+		return { onPreview, onCommit };
+	}
+
+	it('lists the theme’s layout, but not the eye’s visibility', () => {
+		layout();
+		expect(screen.getByRole('group', { name: 'Layout properties of heights' })).toBeTruthy();
+		expect((screen.getByLabelText('text-size of heights') as HTMLInputElement).value).toBe('11');
+		expect(screen.queryByLabelText('visibility of heights')).toBeNull();
+	});
+
+	it('records a typed size as the layer’s own layout', async () => {
+		const { onCommit } = layout();
+		const size = screen.getByLabelText('text-size of heights') as HTMLInputElement;
+		await fireEvent.input(size, { target: { value: '14' } });
+		await fireEvent.change(size);
+		expect(onCommit).toHaveBeenCalledWith({ 'text-size': 14 });
+	});
+
+	// #55's own example: the operator and the property picked, only the suffix typed.
+	it('sets a label from the expression helper', async () => {
+		const { onCommit } = layout();
+		await fireEvent.click(screen.getByRole('button', { name: 'text-field of heights, from its values' }));
+		const area = screen.getByLabelText('Expression for text-field of heights, from its values') as HTMLTextAreaElement;
+		const into = (what: string) =>
+			screen.getByLabelText(`Insert ${what} into Expression for text-field of heights, from its values`);
+		await fireEvent.input(area, { target: { value: '' } });
+		await fireEvent.change(into('an operator'), { target: { value: 'concat' } });
+		await fireEvent.change(into('a property'), { target: { value: 'name' } });
+		await fireEvent.input(area, { target: { value: area.value.replace(/\]$/, ', " m"]') } });
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).toHaveBeenCalledWith({ 'text-field': ['concat', ['get', 'name'], ' m'] });
 	});
 });

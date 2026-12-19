@@ -12,7 +12,7 @@ import type { ChainablePromiseElement } from 'webdriverio';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LAUNCHER, fire, invoke, openPane, openProject, switchTo, waitForGone } from '../support';
+import { LAUNCHER, choose, fire, invoke, openPane, openProject, switchTo, waitForGone } from '../support';
 
 const DIR = mkdtempSync(join(tmpdir(), 'studio-e2e-painting-'));
 const RED = '#ff0000';
@@ -26,6 +26,26 @@ async function recordedPaint(): Promise<Record<string, unknown> | undefined> {
 	const overrides = (await invoke<Recipe>('style')).sources.debug?.appearance?.overrides ?? {};
 	const id = Object.keys(overrides).find((key) => key.endsWith('debug_x'));
 	return id ? overrides[id]?.paint : undefined;
+}
+
+/** The layout the recipe records for the edge of `debug_x`, the line drawn round its polygons. */
+async function recordedLayout(): Promise<Record<string, unknown> | undefined> {
+	const overrides = ((await invoke<Recipe>('style')).sources.debug?.appearance?.overrides ?? {}) as Record<
+		string,
+		{ layout?: Record<string, unknown> }
+	>;
+	const id = Object.keys(overrides).find((key) => key.endsWith('debug_x:edge'));
+	return id ? overrides[id]?.layout : undefined;
+}
+
+/** Opens or closes the editor of the edge of `debug_x`, and returns its opener. */
+async function edge() {
+	await openPane('Layers');
+	await $('input[placeholder="Filter layers…"]').setValue('debug_x');
+	const opener = $('button[aria-label^="Filter for"][aria-label$="debug_x:edge"]');
+	await opener.waitForDisplayed({ timeout: 20_000, timeoutMsg: 'no edge of debug_x in the Layers pane' });
+	await opener.click();
+	return opener;
 }
 
 /** Opens the `debug_x` layer's editor, finding it through the pane's search, and returns its colour cell. */
@@ -115,6 +135,23 @@ describe('setting paint in the property table', () => {
 		expect(Object.values((await recordedPaint()) ?? {})).toEqual([RED]);
 	});
 
+	// #54, Q76: a layout property, added from the layout table and set with its enum's helper.
+	it('records a line cap from the layout table', async () => {
+		const opener = await edge();
+		const table = $('[aria-label^="Layout properties of"][aria-label$="debug_x:edge"]');
+		await table.waitForDisplayed({ timeout: 10_000, timeoutMsg: 'the layout table never opened' });
+		await choose($('//label[.//span[starts-with(., "Add a layout property to")]]//select'), 'line-cap');
+		const cap = $('select[aria-label^="line-cap of"][aria-label$="debug_x:edge, from its values"]');
+		await cap.waitForExist({ timeout: 5_000, timeoutMsg: 'line-cap was not added to the table' });
+		await choose(cap, 'round');
+
+		await browser.waitUntil(async () => (await recordedLayout())?.['line-cap'] === 'round', {
+			timeout: 10_000,
+			timeoutMsg: 'the recipe never recorded the line cap'
+		});
+		await opener.click();
+	});
+
 	it('keeps the colour through a save and a reopen', async () => {
 		await invoke('save_project', { dir: DIR, style: null });
 
@@ -133,6 +170,7 @@ describe('setting paint in the property table', () => {
 		await $('.chain').waitForExist({ timeout: 30_000, timeoutMsg: 'the reopened project never read' });
 
 		expect(Object.values((await recordedPaint()) ?? {})).toEqual([RED]);
+		expect(await recordedLayout()).toEqual({ 'line-cap': 'round' });
 		await expect(await colourCell()).toHaveValue(RED);
 	});
 

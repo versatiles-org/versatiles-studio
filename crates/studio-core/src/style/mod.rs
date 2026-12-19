@@ -109,12 +109,12 @@ impl Recolor {
 
 /// What was changed about one layer by hand (D3).
 ///
-/// **Sparse, and only these three.** [D3](../../../docs/features.md) asks for filter, zoom range and
-/// paint, all of which are properties *of* a layer - none of them adds, removes or reorders one,
-/// which is what keeps a patch enough and a whole style unnecessary. Q36 records that limit as
-/// accepted rather than overlooked.
+/// **Sparse, and only properties of a layer.** [D3](../../../docs/features.md) asks for filter, zoom
+/// range and paint, and Q76 adds layout - all of them properties *of* a layer; none adds, removes or
+/// reorders one, which is what keeps a patch enough and a whole style unnecessary. Q36 records that
+/// limit as accepted rather than overlooked.
 ///
-/// `paint` and `filter` are opaque JSON, declared so for the same reason as
+/// `paint`, `layout` and `filter` are opaque JSON, declared so for the same reason as
 /// `ContainerInfo::tile_json`: specta refuses `serde_json::Value` because a `Number` can hold an
 /// `i64`, and there is no shape to describe here beyond "whatever MapLibre accepts". A type for
 /// them would be a second, worse copy of the style specification that has to be kept in step.
@@ -133,6 +133,11 @@ pub struct LayerOverride {
 	#[cfg_attr(feature = "bindings", specta(type = Option<specta_typescript::Any>))]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub paint: Option<serde_json::Value>,
+	/// Layout properties to merge over the layer's own, by MapLibre's names (Q76). `visibility` is the
+	/// eye's, through `visible`, which wins over one written here.
+	#[cfg_attr(feature = "bindings", specta(type = Option<specta_typescript::Any>))]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub layout: Option<serde_json::Value>,
 	/// A MapLibre filter expression, replacing the layer's own.
 	#[cfg_attr(feature = "bindings", specta(type = Option<specta_typescript::Any>))]
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -713,6 +718,7 @@ mod tests {
 			"water",
 			LayerOverride {
 				paint: Some(serde_json::json!({ "fill-color": "#204080" })),
+				layout: Some(serde_json::json!({ "line-cap": "round" })),
 				..LayerOverride::default()
 			},
 		);

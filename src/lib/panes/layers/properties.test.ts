@@ -205,3 +205,26 @@ describe('the number helper (#51)', () => {
 		expect(helperOf({ type: 'number' })).toMatchObject({ kind: 'number', byZoom: false });
 	});
 });
+
+describe('layout properties (Q76, #54)', () => {
+	it('lists a layer’s layout, without the eye’s visibility', () => {
+		expect(Object.keys(definitions('line', 'layout'))).toEqual(expect.arrayContaining(['line-cap', 'line-join']));
+		expect(Object.keys(definitions('symbol', 'layout'))).toEqual(expect.arrayContaining(['text-size', 'text-field']));
+		expect(definitions('line', 'layout')).not.toHaveProperty('visibility');
+	});
+
+	it('reads the theme’s layout, and never offers visibility as a row', () => {
+		const spec = { id: 'l', type: 'line', layout: { 'line-cap': 'round', visibility: 'visible' } } as never;
+		expect(rowsOf('line', spec, { 'line-join': 'bevel' }, null, 'layout')).toEqual([
+			{ key: 'line-cap', value: 'round', from: 'theme' },
+			{ key: 'line-join', value: 'bevel', from: 'own' }
+		]);
+		expect(addable('line', spec, {}, 'layout')).not.toContain('visibility');
+	});
+
+	it('checks a layout value as MapLibre would, a label included', () => {
+		expect(check('symbol', 'text-size', 14, 'layout')).toBeNull();
+		expect(check('symbol', 'text-field', ['concat', ['get', 'name'], ' m'], 'layout')).toBeNull();
+		expect(check('line', 'line-cap', 'pointy', 'layout')).toMatch(/expected one of/);
+	});
+});

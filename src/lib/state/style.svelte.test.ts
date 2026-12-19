@@ -219,6 +219,16 @@ describe('a layer being coloured', () => {
 		expect(style.previewing).toBe(false);
 	});
 
+	// Q76: layout is held the same way, and a layout change leaves the paint as it was.
+	it('records a layout change over the paint the layer was given', async () => {
+		style.previewPaint({ ...red, paint: undefined, layout: { 'line-cap': 'round' } });
+		await style.commitPaint();
+		expect(ipc.setLayerOverride).toHaveBeenCalledExactlyOnceWith(7, 'grid', {
+			...HELD.overrides.grid,
+			layout: { 'line-cap': 'round' }
+		});
+	});
+
 	it('records nothing when nothing was chosen', async () => {
 		await style.commitPaint();
 		expect(ipc.setLayerOverride).not.toHaveBeenCalled();

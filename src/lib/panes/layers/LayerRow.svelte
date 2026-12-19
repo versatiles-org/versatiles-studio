@@ -8,7 +8,9 @@
 	import Note from '../../common/Note.svelte';
 	import LayerProperties from './LayerProperties.svelte';
 	import ExpressionEditor from './ExpressionEditor.svelte';
+	import Group from '../../common/Group.svelte';
 	import type { Words } from './operators';
+	import { definitions, type Change } from './properties';
 	import type { Filled } from '../../map/style';
 
 	// One layer, with everything that can be said about it in a row (D3).
@@ -51,10 +53,10 @@
 		/** The swatch was pressed. It hands itself over, since the panel goes beside it. */
 		onColour: (swatch: HTMLElement) => void;
 		onOverride: (id: string, patch: LayerOverride) => void;
-		/** Shows other paint on the map without recording it, or stops (`null`) - the property table. */
-		onPreviewPaint: (paint: Record<string, unknown> | null) => void;
-		/** Records the layer's own paint as one undo step (Q77). */
-		onCommitPaint: (paint: Record<string, unknown>) => void;
+		/** Shows other paint or layout on the map without recording it, or stops (`null`) - the tables. */
+		onPreviewPaint: (change: Change | null) => void;
+		/** Records the layer's own paint or layout as one undo step (Q77). */
+		onCommitPaint: (change: Change) => void;
 	} = $props();
 
 	const visible = $derived(override.visible !== false && hiddenBy === null);
@@ -259,18 +261,34 @@
 			</Note>
 		</div>
 
-		<!-- The layer's paint, every property the spec has for its type (#49). Under the filter, because the
-		     filter says what is drawn and the paint how. -->
-		<LayerProperties
-			{id}
-			{type}
-			{spec}
-			own={override.paint as Record<string, unknown> | undefined}
-			{filled}
-			{words}
-			onPreview={onPreviewPaint}
-			onCommit={onCommitPaint}
-		/>
+		<!-- The layer's paint, every property the spec has for its type (#49), then its layout (Q76). Under
+		     the filter, because the filter says what is drawn and these how. -->
+		<Group title="Paint">
+			<LayerProperties
+				{id}
+				{type}
+				{spec}
+				own={override.paint as Record<string, unknown> | undefined}
+				{filled}
+				{words}
+				onPreview={(paint) => onPreviewPaint(paint === null ? null : { paint })}
+				onCommit={(paint) => onCommitPaint({ paint })}
+			/>
+		</Group>
+		{#if Object.keys(definitions(type, 'layout')).length > 0}
+			<Group title="Layout">
+				<LayerProperties
+					{id}
+					{type}
+					{spec}
+					part="layout"
+					own={override.layout as Record<string, unknown> | undefined}
+					{words}
+					onPreview={(layout) => onPreviewPaint(layout === null ? null : { layout })}
+					onCommit={(layout) => onCommitPaint({ layout })}
+				/>
+			</Group>
+		{/if}
 	</div>
 {/if}
 

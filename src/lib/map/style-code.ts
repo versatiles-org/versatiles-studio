@@ -169,7 +169,7 @@ export function styleCode(appearance: Appearance, present?: string[], schema: Sc
 		lines.push(
 			'',
 			'// Layer changes made in Studio.',
-			`const overrides: Record<string, { visible?: boolean; minZoom?: number; maxZoom?: number; paint?: object }> = ${JSON.stringify(
+			`const overrides: Record<string, { visible?: boolean; minZoom?: number; maxZoom?: number; paint?: object; layout?: object }> = ${JSON.stringify(
 				Object.fromEntries(overrides.map(([id, patch]) => [id, clean(patch)])),
 				null,
 				'\t'
@@ -178,6 +178,7 @@ export function styleCode(appearance: Appearance, present?: string[], schema: Sc
 			'for (const layer of style.layers) {',
 			'\tconst patch = overrides[layer.id];',
 			'\tif (!patch) continue;',
+			'\tif (patch.layout) layer.layout = { ...layer.layout, ...patch.layout };',
 			"\tif (patch.visible === false) layer.layout = { ...layer.layout, visibility: 'none' };",
 			'\tif (patch.minZoom !== undefined) layer.minzoom = patch.minZoom;',
 			'\tif (patch.maxZoom !== undefined) layer.maxzoom = patch.maxZoom;',

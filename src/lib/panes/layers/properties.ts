@@ -45,9 +45,26 @@ export interface Row {
 
 type Paint = Record<string, unknown>;
 
-/** Every paint property a layer of this type has, in the spec's own order. */
-export function definitions(type: string): Record<string, Definition> {
-	return ((latest as unknown as Record<string, unknown>)[`paint_${type}`] ?? {}) as Record<string, Definition>;
+/** A change to a layer's own paint, its own layout, or both: each, when given, is all of that part. */
+export interface Change {
+	paint?: Paint;
+	layout?: Paint;
+}
+
+/** Which of a layer's two sets of properties: how it is painted, or how it is laid out (Q76). */
+export type Part = 'paint' | 'layout';
+
+/**
+ * `visibility` is a layout property, and the eye's ([Q64](../../../../docs/decisions.md)): a second
+ * control for it in the table would be a second answer to "is this drawn".
+ */
+const EYE = 'visibility';
+
+/** Every property of this part a layer of this type has, in the spec's own order. */
+export function definitions(type: string, part: Part = 'paint'): Record<string, Definition> {
+	const all = ((latest as unknown as Record<string, unknown>)[`${part}_${type}`] ?? {}) as Record<string, Definition>;
+	if (part === 'paint') return all;
+	return Object.fromEntries(Object.entries(all).filter(([key]) => key !== EYE));
 }
 
 /**
@@ -64,12 +81,13 @@ export function rowsOf(
 	type: string,
 	spec: LayerSpecification | undefined,
 	own: Paint | undefined,
-	filled: Filled | null = null
+	filled: Filled | null = null,
+	part: Part = 'paint'
 ): Row[] {
-	const theme = ((spec as { paint?: Paint } | undefined)?.paint ?? {}) as Paint;
+	const theme = ((spec as Record<string, unknown> | undefined)?.[part] ?? {}) as Paint;
 	const mine = own ?? {};
-	const known = Object.keys(definitions(type));
-	const keys = [...known, ...Object.keys({ ...theme, ...mine }).filter((key) => !known.includes(key))];
+	const known = Object.keys(definitions(type, part));
+	const keys = [...known, ...Object.keys({ ...theme, ...mine }).filter((key) => !known.includes(key) && key !== EYE)];
 	const rows: Row[] = [];
 	for (const key of keys) {
 		if (key in mine) rows.push({ key, value: mine[key], from: 'own' });
@@ -80,9 +98,14 @@ export function rowsOf(
 }
 
 /** The properties that can still be added: those of the type with no value yet. */
-export function addable(type: string, spec: LayerSpecification | undefined, own: Paint | undefined): string[] {
-	const present = new Set(rowsOf(type, spec, own).map((row) => row.key));
-	return Object.keys(definitions(type)).filter((key) => !present.has(key));
+export function addable(
+	type: string,
+	spec: LayerSpecification | undefined,
+	own: Paint | undefined,
+	part: Part = 'paint'
+): string[] {
+	const present = new Set(rowsOf(type, spec, own, null, part).map((row) => row.key));
+	return Object.keys(definitions(type, part)).filter((key) => !present.has(key));
 }
 
 /**
@@ -196,16 +219,18 @@ function sourceFor(type: string): Record<string, unknown> | null {
  * accepts - expressions included, checked against the property's type. Its messages name where in the
  * style the problem is; that prefix says nothing in a table that already shows the property, so it goes.
  */
-export function check(type: string, key: string, value: unknown): string | null {
+export function check(type: string, key: string, value: unknown, part: Part = 'paint'): string | null {
 	const source = sourceFor(type);
-	const layer: Record<string, unknown> = { id: 'checked', type, paint: { [key]: value } };
+	const layer: Record<string, unknown> = { id: 'checked', type, [part]: { [key]: value } };
 	if (source) layer.source = 's';
 	if (source?.type === 'vector') layer['source-layer'] = 'l';
 	const errors = validateStyleMin({
 		version: 8,
+		// A label needs fonts to be valid at all; where they come from is not what is being checked.
+		glyphs: 'x/{fontstack}/{range}.pbf',
 		sources: source ? { s: source } : {},
 		layers: [layer]
 	} as never);
 	if (errors.length === 0) return null;
-	return errors[0]!.message.replace(/^layers\[0\]\.paint\.[^:]*:\s*/, '');
+	return errors[0]!.message.replace(/^layers\[0\]\.(paint|layout)\.[^:]*:\s*/, '');
 }

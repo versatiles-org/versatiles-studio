@@ -59,22 +59,32 @@ let graph = $state<{ id: number; name: string } | null>(null);
 let pending = $state<Recolor | null>(null);
 let pendingRaster = $state<RasterAdjust | null>(null);
 
-/** One layer's paint while it is being chosen - of any source, since the Layers pane lists them all. */
+/**
+ * One layer's paint or layout while it is being chosen - of any source, since the Layers pane lists
+ * them all. The name is paint's because paint came first; layout (Q76) is held the same way.
+ */
 interface PendingPaint {
 	graph: number;
 	/** What the recipe files the source under. */
 	name: string;
 	layer: string;
-	/** All of the layer's own paint, replacing what is committed. Empty leaves it to the style. */
-	paint: Record<string, unknown>;
+	/** All of the layer's own paint, replacing what is committed. Empty leaves it to the style; absent keeps what is committed. */
+	paint?: Record<string, unknown>;
+	/** All of the layer's own layout, the same way. */
+	layout?: Record<string, unknown>;
 }
 let pendingPaint = $state.raw<PendingPaint | null>(null);
 
-/** The committed changes to one layer, with other paint. */
-function repainted(source: SourceStyle | undefined, { layer, paint }: PendingPaint): LayerOverride {
+/** The committed changes to one layer, with other paint or layout. */
+function repainted(source: SourceStyle | undefined, { layer, paint, layout }: PendingPaint): LayerOverride {
 	const appearance = source?.appearance;
 	const held = appearance && 'overrides' in appearance ? appearance.overrides?.[layer] : undefined;
-	return { ...held, paint: Object.keys(paint).length > 0 ? paint : undefined };
+	const some = (part: Record<string, unknown>) => (Object.keys(part).length > 0 ? part : undefined);
+	return {
+		...held,
+		...(paint === undefined ? {} : { paint: some(paint) }),
+		...(layout === undefined ? {} : { layout: some(layout) })
+	};
 }
 
 /** The recipe as if the pending paint were committed - the entry made as the core would make it. */

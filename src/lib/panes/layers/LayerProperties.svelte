@@ -6,9 +6,10 @@
 	import Note from '../../common/Note.svelte';
 	import PropertyHelper from './PropertyHelper.svelte';
 	import type { Words } from './operators';
-	import { addable, check, definitions, helperOf, read, rowsOf, write, type Definition } from './properties';
+	import { addable, check, definitions, helperOf, read, rowsOf, write, type Definition, type Part } from './properties';
 
-	// A layer's paint properties, as a table of written values (#49, Q75).
+	// A layer's paint properties, as a table of written values (#49, Q75) - or its layout, the same way
+	// in a table of its own (Q76): `part` says which.
 	//
 	// **Every property the spec has, not the ones we thought of.** The rows are what has a value - the
 	// theme's, or one set here - and `+ property…` offers the rest of the spec for this layer type. The
@@ -26,6 +27,7 @@
 		type,
 		spec = undefined,
 		own = undefined,
+		part = 'paint',
 		filled = null,
 		words = { keys: [], read: 'none', scanning: false },
 		onPreview,
@@ -38,6 +40,8 @@
 		spec?: LayerSpecification;
 		/** The paint set on this layer, over the theme's. */
 		own?: Paint;
+		/** Which of the layer's properties: paint, or layout. */
+		part?: Part;
 		/** A value Studio fills in on this layer, if one (Q78). */
 		filled?: Filled | null;
 		/** What the layer's features hold, for the expression helper (#55). */
@@ -48,7 +52,7 @@
 		onCommit: (paint: Paint) => void;
 	} = $props();
 
-	const defs = $derived(definitions(type));
+	const defs = $derived(definitions(type, part));
 	/** Text being typed, by property. A property absent here shows what is recorded. */
 	let drafts = $state<Record<string, string>>({});
 	/** Properties added from the list that have no value yet. */
@@ -65,18 +69,18 @@
 	const base = $derived(recorded ?? own ?? {});
 
 	const rows = $derived.by(() => {
-		const present = rowsOf(type, spec, base, filled);
+		const present = rowsOf(type, spec, base, filled, part);
 		const fresh = added.filter((key) => !present.some((row) => row.key === key));
 		return [...present, ...fresh.map((key) => ({ key, value: undefined, from: 'new' as const }))];
 	});
-	const choices = $derived(addable(type, spec, base).filter((key) => !added.includes(key)));
+	const choices = $derived(addable(type, spec, base, part).filter((key) => !added.includes(key)));
 
 	/** What a property's text means: a value to draw, one to leave to the theme, or why neither. */
 	function judge(key: string, text: string): { value: unknown } | { problem: string } {
 		const result = read(text);
 		if (!result.ok) return { problem: result.problem };
 		if (result.value === undefined) return { value: undefined };
-		const refused = check(type, key, result.value);
+		const refused = check(type, key, result.value, part);
 		return refused === null ? { value: result.value } : { problem: refused };
 	}
 
@@ -170,7 +174,12 @@
 	}
 </script>
 
-<div class="properties" bind:this={table} role="group" aria-label="Paint properties of {id}">
+<div
+	class="properties"
+	bind:this={table}
+	role="group"
+	aria-label="{part === 'paint' ? 'Paint' : 'Layout'} properties of {id}"
+>
 	{#each rows as row (row.key)}
 		{@const def = defs[row.key]}
 		<span class="key" class:unknown={!def} title={about(def)}>
@@ -195,7 +204,7 @@
 			{def}
 			key={row.key}
 			{words}
-			judge={(value) => check(type, row.key, value)}
+			judge={(value) => check(type, row.key, value, part)}
 			value={row.value}
 			label="{row.key} of {id}, from its values"
 			onTry={(value) => attempt(row.key, value)}
@@ -226,7 +235,7 @@
 
 {#if choices.length > 0}
 	<label class="more">
-		<span class="visually-hidden">Add a paint property to {id}</span>
+		<span class="visually-hidden">Add a {part} property to {id}</span>
 		<select value="" onchange={(event) => void add(event.currentTarget.value)}>
 			<option value="" disabled>+ property…</option>
 			{#each choices as key (key)}

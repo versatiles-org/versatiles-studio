@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { place, windowSize } from '../../common/popup';
 
 	// The panel a property helper opens beside its field: the colour's well, the number's slider and
@@ -30,7 +30,9 @@
 		children: Snippet;
 	} = $props();
 
-	const placement = $derived(place(anchor.getBoundingClientRect(), windowSize(), width));
+	/** Where the button is, measured on opening - a panel is made for one button - and on every scroll. */
+	let rect = $state(untrack(() => anchor.getBoundingClientRect()));
+	const placement = $derived(place(rect, windowSize(), width));
 	let panel = $state<HTMLElement>();
 
 	function key(event: KeyboardEvent) {
@@ -50,10 +52,15 @@
 		if (!inside(event.target)) onClose();
 	}
 
-	// A scroll moves the anchor from under a panel measured against it (`popup.ts`) - unless it is the
-	// panel's own list that scrolled.
+	// **A scroll moves the panel with its button, and closes it only once the button is gone.** Other
+	// popups close on any scroll (`popup.ts`), and here that recorded what was being tried: trying a
+	// value re-renders the table under the panel, the pane's scroll position adjusts to it, and the
+	// panel closed - recording - before Escape could take it back. The panel's own list is its own.
 	function scrolled(event: Event) {
-		if (!inside(event.target)) onClose();
+		if (inside(event.target)) return;
+		const next = anchor.getBoundingClientRect();
+		if (next.bottom < 0 || next.top > windowSize().height) onClose();
+		else rect = next;
 	}
 </script>
 

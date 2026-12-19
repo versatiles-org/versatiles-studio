@@ -23,13 +23,6 @@ the numbers are identities, not an order to read in. Evidence for upstream claim
 
 New questions get a `Q` number here, and move into the chapter they belong to once settled.
 
-### Q76 - Do layout properties enter the recipe in the first version
-
-`LayerOverride` holds paint, filter and zoom range. `line-cap`, `text-size` or `symbol-placement`
-need a `layout` beside them in the core, and symbols alone have 47. The table of
-[Q75](#q75---a-layers-properties-are-a-table-from-the-style-spec-with-helpers-by-type) could take them
-from the start, or prove itself on paint first.
-
 ---
 
 ## The application
@@ -441,8 +434,14 @@ per-zoom curve, an enum or a boolean its values, a property that varies by featu
 helper. They sit beside the field, as in the pipeline pane (C2), so a property the spec adds works
 without a change in Studio. The alternative, a control per property as #47 first asked for width and
 opacity, covers what someone thought of and stops there. A row says whether its value is the theme's
-or an override, with a reset of its own. Still open:
-[Q76](#q76---do-layout-properties-enter-the-recipe-in-the-first-version).
+or an override, with a reset of its own.
+
+### Q76 - Layout enters the recipe with the table
+
+**`LayerOverride` holds `layout` beside `paint`**, merged the same way, and the layer gets a second
+table built from the spec's layout properties. Proving the table on paint first lost: a label's text
+and size and a line's cap are layout, which "any property" has to reach. `visibility` stays the eye's
+([Q64](#q64---an-eye-is-stored-as-a-path-not-as-a-range)), and wins over one written in the layout.
 
 ### Q77 - A property change is one undo step
 

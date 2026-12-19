@@ -10,6 +10,7 @@
 	import type { Vocabulary } from '../../state/vocabulary.svelte';
 	import { keysOf } from '../pipeline/expression';
 	import type { Words } from './operators';
+	import type { Change } from './properties';
 
 	// What the map paints, project-wide ([the layer stack](../../../../docs/layers.md)).
 	//
@@ -53,10 +54,10 @@
 			/** The eye on a group - a path within one source ([Q36] keeps it sparse). */
 			setHidden: (graph: number, path: string, hidden: boolean) => void;
 			setOverride: (graph: number, layer: string, patch: LayerOverride) => void;
-			/** Shows a layer in other paint without recording it, or stops (`null`). */
-			previewPaint: (graph: number, source: string, layer: string, paint: Record<string, unknown> | null) => void;
-			/** Records a layer's own paint as one undo step (Q77). */
-			commitPaint: (graph: number, source: string, layer: string, paint: Record<string, unknown>) => void;
+			/** Shows a layer in other paint or layout without recording it, or stops (`null`). */
+			previewPaint: (graph: number, source: string, layer: string, change: Change | null) => void;
+			/** Records a layer's own paint or layout as one undo step (Q77). */
+			commitPaint: (graph: number, source: string, layer: string, change: Change) => void;
 			/** The swatch of a layer was pressed, which opens the panel beside it - or closes it. */
 			colour: (graph: number, source: string, layer: string, swatch: HTMLElement) => void;
 			/** Clicking a row selects its source, so Pipeline and Style follow the one selection. */
@@ -175,13 +176,13 @@
 							const graph = sources[node.source]?.graph;
 							if (graph !== undefined) actions.setOverride(graph, layer, patch);
 						}}
-						onPreviewPaint={(paint) => {
+						onPreviewPaint={(change) => {
 							const graph = sources[node.source]?.graph;
-							if (graph !== undefined) actions.previewPaint(graph, node.source, node.ownId, paint);
+							if (graph !== undefined) actions.previewPaint(graph, node.source, node.ownId, change);
 						}}
-						onCommitPaint={(paint) => {
+						onCommitPaint={(change) => {
 							const graph = sources[node.source]?.graph;
-							if (graph !== undefined) actions.commitPaint(graph, node.source, node.ownId, paint);
+							if (graph !== undefined) actions.commitPaint(graph, node.source, node.ownId, change);
 						}}
 					/>
 				</div>
