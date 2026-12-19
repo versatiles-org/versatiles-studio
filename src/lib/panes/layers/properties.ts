@@ -83,7 +83,7 @@ export function rowsOf(
 	type: string,
 	spec: LayerSpecification | undefined,
 	own: Paint | undefined,
-	filled: Filled | null = null,
+	filled: Filled[] = [],
 	part: Part = 'paint'
 ): Row[] {
 	const theme = ((spec as Record<string, unknown> | undefined)?.[part] ?? {}) as Paint;
@@ -93,8 +93,10 @@ export function rowsOf(
 	const rows: Row[] = [];
 	for (const key of keys) {
 		if (key in mine) rows.push({ key, value: mine[key], from: 'own' });
-		else if (filled?.key === key) rows.push({ key, value: filled.value, from: 'rule', follows: filled.follows });
-		else if (key in theme) rows.push({ key, value: theme[key], from: 'theme' });
+		else if (filled.some((each) => each.key === key)) {
+			const { value, follows } = filled.find((each) => each.key === key)!;
+			rows.push({ key, value, from: 'rule', follows });
+		} else if (key in theme) rows.push({ key, value: theme[key], from: 'theme' });
 	}
 	return rows;
 }
@@ -106,7 +108,7 @@ export function addable(
 	own: Paint | undefined,
 	part: Part = 'paint'
 ): string[] {
-	const present = new Set(rowsOf(type, spec, own, null, part).map((row) => row.key));
+	const present = new Set(rowsOf(type, spec, own, [], part).map((row) => row.key));
 	return Object.keys(definitions(type, part)).filter((key) => !present.has(key));
 }
 

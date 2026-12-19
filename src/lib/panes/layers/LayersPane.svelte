@@ -101,7 +101,7 @@
 	const filledOf = (source: string, ownId: string) => {
 		const spec = specOf(source, ownId);
 		const style = styleOf(source);
-		return spec && style ? filledIn(spec, style.layers, sources[source]?.overrides ?? {}) : null;
+		return spec && style ? filledIn(spec, style.layers, sources[source]?.overrides ?? {}) : [];
 	};
 
 	/** What a layer's features hold - its own source layer's properties - for the expression helper. */

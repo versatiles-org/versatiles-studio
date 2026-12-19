@@ -27,7 +27,7 @@
 		type,
 		spec = undefined,
 		override = {},
-		filled = null,
+		filled = [],
 		words = { keys: [], read: 'none', scanning: false },
 		hiddenBy = null,
 		choosing = false,
@@ -42,8 +42,8 @@
 		/** The layer as its own style has it, for reading what the override is changing. */
 		spec?: LayerSpecification;
 		override?: LayerOverride;
-		/** A value Studio fills in on this layer, if one (Q78). */
-		filled?: Filled | null;
+		/** The values Studio fills in on this layer (Q78). */
+		filled?: Filled[];
 		/** What this layer's features hold, for the expression helper (#55). */
 		words?: Words;
 		/** The path of the closed eye above this layer, if there is one. */

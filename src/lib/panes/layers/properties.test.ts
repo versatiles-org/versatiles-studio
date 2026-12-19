@@ -48,8 +48,8 @@ describe('the rows of the table', () => {
 	// Q78: a value Studio fills in is shown as one, and gives way to a value someone sets.
 	it('marks a value a rule filled in, and lets one someone set win', () => {
 		const filled = { key: 'line-color', value: ['match', ['get', 'kind'], 'a', 'red', 'blue'], follows: 'its area' };
-		expect(rowsOf('line', contours, undefined, filled)[0]).toEqual({ ...filled, from: 'rule' });
-		expect(rowsOf('line', contours, { 'line-color': 'red' }, filled)[0]).toEqual({
+		expect(rowsOf('line', contours, undefined, [filled])[0]).toEqual({ ...filled, from: 'rule' });
+		expect(rowsOf('line', contours, { 'line-color': 'red' }, [filled])[0]).toEqual({
 			key: 'line-color',
 			value: 'red',
 			from: 'own'
@@ -224,7 +224,7 @@ describe('layout properties (Q76, #54)', () => {
 
 	it('reads the theme’s layout, and never offers visibility as a row', () => {
 		const spec = { id: 'l', type: 'line', layout: { 'line-cap': 'round', visibility: 'visible' } } as never;
-		expect(rowsOf('line', spec, { 'line-join': 'bevel' }, null, 'layout')).toEqual([
+		expect(rowsOf('line', spec, { 'line-join': 'bevel' }, [], 'layout')).toEqual([
 			{ key: 'line-cap', value: 'round', from: 'theme' },
 			{ key: 'line-join', value: 'bevel', from: 'own' }
 		]);

@@ -161,13 +161,14 @@ export interface Filled {
 }
 
 /**
- * The value a rule of Studio's fills in on this layer, if one does (Q78).
+ * The values a rule of Studio's fills in on this layer, if any (Q78).
  *
  * **Two rules, one answer for the map and the table.** The map draws what this returns, and the Layers
  * pane marks the same row as filled in, so the two cannot disagree about which value is whose. Each
  * stays a default: a layer given the property itself keeps it.
  *
- * A contour line's heights take the line's colour, because a label is read as part of the line it is on.
+ * A contour line's heights take the line's colour and opacity, because a label is read as part of the
+ * line it is on - fainter lines under labels as strong as before read as a mistake (#47).
  *
  * An area's outline takes the area's colours where those are by value (#44). An area and its outline are
  * two layers in one colour; five colours on the first and the old one on the second is a net over the
@@ -179,29 +180,35 @@ export function filledIn(
 	layer: LayerSpecification,
 	layers: LayerSpecification[],
 	overrides: VectorAppearance['overrides']
-): Filled | null {
+): Filled[] {
 	const paintOf = (id: string) => (overrides[id]?.paint ?? {}) as Record<string, unknown>;
 	if (layer.type === 'symbol' && layer.id.endsWith(LABELS)) {
-		const line = paintOf(layer.id.slice(0, -LABELS.length))['line-color'];
-		if (line === undefined || paintOf(layer.id)['text-color'] !== undefined) return null;
-		return { key: 'text-color', value: line, follows: 'the colour of its contour lines' };
+		const line = paintOf(layer.id.slice(0, -LABELS.length));
+		const own = paintOf(layer.id);
+		const follow = (from: string, key: string, what: string): Filled[] =>
+			line[from] === undefined || own[key] !== undefined
+				? []
+				: [{ key, value: line[from], follows: `the ${what} of its contour lines` }];
+		return [...follow('line-color', 'text-color', 'colour'), ...follow('line-opacity', 'text-opacity', 'opacity')];
 	}
 	if (layer.type === 'line' && layer.id.endsWith(EDGE)) {
 		const areaId = layer.id.slice(0, -EDGE.length);
 		const area = layers.find((each) => each.id === areaId && each.type === 'fill')?.paint as
 			Record<string, unknown> | undefined;
 		const colours = area?.['fill-color'];
-		if (!Array.isArray(colours) || paintOf(layer.id)['line-color'] !== undefined) return null;
-		return { key: 'line-color', value: colours, follows: 'the colours of its area' };
+		if (!Array.isArray(colours) || paintOf(layer.id)['line-color'] !== undefined) return [];
+		return [{ key: 'line-color', value: colours, follows: 'the colours of its area' }];
 	}
-	return null;
+	return [];
 }
 
 /** A derived style with the values Studio fills in ([`filledIn`]). */
 function filled(style: StyleSpecification, overrides: VectorAppearance['overrides']): StyleSpecification {
 	const layers = style.layers.map((layer) => {
-		const fill = filledIn(layer, style.layers, overrides);
-		return fill ? ({ ...layer, paint: { ...layer.paint, [fill.key]: fill.value } } as LayerSpecification) : layer;
+		const fills = filledIn(layer, style.layers, overrides);
+		if (fills.length === 0) return layer;
+		const paint = { ...layer.paint, ...Object.fromEntries(fills.map(({ key, value }) => [key, value])) };
+		return { ...layer, paint } as LayerSpecification;
 	});
 	return { ...style, layers };
 }

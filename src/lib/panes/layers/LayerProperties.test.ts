@@ -75,7 +75,7 @@ it('marks a value Studio filled in, and what it follows', () => {
 	const onPreview = vi.fn();
 	const onCommit = vi.fn();
 	const filled = { key: 'line-color', value: '#ff0000', follows: 'the colours of its area' };
-	render(LayerProperties, { id: 'contours', type: 'line', spec: contours, filled, onPreview, onCommit });
+	render(LayerProperties, { id: 'contours', type: 'line', spec: contours, filled: [filled], onPreview, onCommit });
 	expect(field('line-color').value).toBe('#ff0000');
 	expect(field('line-color').classList.contains('theme')).toBe(true);
 	expect(screen.getByText(/follows the colours of its area/)).toBeTruthy();

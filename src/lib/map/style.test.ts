@@ -278,6 +278,22 @@ describe('overrides on every basis the layer tree is offered on', () => {
 		expect(heights({ 'derived:contours': { minZoom: 9 } }).paint!['text-color']).toBe(own);
 	});
 
+	// Goal #48's first check, and #47's case: contour lines from `dem_contour` made thin, faint and black
+	// over another map - on the map, with their heights following, and in the style.json written out.
+	it('draws contour lines thin, faint and black when told, and exports them so', () => {
+		const layers = [{ name: 'contours', geometry: 'line', contours: true }];
+		const target = { kind: 'vectorOther' as const, tileFormat: 'mvt', layers, mountedLayers: ['contours'] };
+		const paint = { 'line-width': 0.5, 'line-opacity': 0.4, 'line-color': '#000000' };
+		const { style } = styleFor(inspector({ 'derived:contours': { paint } } as never), target, SOURCES, BASE);
+		const exported = forExport(style!);
+		expect(validateStyleMin(exported)).toEqual([]);
+
+		const named = (id: string) =>
+			exported.layers.find((layer) => layer.id === id) as { paint: Record<string, unknown> };
+		expect(named('derived:contours').paint).toMatchObject(paint);
+		expect(named('derived:contours:labels').paint).toMatchObject({ 'text-color': '#000000', 'text-opacity': 0.4 });
+	});
+
 	it('leaves the layers nobody touched exactly as they were', () => {
 		const { plain, hidden, id } = hideFirstLayer('inspector', OWN_NAMES);
 		const others = (style: StyleSpecification) => JSON.stringify(style.layers.filter((l) => l.id !== id));
@@ -300,28 +316,35 @@ describe('filledIn', () => {
 
 	it('gives contour heights the colour of their line, unless they have their own', () => {
 		const line = { contours: { paint: { 'line-color': '#ff0000' } } };
-		expect(filledIn(heights, [heights], line)).toEqual({
-			key: 'text-color',
-			value: '#ff0000',
-			follows: 'the colour of its contour lines'
-		});
-		expect(filledIn(heights, [heights], {})).toBeNull();
+		expect(filledIn(heights, [heights], line)).toEqual([
+			{ key: 'text-color', value: '#ff0000', follows: 'the colour of its contour lines' }
+		]);
+		expect(filledIn(heights, [heights], {})).toEqual([]);
 		const own = { ...line, 'contours:labels': { paint: { 'text-color': '#00ff00' } } };
-		expect(filledIn(heights, [heights], own)).toBeNull();
+		expect(filledIn(heights, [heights], own)).toEqual([]);
+	});
+
+	// #47: fainter lines with labels as strong as before read as a mistake.
+	it('gives contour heights the opacity of their line too, each giving way on its own', () => {
+		const line = { contours: { paint: { 'line-color': '#ff0000', 'line-opacity': 0.4 } } };
+		expect(filledIn(heights, [heights], line)).toEqual([
+			{ key: 'text-color', value: '#ff0000', follows: 'the colour of its contour lines' },
+			{ key: 'text-opacity', value: 0.4, follows: 'the opacity of its contour lines' }
+		]);
+		const own = { ...line, 'contours:labels': { paint: { 'text-opacity': 1 } } };
+		expect(filledIn(heights, [heights], own).map(({ key }) => key)).toEqual(['text-color']);
 	});
 
 	it('gives an outline its area’s colours by value, unless it has its own', () => {
-		expect(filledIn(edge, [area, edge], {})).toEqual({
-			key: 'line-color',
-			value: byValue,
-			follows: 'the colours of its area'
-		});
-		expect(filledIn(edge, [layer('parcels', 'fill', { 'fill-color': '#ff0000' }), edge], {})).toBeNull();
-		expect(filledIn(edge, [area, edge], { 'parcels:edge': { paint: { 'line-color': '#00ff00' } } })).toBeNull();
+		expect(filledIn(edge, [area, edge], {})).toEqual([
+			{ key: 'line-color', value: byValue, follows: 'the colours of its area' }
+		]);
+		expect(filledIn(edge, [layer('parcels', 'fill', { 'fill-color': '#ff0000' }), edge], {})).toEqual([]);
+		expect(filledIn(edge, [area, edge], { 'parcels:edge': { paint: { 'line-color': '#00ff00' } } })).toEqual([]);
 	});
 
 	it('fills in nothing on any other layer', () => {
-		expect(filledIn(area, [area, edge], {})).toBeNull();
+		expect(filledIn(area, [area, edge], {})).toEqual([]);
 	});
 });
 

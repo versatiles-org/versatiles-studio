@@ -28,7 +28,7 @@
 		spec = undefined,
 		own = undefined,
 		part = 'paint',
-		filled = null,
+		filled = [],
 		words = { keys: [], read: 'none', scanning: false },
 		onPreview,
 		onCommit
@@ -42,8 +42,8 @@
 		own?: Paint;
 		/** Which of the layer's properties: paint, or layout. */
 		part?: Part;
-		/** A value Studio fills in on this layer, if one (Q78). */
-		filled?: Filled | null;
+		/** The values Studio fills in on this layer (Q78). */
+		filled?: Filled[];
 		/** What the layer's features hold, for the expression helper (#55). */
 		words?: Words;
 		/** Shows this paint on the map without recording it, or stops showing it (`null`). */

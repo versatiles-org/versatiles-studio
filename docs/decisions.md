@@ -453,7 +453,7 @@ panel keeps its Done.
 
 ### Q78 - Values Studio fills in stay, as defaults
 
-Contour heights take their line's colour, an outline takes its area's colours, and a faint layer
+Contour heights take their line's colour and opacity, an outline takes its area's colours, and a faint layer
 coloured by value is raised to 0.8 opacity. **Each stays, and a value someone sets wins.** The table
 marks a value a rule filled in with where it came from, and the opacity the third rule writes is an
 override like any other, there to be changed. Dropping them would make every such layer wrong until
