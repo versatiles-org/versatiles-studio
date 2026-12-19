@@ -29,6 +29,8 @@ export interface Definition {
 	value?: string;
 	/** Whether an expression may compute it, and from what: `zoom`, `feature`… */
 	expression?: { interpolated?: boolean; parameters?: string[] };
+	/** `data-driven` where the value may differ from feature to feature. */
+	'property-type'?: string;
 }
 
 /** One row: a property with a value, and whose value it is. */
@@ -148,7 +150,16 @@ export type Helper =
 	| { kind: 'enum'; options: string[]; fallback?: string }
 	| { kind: 'boolean'; fallback?: boolean }
 	| { kind: 'color'; fallback?: string }
-	| { kind: 'number'; minimum?: number; maximum?: number; byZoom: boolean; units?: string; fallback?: number };
+	| {
+			kind: 'number';
+			minimum?: number;
+			maximum?: number;
+			byZoom: boolean;
+			/** Whether it may be given per value of a feature property (#53). */
+			byValue: boolean;
+			units?: string;
+			fallback?: number;
+	  };
 
 export function helperOf(def: Definition | undefined): Helper | null {
 	if (!def) return null;
@@ -166,6 +177,7 @@ export function helperOf(def: Definition | undefined): Helper | null {
 			maximum: def.maximum,
 			// A curve only where the spec says the value may follow the zoom and be interpolated along it.
 			byZoom: def.expression?.interpolated === true && (def.expression.parameters ?? []).includes('zoom'),
+			byValue: (def.expression?.parameters ?? []).includes('feature'),
 			units: def.units,
 			fallback: typeof def.default === 'number' ? def.default : undefined
 		};

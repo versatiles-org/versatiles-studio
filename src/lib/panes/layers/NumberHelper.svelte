@@ -3,6 +3,8 @@
 	import Tabs from '../../common/Tabs.svelte';
 	import HelperPopover from './HelperPopover.svelte';
 	import { curveFrom, readCurve, writeCurve, type Curve } from './curve';
+	import { readMatch, valuesOf, writeMatch, type ByValue } from './match';
+	import type { Words } from './operators';
 	import type { Helper } from './properties';
 
 	// The number helper of the property table (#51): one number on a slider, or one per zoom.
@@ -15,6 +17,10 @@
 	// writes one shape (`curve.ts`); an expression of any other shape gets the expression helper instead
 	// (`PropertyHelper`), so this never opens on something it cannot show.
 	//
+	// **A number per value where the spec lets features differ** (#53): a width per road class, as a
+	// `match` (`match.ts`). The values offered are those the source's tiles hold; a value in the
+	// expression that is not among them stays, so reading a sample never drops a case.
+	//
 	// **Choosing a tab is a choice**: "Per zoom" on a number tries it as a flat curve, which draws the
 	// same, and closing records that - the form the next edit starts from.
 
@@ -23,6 +29,7 @@
 	let {
 		helper,
 		value,
+		words,
 		label,
 		onTry,
 		onSet,
@@ -30,6 +37,8 @@
 	}: {
 		helper: NumberHelper;
 		value: unknown;
+		/** What the layer's features hold: the fields and values "By value" offers. */
+		words: Words;
 		label: string;
 		onTry: (value: unknown) => void;
 		onSet: (value: unknown) => void;
@@ -43,10 +52,24 @@
 	let button = $state<HTMLButtonElement>();
 	/** What was chosen while open, `undefined` until something is. Opening alone changes nothing. */
 	let chosen = $state<unknown>(undefined);
-	let mode = $state<'one' | 'zoom'>('one');
+	let mode = $state<'one' | 'zoom' | 'value'>('one');
 	let one = $state(0);
 	let curve = $state<Curve>({ base: 1, stops: [] });
 	let track = $state({ min: 0, max: 1, step: 0.01 });
+	let cases = $state<ByValue>({ field: '', cases: [], fallback: 0 });
+
+	/** The values a field is given for: the tiles' commonest, and any the expression names besides. */
+	const labels = $derived.by(() => {
+		const named = cases.cases.map(([label]) => label);
+		return [...named, ...valuesOf(words, cases.field).filter((each) => !named.includes(each))];
+	});
+	const outputOf = (label: string | number) => cases.cases.find(([each]) => each === label)?.[1];
+
+	const tabs = $derived([
+		{ id: 'one', label: 'One number' },
+		...(helper.byZoom ? [{ id: 'zoom', label: 'Per zoom' }] : []),
+		...(helper.byValue ? [{ id: 'value', label: 'By value' }] : [])
+	]);
 
 	/** A round end for a slider: 10, 20, 50, 100… above a value. */
 	function roomFor(largest: number): number {
@@ -58,12 +81,15 @@
 	function toggle() {
 		if (open) return close();
 		const read = readCurve(value);
+		const matched = helper.byValue ? readMatch(value) : null;
 		const start = typeof value === 'number' ? value : (helper.fallback ?? helper.minimum ?? 0);
-		mode = read && helper.byZoom ? 'zoom' : 'one';
-		one = read ? (read.stops[0]?.[1] ?? start) : start;
+		mode = read && helper.byZoom ? 'zoom' : matched ? 'value' : 'one';
+		one = read ? (read.stops[0]?.[1] ?? start) : matched ? matched.fallback : start;
 		curve = read ?? curveFrom(one);
+		cases = matched ?? { field: words.keys[0]?.key ?? '', cases: [], fallback: one };
 		const min = helper.minimum ?? 0;
-		const max = helper.maximum ?? roomFor(Math.max(one, ...curve.stops.map(([, each]) => each), 5));
+		const outputs = [...curve.stops.map(([, each]) => each), ...cases.cases.map(([, each]) => each)];
+		const max = helper.maximum ?? roomFor(Math.max(one, ...outputs, 5));
 		track = { min, max, step: max - min <= 1 ? 0.01 : max - min <= 20 ? 0.1 : 1 };
 		chosen = undefined;
 		open = true;
@@ -73,6 +99,9 @@
 		if (mode === 'one') {
 			if (!Number.isFinite(one)) return;
 			chosen = one;
+		} else if (mode === 'value') {
+			if (!cases.field || !Number.isFinite(cases.fallback)) return;
+			chosen = writeMatch(cases);
 		} else {
 			if (!curve.stops.every(([zoom, each]) => Number.isFinite(zoom) && Number.isFinite(each))) return;
 			if (!(curve.base > 0)) return;
@@ -82,8 +111,20 @@
 	}
 
 	function choose(tab: string) {
-		mode = tab === 'zoom' ? 'zoom' : 'one';
-		if (mode === 'one' && curve.stops.length > 0 && chosen !== undefined) one = curve.stops[0]![1];
+		const from = mode;
+		mode = tab === 'zoom' ? 'zoom' : tab === 'value' ? 'value' : 'one';
+		// Back to one number: the one that was there - the curve's first, the fallback of the cases.
+		if (mode === 'one' && chosen !== undefined) {
+			if (from === 'zoom' && curve.stops.length > 0) one = curve.stops[0]![1];
+			if (from === 'value') one = cases.fallback;
+		}
+		pick();
+	}
+
+	/** Gives the features with this value their own number, or - empty - the fallback again. */
+	function setCase(label: string | number, output: number) {
+		const rest = cases.cases.filter(([each]) => each !== label);
+		cases = { ...cases, cases: Number.isFinite(output) ? [...rest, [label, output]] : rest };
 		pick();
 	}
 
@@ -130,24 +171,16 @@
 	class="icon"
 	aria-label={label}
 	aria-expanded={open}
-	title={helper.byZoom ? `${label}: one number, or one per zoom` : label}
+	title={tabs.length > 1 ? `${label}: ${tabs.map((tab) => tab.label.toLowerCase()).join(', or ')}` : label}
 	onclick={toggle}
 >
 	<Icon name="steps" size="1em" />
 </button>
 
 {#if open && button}
-	<HelperPopover anchor={button} {label} width={232} onClose={close} onCancel={cancel}>
-		{#if helper.byZoom}
-			<Tabs
-				items={[
-					{ id: 'one', label: 'One number' },
-					{ id: 'zoom', label: 'Per zoom' }
-				]}
-				selected={mode}
-				onSelect={choose}
-				label="How {label} is given"
-			/>
+	<HelperPopover anchor={button} {label} width={tabs.length > 2 ? 272 : 232} onClose={close} onCancel={cancel}>
+		{#if tabs.length > 1}
+			<Tabs items={tabs} selected={mode} onSelect={choose} label="How {label} is given" />
 		{/if}
 		{#if mode === 'one'}
 			<label class="row">
@@ -178,6 +211,63 @@
 				/>
 			</label>
 			{#if units}<span class="units">{units.trim()}</span>{/if}
+		{:else if mode === 'value'}
+			<label class="row by">
+				<span>Feature property</span>
+				<select
+					aria-label="Feature property"
+					value={cases.field}
+					onchange={(event) => {
+						// The cases were values of the other field, and mean nothing for this one.
+						cases = { ...cases, field: event.currentTarget.value, cases: [] };
+						pick();
+					}}
+				>
+					{#each words.keys as { key } (key)}
+						<option value={key}>{key}</option>
+					{/each}
+					{#if cases.field && !words.keys.some(({ key }) => key === cases.field)}
+						<option value={cases.field}>{cases.field}</option>
+					{/if}
+				</select>
+			</label>
+			<div class="cases" role="group" aria-label="{label} by {cases.field}">
+				{#each labels as each (each)}
+					<span class="label">{typeof each === 'string' ? each : String(each)}</span>
+					<input
+						type="number"
+						aria-label="Value for {each}"
+						min={helper.minimum}
+						max={helper.maximum}
+						step={track.step}
+						placeholder={String(cases.fallback)}
+						value={outputOf(each) ?? ''}
+						oninput={(event) => setCase(each, event.currentTarget.valueAsNumber)}
+					/>
+				{/each}
+				<span class="label other">every other</span>
+				<input
+					type="number"
+					aria-label="Value for every other feature"
+					min={helper.minimum}
+					max={helper.maximum}
+					step={track.step}
+					value={cases.fallback}
+					oninput={(event) => {
+						cases = { ...cases, fallback: event.currentTarget.valueAsNumber };
+						pick();
+					}}
+				/>
+			</div>
+			{#if labels.length === 0}
+				{#if words.read === 'none' && words.onScan}
+					<button type="button" class="quiet" disabled={words.scanning} onclick={words.onScan}>
+						{words.scanning ? 'reading values…' : `read the values of ${cases.field || 'the properties'}`}
+					</button>
+				{:else}
+					<span class="units">No values of {cases.field || 'any property'} in what was read.</span>
+				{/if}
+			{/if}
 		{:else}
 			<div class="stops" role="group" aria-label="Stops of {label}">
 				<span class="head">Zoom</span>
@@ -245,8 +335,29 @@
 	}
 
 	.units,
-	.head {
+	.head,
+	.other {
 		color: var(--ink-2);
+	}
+
+	.by {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	/* A value and its number, as many as the field has: scrolls rather than growing past the window. */
+	.cases {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 4.5rem;
+		align-items: center;
+		gap: var(--space-1);
+		max-height: 14rem;
+		overflow-y: auto;
+
+		.label {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 	}
 
 	.stops {

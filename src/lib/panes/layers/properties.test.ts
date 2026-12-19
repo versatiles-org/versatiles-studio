@@ -192,6 +192,7 @@ describe('the number helper (#51)', () => {
 			minimum: 0,
 			maximum: undefined,
 			byZoom: true,
+			byValue: true,
 			units: 'pixels',
 			fallback: 1
 		});
@@ -203,6 +204,14 @@ describe('the number helper (#51)', () => {
 		const fixed = { type: 'number', expression: { interpolated: false, parameters: ['zoom'] } };
 		expect(helperOf(fixed)).toMatchObject({ kind: 'number', byZoom: false });
 		expect(helperOf({ type: 'number' })).toMatchObject({ kind: 'number', byZoom: false });
+	});
+
+	// #53: by value where the spec lets features differ, and not where it does not.
+	it('knows whether a number may differ by feature', () => {
+		expect(helperOf(definitions('line')['line-width'])).toMatchObject({ byValue: true });
+		expect(helperOf(definitions('line')['line-blur'])).toMatchObject({ byValue: true });
+		expect(helperOf(definitions('fill')['fill-opacity'])).toMatchObject({ byValue: true });
+		expect(helperOf(definitions('raster')['raster-opacity'])).toMatchObject({ byValue: false });
 	});
 });
 

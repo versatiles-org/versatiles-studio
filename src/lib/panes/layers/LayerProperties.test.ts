@@ -439,3 +439,54 @@ describe('the layout table (Q76, #54)', () => {
 		expect(onCommit).toHaveBeenCalledWith({ 'text-field': ['concat', ['get', 'name'], ' m'] });
 	});
 });
+
+describe('a number by value (#53)', () => {
+	const roads: Words = {
+		keys: [
+			{
+				key: 'kind',
+				features: 9,
+				more: false,
+				values: [
+					{ literal: "'primary'", count: 5 },
+					{ literal: "'secondary'", count: 4 }
+				]
+			}
+		],
+		read: 'sampled',
+		scanning: false
+	};
+	const open = () => fireEvent.click(screen.getByRole('button', { name: 'line-width of contours, from its values' }));
+	const cell = (label: string) => screen.getByLabelText(`Value for ${label}`) as HTMLInputElement;
+
+	it('sets a width per value of a feature property, as one step', async () => {
+		const { onPreview, onCommit } = draw({ 'line-width': 2 }, roads);
+		await open();
+		await fireEvent.click(screen.getByRole('tab', { name: 'By value' }));
+		expect((screen.getByLabelText('Feature property') as HTMLSelectElement).value).toBe('kind');
+		expect(cell('every other feature').value).toBe('2');
+		await fireEvent.input(cell('primary'), { target: { value: '4' } });
+		expect(onPreview).toHaveBeenLastCalledWith({ 'line-width': ['match', ['get', 'kind'], 'primary', 4, 2] });
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).toHaveBeenCalledTimes(1);
+		expect(onCommit).toHaveBeenCalledWith({ 'line-width': ['match', ['get', 'kind'], 'primary', 4, 2] });
+	});
+
+	it('opens a width per value it wrote on its cases, a value the tiles did not show included', async () => {
+		draw({ 'line-width': ['match', ['get', 'kind'], 'motorway', 6, 'primary', 4, 1] }, roads);
+		await open();
+		expect(screen.getByRole('tab', { name: 'By value' }).getAttribute('aria-selected')).toBe('true');
+		expect(cell('motorway').value).toBe('6');
+		expect(cell('primary').value).toBe('4');
+		expect(cell('secondary').value).toBe('');
+		expect(cell('every other feature').value).toBe('1');
+	});
+
+	it('gives a value back to the fallback when its number is cleared', async () => {
+		const { onCommit } = draw({ 'line-width': ['match', ['get', 'kind'], 'primary', 4, 1] }, roads);
+		await open();
+		await fireEvent.input(cell('primary'), { target: { value: '' } });
+		await fireEvent.keyDown(window, { key: 'Enter' });
+		expect(onCommit).toHaveBeenCalledWith({ 'line-width': 1 });
+	});
+});
