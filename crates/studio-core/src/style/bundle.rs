@@ -19,7 +19,7 @@
 
 use crate::archive::{self, Entry};
 use anyhow::{Context, Result};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -90,24 +90,26 @@ fn dedup(fonts: &[String]) -> Vec<String> {
 
 /// Reads every entry under `prefix` out of a `.tar.gz`, renaming it under `into`.
 ///
-/// **One pass.** A tar is a stream with no index, so seeking to a name means reading to it anyway;
-/// taking everything wanted in a single walk is both simpler and faster than asking per file.
+/// **One pass, and a second only for hardlinks.** A tar is a stream with no index, so seeking to a name
+/// means reading to it anyway; taking everything wanted in a single walk is both simpler and faster than
+/// asking per file. But a glyph archive stores a range two faces share once, and the other as a link to
+/// it - an italic's Arabic is the upright's - and that target may be under another prefix, already
+/// passed by. The bundle gets a copy of it: a link would mean nothing to a web server or a `.zip`.
 fn take(archive: &Path, prefix: &str, into: &str) -> Result<Vec<Entry>> {
-	let file = std::fs::File::open(archive).with_context(|| format!("reading {}", archive.display()))?;
-	let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(std::io::BufReader::new(file)));
-
 	let mut out = Vec::new();
-	for entry in tar.entries().context("reading the archive")? {
-		let mut entry = entry.context("reading an archive entry")?;
-		if !entry.header().entry_type().is_file() {
-			continue;
+	// Every link in the archive, since one may lead to another; and those wanted, by where they go.
+	let mut links = HashMap::new();
+	let mut wanted = Vec::new();
+	walk(archive, |name, entry| {
+		let kind = entry.header().entry_type();
+		if kind.is_hard_link() {
+			let target = entry.link_name().context("reading a link's target")?;
+			links.insert(name.to_string(), plain(&target.context("a link without a target")?));
+		} else if !kind.is_file() {
+			return Ok(());
 		}
-		let path = entry.path().context("reading an entry's name")?.to_path_buf();
-		// Entries are written as `./noto_sans_regular/0-255.pbf` by some packers and without the
-		// `./` by others; the archives here use both, so it is stripped rather than matched.
-		let name = path.to_string_lossy();
-		let Some(rest) = name.trim_start_matches("./").strip_prefix(prefix) else {
-			continue;
+		let Some(rest) = name.strip_prefix(prefix) else {
+			return Ok(());
 		};
 
 		// **The archive decides this name, so the archive is not trusted with it.** `rest` is
@@ -115,15 +117,72 @@ fn take(archive: &Path, prefix: &str, into: &str) -> Result<Vec<Entry>> {
 		// called `noto_sans_regular/../../../../.ssh/authorized_keys` would otherwise be written
 		// exactly there. Refused here, at the read, rather than at the write - the entry is already
 		// wrong, and the bundle should not be half-made before anyone notices.
+		//
+		// A link's *target* needs no such check: it is only ever looked up among the archive's own
+		// entries, never opened.
 		let path = format!("{into}{rest}");
 		crate::paths::within(Path::new(""), &path)
 			.with_context(|| format!("{} contains an entry that escapes the bundle", archive.display()))?;
 
-		let mut bytes = Vec::new();
-		entry.read_to_end(&mut bytes).context("reading an entry's contents")?;
-		out.push(Entry::bytes(path, bytes));
+		if kind.is_hard_link() {
+			wanted.push((path, name.to_string()));
+		} else {
+			out.push(Entry::bytes(path, contents(entry)?));
+		}
+		Ok(())
+	})?;
+	if wanted.is_empty() {
+		return Ok(out);
+	}
+
+	for (_, name) in &mut wanted {
+		// As many steps as there are links is enough for any chain, and ends one that goes in a circle.
+		for _ in 0..links.len() {
+			let Some(target) = links.get(name) else { break };
+			name.clone_from(target);
+		}
+	}
+	let targets: HashSet<&String> = wanted.iter().map(|(_, target)| target).collect();
+	let mut found = HashMap::new();
+	walk(archive, |name, entry| {
+		if entry.header().entry_type().is_file() && targets.contains(&name.to_string()) {
+			found.insert(name.to_string(), contents(entry)?);
+		}
+		Ok(())
+	})?;
+	for (path, target) in &wanted {
+		let bytes = found
+			.get(target)
+			.with_context(|| format!("{} links to {target}, which it does not hold", archive.display()))?;
+		out.push(Entry::bytes(path.clone(), bytes.clone()));
 	}
 	Ok(out)
+}
+
+type TarEntry<'a> = tar::Entry<'a, flate2::read::GzDecoder<std::io::BufReader<std::fs::File>>>;
+
+/// Hands every entry of a `.tar.gz` to `visit`, with its name as [`plain`] spells it.
+fn walk(archive: &Path, mut visit: impl FnMut(&str, &mut TarEntry) -> Result<()>) -> Result<()> {
+	let file = std::fs::File::open(archive).with_context(|| format!("reading {}", archive.display()))?;
+	let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(std::io::BufReader::new(file)));
+	for entry in tar.entries().context("reading the archive")? {
+		let mut entry = entry.context("reading an archive entry")?;
+		let name = plain(&entry.path().context("reading an entry's name")?);
+		visit(&name, &mut entry)?;
+	}
+	Ok(())
+}
+
+/// A name in an archive without the `./` some packers write before it and others do not - the archives
+/// here use both, so it is stripped rather than matched.
+fn plain(name: &Path) -> String {
+	name.to_string_lossy().trim_start_matches("./").to_string()
+}
+
+fn contents(entry: &mut TarEntry) -> Result<Vec<u8>> {
+	let mut bytes = Vec::new();
+	entry.read_to_end(&mut bytes).context("reading an entry's contents")?;
+	Ok(bytes)
 }
 
 #[cfg(test)]
@@ -216,6 +275,78 @@ mod tests {
 			out.join("fonts/noto_sans_regular/0-255.pbf").is_file(),
 			"the rest still came"
 		);
+	}
+
+	/// An archive of `(name, contents)` files and, after them, `(name, target)` hardlinks.
+	fn archive_with(files: &[(&str, &str)], links: &[(&str, &str)]) -> PathBuf {
+		let path = crate::testing::path("linked.tar.gz");
+		let file = std::fs::File::create(&path).unwrap();
+		let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+		let mut tar = tar::Builder::new(gz);
+		for (name, contents) in files {
+			let mut header = tar::Header::new_gnu();
+			header.set_size(contents.len() as u64);
+			header.set_mode(0o644);
+			tar.append_data(&mut header, name, contents.as_bytes()).unwrap();
+		}
+		for (name, target) in links {
+			let mut header = tar::Header::new_gnu();
+			header.set_entry_type(tar::EntryType::Link);
+			header.set_size(0);
+			tar.append_link(&mut header, name, target).unwrap();
+		}
+		tar.into_inner().unwrap().finish().unwrap();
+		path
+	}
+
+	/// **The bug the second pass is for** (#60): an italic's Arabic is a link to the upright's, and an
+	/// export of the italic alone left it out without a word. Through a second link too, and whichever
+	/// way either name is spelled.
+	#[test]
+	fn a_linked_range_is_a_copy_of_its_target_in_a_font_not_exported() {
+		let archive = archive_with(
+			&[("upright/1536-1791.pbf", "arabic"), ("italic/0-255.pbf", "latin")],
+			&[
+				("italic/1536-1791.pbf", "./upright/1536-1791.pbf"),
+				("italic/1792-2047.pbf", "italic/1536-1791.pbf"),
+			],
+		);
+		let sprites = archive_with(&[("base.json", "{}")], &[]);
+
+		let out = crate::testing::dir("style-bundle-links");
+		let missing = write(&out, false, STYLE, &["italic".to_string()], &[archive], &sprites).unwrap();
+
+		assert!(missing.is_empty(), "{missing:?}");
+		let read = |name: &str| std::fs::read_to_string(out.join("fonts/italic").join(name)).unwrap();
+		assert_eq!(read("0-255.pbf"), "latin");
+		assert_eq!(read("1536-1791.pbf"), "arabic");
+		assert_eq!(read("1792-2047.pbf"), "arabic");
+		assert!(
+			!out.join("fonts/upright").exists(),
+			"only what the style names is carried"
+		);
+	}
+
+	/// Half a font would look like a whole one, and a circle must not be followed for ever.
+	#[test]
+	fn a_link_that_leads_nowhere_is_an_error() {
+		for links in [
+			&[("italic/0-255.pbf", "upright/0-255.pbf")][..],
+			&[("italic/a.pbf", "italic/b.pbf"), ("italic/b.pbf", "italic/a.pbf")],
+		] {
+			let error = take(&archive_with(&[], links), "italic/", "fonts/italic/").unwrap_err();
+			assert!(format!("{error:#}").contains("does not hold"), "{error:#}");
+		}
+	}
+
+	/// The bundled tier links every range beyond Latin to one empty file, and a hosted map asks for them.
+	#[test]
+	fn the_bundled_font_comes_with_every_range() {
+		let Some((glyphs, _)) = resources() else {
+			return;
+		};
+		let taken = take(&glyphs, "noto_sans_regular/", "fonts/noto_sans_regular/").unwrap();
+		assert_eq!(taken.len(), 256);
 	}
 
 	/// A style names one font on two hundred layers, and each name would otherwise be a pass over
