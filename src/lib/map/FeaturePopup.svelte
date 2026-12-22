@@ -161,54 +161,56 @@
 		<button type="button" class="icon close" onclick={close} aria-label="Close">
 			<Icon name="remove" size="1em" />
 		</button>
-		{#if address}
-			{@const at = address}
-			<article class="tile">
-				<h3>
-					tile {at.z}/{at.x}/{at.y}
-					{#if tile}<span class="id" title="{kilobytes(tile.rawBytes)} decompressed">
-							{kilobytes(tile.storedBytes)} stored
-						</span>{/if}
-				</h3>
-				{#if tile}
-					<ul class="layers">
-						{#each tile.layers as layer (layer.name)}
-							<li>
-								<span class="lname truncate">{layer.name}</span>
-								<span class="bytes">{bytes(layer.bytes)}</span>
-								<span class="feats">{layer.features}&thinsp;f</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				<button
-					type="button"
-					class="link"
-					onclick={() => {
-						// Read before closing: `at` follows the address, which closing clears.
-						const { z, x, y } = at;
-						close();
-						onInspect(z, x, y);
-					}}
-				>
-					Inspect tile…
-				</button>
-			</article>
-		{/if}
+		<div class="content">
+			{#if address}
+				{@const at = address}
+				<article class="tile">
+					<h3>
+						tile {at.z}/{at.x}/{at.y}
+						{#if tile}<span class="id" title="{kilobytes(tile.rawBytes)} decompressed">
+								{kilobytes(tile.storedBytes)} stored
+							</span>{/if}
+					</h3>
+					{#if tile}
+						<ul class="layers">
+							{#each tile.layers as layer (layer.name)}
+								<li>
+									<span class="lname truncate">{layer.name}</span>
+									<span class="bytes">{bytes(layer.bytes)}</span>
+									<span class="feats">{layer.features}&thinsp;f</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<button
+						type="button"
+						class="link"
+						onclick={() => {
+							// Read before closing: `at` follows the address, which closing clears.
+							const { z, x, y } = at;
+							close();
+							onInspect(z, x, y);
+						}}
+					>
+						Inspect tile…
+					</button>
+				</article>
+			{/if}
 
-		{#each features as feature, i (i)}
-			<article>
-				<h3>
-					{feature.sourceLayer ?? feature.source}
-					{#if feature.id !== undefined}<span class="id">#{feature.id}</span>{/if}
-				</h3>
-				{#if Object.keys(feature.properties ?? {}).length}
-					<JsonTree value={feature.properties} />
-				{:else}
-					<Note>no properties</Note>
-				{/if}
-			</article>
-		{/each}
+			{#each features as feature, i (i)}
+				<article>
+					<h3>
+						{feature.sourceLayer ?? feature.source}
+						{#if feature.id !== undefined}<span class="id">#{feature.id}</span>{/if}
+					</h3>
+					{#if Object.keys(feature.properties ?? {}).length}
+						<JsonTree value={feature.properties} />
+					{:else}
+						<Note>no properties</Note>
+					{/if}
+				</article>
+			{/each}
+		</div>
 	</div>
 {/if}
 
@@ -220,11 +222,11 @@
 	/* The face is the kit's `.popover`; this is where it sits, and its tail. */
 	.popup {
 		position: absolute;
+		/* The × is first for the keyboard, and at the right for the eye. */
+		display: flex;
+		flex-direction: row-reverse;
 		transform: translate(-50%, calc(-100% - 10px));
 		max-width: 20rem;
-		max-height: 18rem;
-		overflow-y: auto;
-		padding: var(--space-4) var(--space-4);
 		font-size: var(--text-sm);
 		pointer-events: auto;
 		z-index: 5;
@@ -255,11 +257,24 @@
 		}
 	}
 
-	/* In the corner, where a popup's × is; the glyph itself is the kit's. */
+	/* What scrolls, inside the popup rather than the popup itself: the tail hangs over the edge, so in
+	   here it would be something to scroll to - a scrollbar on every popup - and cut off besides. */
+	.content {
+		flex: 1;
+		min-width: 0;
+		max-height: 18rem;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: var(--space-4) var(--space-2) var(--space-4) var(--space-4);
+		border-radius: inherit;
+	}
+
+	/* In the corner, where a popup's × is, and beside what scrolls: over it, rows slid under the × and
+	   the heading ran into it. The glyph itself is the kit's. */
 	.close {
-		position: absolute;
-		top: var(--space-2);
-		right: var(--space-2);
+		flex: none;
+		align-self: flex-start;
+		margin: var(--space-2) var(--space-2) 0 0;
 	}
 
 	article + article {

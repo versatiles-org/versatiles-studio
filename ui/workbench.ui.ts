@@ -372,3 +372,54 @@ test('closes a status bar panel with the × in its corner, scrolled or not', asy
 	await expect(jobs).toBeFocused();
 	expectAllAnswered(core);
 });
+
+// The scrollbar is for a popup with more in it than fits. Its tail once counted as something to scroll
+// to, so every popup had one - over the text on macOS, beside it where scrollbars take up room.
+test('scrolls the map popup only when there is more than fits, and keeps its × in reach', async ({ page }) => {
+	let layers = 1;
+	await openWorkbench(page, {
+		summariseTile: ({ z, x, y }) => ({
+			z: Number(z),
+			x: Number(x),
+			y: Number(y),
+			storedBytes: 7000,
+			rawBytes: 9000,
+			layers: Array.from({ length: layers }, (_, index) => ({ name: `layer_${index}`, features: 5, bytes: 9000 }))
+		})
+	});
+	// As Windows and Linux have them: always there, and taking up room.
+	await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px; height: 15px; }' });
+	const canvas = page.locator('.maplibregl-canvas');
+	const popup = page.locator('.popup');
+	const close = popup.getByRole('button', { name: 'Close' });
+	/** Everything in the popup that can be scrolled, and how far each way. */
+	const room = () =>
+		popup.evaluate((element) =>
+			[element, ...element.querySelectorAll('*')]
+				.filter((each) => /auto|scroll/.test(getComputedStyle(each).overflowY))
+				.map((each) => [each.scrollWidth - each.clientWidth, each.scrollHeight - each.clientHeight])
+		);
+
+	// Low on the map it opens above the point, high up below it.
+	for (const y of [600, 100]) {
+		await canvas.click({ position: { x: 350, y } });
+		await expect(popup.getByText('layer_0')).toBeVisible();
+		expect(await room(), `at ${y}`).toEqual([[0, 0]]);
+		await page.screenshot({ path: `${SHOTS}/popup-${y}.png` });
+		await close.click();
+		await expect(popup).toHaveCount(0);
+	}
+
+	layers = 30;
+	await canvas.click({ position: { x: 350, y: 600 } });
+	await expect(popup.getByText('layer_29')).toBeAttached();
+	const [[sideways, down]] = await room();
+	expect(sideways).toBe(0);
+	expect(down).toBeGreaterThan(100);
+	const before = await close.boundingBox();
+	await popup.getByRole('button', { name: 'Inspect tile…' }).scrollIntoViewIfNeeded();
+	expect(await close.boundingBox()).toEqual(before);
+	await page.screenshot({ path: `${SHOTS}/popup-long.png` });
+	await close.click();
+	await expect(popup).toHaveCount(0);
+});
