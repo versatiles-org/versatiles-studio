@@ -4,7 +4,8 @@
 	import { BACKGROUNDS, hasLabels, isPlain, swatchOf, type BackgroundId } from './background';
 	import Dropdown from './Dropdown.svelte';
 	import Tooltip from './Tooltip.svelte';
-	import { locationColumns, locationText } from './location';
+	import LocationField from './LocationField.svelte';
+	import { degreeStep, limitLat, limitLng, LOCATION_WIDTHS, locationParts, locationText, wrapped } from './location';
 	import Icon from '../common/Icon.svelte';
 	import Group from '../common/Group.svelte';
 	import { GRID_TONES, type GridTone } from '../styles/tokens';
@@ -22,7 +23,7 @@
 	//
 	// And a readout, bottom left, of the zoom and the coordinate under the pointer - the number a tile
 	// tool is asked most often, which nothing on screen used to show - with a button that copies where
-	// the map is, for the search field to take back.
+	// the map is, for the search field to take back. Each number is a field that moves the map (#57).
 	//
 	// What belongs here is anything about *looking* at the result, and nothing about what the result
 	// is - that is the left pane's business.
@@ -134,8 +135,38 @@
 		};
 	});
 
-	const shown = $derived(pointer ?? at);
-	const columns = $derived(zoom !== null && shown ? locationColumns(zoom, shown) : null);
+	/// Whether one of the readout's numbers is being edited: it is the centre's then, not the pointer's.
+	let editing = $state(false);
+	const shown = $derived(editing ? at : (pointer ?? at));
+
+	/// The readout's three fields. Each moves the map in its own number and leaves the others exactly as
+	/// the map has them, not as the readout rounds them. The map has the last word on what it can show.
+	const fields = $derived.by(() => {
+		if (!map || zoom === null || !at || !shown) return [];
+		const m = map;
+		const text = locationParts(zoom, shown);
+		const step = degreeStep(zoom);
+		return [
+			{
+				label: 'Zoom',
+				value: zoom,
+				step: 0.1,
+				set: (to: number) => m.jumpTo({ zoom: Math.min(m.getMaxZoom(), Math.max(m.getMinZoom(), to)) })
+			},
+			{
+				label: 'Longitude',
+				value: wrapped(at.lng),
+				step,
+				set: (to: number) => m.jumpTo({ center: [limitLng(to), m.getCenter().lat] })
+			},
+			{
+				label: 'Latitude',
+				value: at.lat,
+				step,
+				set: (to: number) => m.jumpTo({ center: [m.getCenter().lng, limitLat(to)] })
+			}
+		].map((field, index) => ({ ...field, text: text[index], width: LOCATION_WIDTHS[index] }));
+	});
 	/// What the button copies: the centre, because that is what a zoom goes with - and by the time the
 	/// pointer is on the button it is no longer on the map.
 	const here = $derived(zoom !== null && at ? locationText(zoom, at) : '');
@@ -396,9 +427,8 @@
 		</div>
 	</div>
 
-	{#if columns}
-		<!-- The numbers are not a control, so they let the pointer through to the map; the button does
-		     not. It can sit at the end because the numbers never change width. -->
+	{#if fields.length > 0}
+		<!-- The button can sit at the end because the numbers never change width. -->
 		<div class="location" aria-live="off">
 			<div class="above">
 				<Tooltip id="copy-location-note" shown={onCopy || copied === 'no'}>
@@ -410,7 +440,21 @@
 					{/if}
 				</Tooltip>
 			</div>
-			<span class="readout"><span class="zoom">{columns[0]}</span>/{columns[1]}/{columns[2]}</span>
+			<div class="readout" role="group" aria-label="Map location">
+				{#each fields as field, index (field.label)}
+					{#if index > 0}<span>/</span>{/if}
+					<LocationField
+						label={field.label}
+						text={field.text}
+						value={field.value}
+						width={field.width}
+						step={field.step}
+						strong={index === 0}
+						onSet={field.set}
+						onOpen={(open) => (editing = open)}
+					/>
+				{/each}
+			</div>
 			<button
 				type="button"
 				class="copy"
@@ -647,16 +691,13 @@
 		color: var(--ink-2);
 		pointer-events: none;
 
-		/* `pre`, because the padding that keeps every location equally wide is spaces. */
 		.readout {
+			display: flex;
 			padding: var(--space-1) var(--space-2);
 			font-family: var(--font-mono);
-			white-space: pre;
-		}
-
-		.zoom {
-			color: var(--ink);
-			font-weight: 600;
+			/* The focus ring stands outside its field. */
+			overflow: visible;
+			pointer-events: auto;
 		}
 
 		.copy {

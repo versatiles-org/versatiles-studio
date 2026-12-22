@@ -34,17 +34,27 @@ function open(over: Record<string, unknown> = {}) {
 
 const level = () => screen.getByRole('button', { name: /^z\d+$/ });
 
-/** The readout's text with its padding, which the testing library's matchers would collapse. */
-const numbers = () => document.querySelector('.location .readout')?.textContent;
+const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
+
+/** The readout's three numbers. */
+const numbers = () => ['Zoom', 'Longitude', 'Latitude'].map((name) => field(name).value);
 
 /** Just enough of a MapLibre map for the zoom, the compass and the readout. */
 function fakeMap(camera = { zoom: 12.34, bearing: 0, pitch: 0 }) {
 	const handlers: Record<string, ((event?: unknown) => void)[]> = {};
-	return {
+	let centre = { lng: 13.400001234, lat: 52.520001234 };
+	const map = {
 		getZoom: () => camera.zoom,
+		getMinZoom: () => -2,
+		getMaxZoom: () => 22,
+		jumpTo: vi.fn((to: { zoom?: number; center?: [number, number] }) => {
+			camera.zoom = to.zoom ?? camera.zoom;
+			if (to.center) centre = { lng: to.center[0], lat: to.center[1] };
+			map.fire('move');
+		}),
 		getBearing: () => camera.bearing,
 		getPitch: () => camera.pitch,
-		getCenter: () => ({ lng: 13.4, lat: 52.52 }),
+		getCenter: () => centre,
 		zoomIn: vi.fn(),
 		zoomOut: vi.fn(),
 		resetNorthPitch: vi.fn(),
@@ -52,6 +62,7 @@ function fakeMap(camera = { zoom: 12.34, bearing: 0, pitch: 0 }) {
 		off: vi.fn(),
 		fire: (name: string, event?: unknown) => handlers[name]?.forEach((handler) => handler(event))
 	};
+	return map;
 }
 
 describe('where am I looking', () => {
@@ -69,11 +80,84 @@ describe('where am I looking', () => {
 	it('reads out the zoom and where the pointer is', () => {
 		const map = fakeMap();
 		open({ map });
-		expect(numbers()).toBe('12.3/  13.40000/ 52.52000');
+		expect(numbers()).toEqual(['12.3', '13.40000', '52.52000']);
 
 		map.fire('mousemove', { lngLat: { lng: -1, lat: 2 } });
 		flushSync();
-		expect(numbers()).toBe('12.3/  -1.00000/  2.00000');
+		expect(numbers()).toEqual(['12.3', '-1.00000', '2.00000']);
+	});
+});
+
+// #57
+describe('changing the location in the readout', () => {
+	async function type(name: string, text: string, key?: string) {
+		await fireEvent.focus(field(name));
+		await fireEvent.input(field(name), { target: { value: text } });
+		if (key) await fireEvent.keyDown(field(name), { key });
+		await fireEvent.blur(field(name));
+	}
+
+	it('changes one number and leaves the others exactly as the map has them', async () => {
+		const map = fakeMap();
+		open({ map });
+		await type('Zoom', '9,5');
+		expect(map.jumpTo).toHaveBeenLastCalledWith({ zoom: 9.5 });
+		await type('Longitude', '-70');
+		expect(map.jumpTo).toHaveBeenLastCalledWith({ center: [-70, 52.520001234] });
+		await type('Latitude', '10');
+		expect(map.jumpTo).toHaveBeenLastCalledWith({ center: [-70, 10] });
+		expect(numbers()).toEqual(['9.5', '-70.00000', '10.00000']);
+	});
+
+	it('limits a number to what the map allows', async () => {
+		const map = fakeMap();
+		open({ map });
+		await type('Zoom', '99');
+		await type('Longitude', '-500');
+		await type('Latitude', '90');
+		expect(numbers()).toEqual(['22.0', '-180.00000', '85.05113']);
+	});
+
+	it('moves nothing for a field only looked at, for Escape, or for what is no number', async () => {
+		const map = fakeMap();
+		open({ map });
+		await fireEvent.focus(field('Latitude'));
+		await fireEvent.blur(field('Latitude'));
+		await type('Zoom', '3', 'Escape');
+		await type('Longitude', 'Berlin');
+		expect(map.jumpTo).not.toHaveBeenCalled();
+		expect(numbers()).toEqual(['12.3', '13.40000', '52.52000']);
+	});
+
+	it('steps with the arrow keys, from the exact number, and Escape goes back to it', async () => {
+		const map = fakeMap();
+		open({ map });
+		const latitude = field('Latitude');
+		latitude.focus();
+		await fireEvent.keyDown(latitude, { key: 'ArrowUp' });
+		expect(map.getCenter().lat).toBeCloseTo(52.521001234, 9);
+		await fireEvent.keyDown(latitude, { key: 'ArrowDown', shiftKey: true });
+		expect(map.getCenter().lat).toBeCloseTo(52.511001234, 9);
+		await fireEvent.keyDown(latitude, { key: 'Escape' });
+		expect(map.getCenter()).toEqual({ lng: 13.400001234, lat: 52.520001234 });
+		expect(document.activeElement).not.toBe(latitude);
+	});
+
+	it('stays on the centre while a field is open, and keeps its keys to itself', async () => {
+		const map = fakeMap();
+		open({ map });
+		map.fire('mousemove', { lngLat: { lng: 1, lat: 2 } });
+		await fireEvent.focus(field('Zoom'));
+		expect(numbers()).toEqual(['12.3', '13.40000', '52.52000']);
+
+		const outside = vi.fn();
+		window.addEventListener('keydown', outside);
+		await fireEvent.keyDown(field('Zoom'), { key: '-' });
+		window.removeEventListener('keydown', outside);
+		expect(outside).not.toHaveBeenCalled();
+
+		await fireEvent.blur(field('Zoom'));
+		expect(numbers()).toEqual(['12.3', '1.00000', '2.00000']);
 	});
 });
 

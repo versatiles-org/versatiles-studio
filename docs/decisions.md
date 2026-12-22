@@ -341,10 +341,10 @@ category. `tile-swap.ts`'s sibling, and the same rule - **when in doubt, full**.
 
 ### Q67 - The map's controls are two clusters, by what they answer
 
-One stack was five loose chips, and the map had no zoom, compass or zoom readout. **Where am I
+One stack was five chips, and the map had no zoom, compass or zoom readout. **Where am I
 looking** (coordinate field, saved views, fit) is now one strip top left; **what is drawn and how the
 camera sits** (background, grid, zoom, compass) one column top right, where maps keep their zoom. The
-readout bottom left is `z/lng/lat` at the pointer; its button copies the centre. Q52 avoided the right
+readout bottom left is `z/lng/lat` at the pointer, editable; its button copies the centre. Q52 avoided the right
 for MapLibre's controls; Studio adds none.
 
 ## The style

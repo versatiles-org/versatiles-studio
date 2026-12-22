@@ -132,7 +132,9 @@ test('picks a label’s font from the faces there are', async ({ page }) => {
 test('copies the map location from a button that does not move', async ({ page }) => {
 	await openWorkbench(page);
 	const copy = page.getByRole('button', { name: 'Copy the map location' });
-	const readout = page.locator('.location .readout');
+	const inputs = page.getByRole('group', { name: 'Map location' }).getByRole('textbox');
+	const readout = async () =>
+		(await inputs.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))).join('/');
 	const map = (await page.locator('.maplibregl-canvas').boundingBox())!;
 	const before = await copy.boundingBox();
 
@@ -143,7 +145,7 @@ test('copies the map location from a button that does not move', async ({ page }
 		[0.8, 0.8]
 	]) {
 		await page.mouse.move(map.x + map.width * x, map.y + map.height * y);
-		seen.add((await readout.textContent())!);
+		seen.add(await readout());
 		expect(await copy.boundingBox()).toEqual(before);
 	}
 	expect(seen.size, 'the readout follows the pointer').toBe(3);
@@ -154,7 +156,7 @@ test('copies the map location from a button that does not move', async ({ page }
 	const text = (await note.locator('.here').textContent())!;
 	expect(text).toMatch(/^-?\d+\.\d\/-?\d+\.\d{5}\/-?\d+\.\d{5}$/);
 	// Off the map, the readout is the centre again: what is on screen is what is copied.
-	expect((await readout.textContent())!.replaceAll(' ', '')).toBe(text);
+	expect(await readout()).toBe(text);
 	await page.screenshot({ path: `${SHOTS}/copy-location.png` });
 
 	await copy.click();
@@ -164,6 +166,39 @@ test('copies the map location from a button that does not move', async ({ page }
 	await page.getByRole('combobox', { name: /Search for a place/ }).fill(text);
 	await expect(page.getByRole('option')).toHaveCount(1);
 	await expect(page.getByRole('option')).toContainText('z/lng/lat');
+});
+
+// #57: each number is a field, and one being edited moves nothing around it.
+test('changes the zoom and the centre in the readout', async ({ page }) => {
+	await openWorkbench(page);
+	const location = page.locator('.location');
+	const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+	const before = await location.boundingBox();
+	await expect(field('Zoom'), 'it reads as text until it is clicked').toHaveCSS('border-top-width', '0px');
+
+	await field('Zoom').click();
+	await page.keyboard.type('6.5');
+	expect(await location.boundingBox()).toEqual(before);
+	await page.screenshot({ path: `${SHOTS}/edit-location.png` });
+	await page.keyboard.press('Enter');
+	await expect(field('Zoom')).toHaveValue('6.5');
+
+	await field('Longitude').click();
+	await page.keyboard.type('13.4');
+	await page.keyboard.press('Tab');
+	await page.keyboard.type('52.52');
+	await page.keyboard.press('Enter');
+	await expect(field('Longitude')).toHaveValue('13.40000');
+	await expect(field('Latitude')).toHaveValue('52.52000');
+	await expect(field('Zoom')).toHaveValue('6.5');
+
+	await field('Zoom').click();
+	await page.keyboard.press('ArrowUp');
+	await expect(field('Zoom')).toHaveValue('6.6');
+	await page.keyboard.press('Escape');
+	await expect(field('Zoom')).toHaveValue('6.5');
+	await expect(field('Longitude')).toHaveValue('13.40000');
+	expect(await location.boundingBox()).toEqual(before);
 });
 
 // A problem's sign made the title of a long-named node wider than its card: the × left the card, and
