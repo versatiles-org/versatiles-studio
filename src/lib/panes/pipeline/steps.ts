@@ -1,6 +1,6 @@
 /**
- * The per-zoom curve behind [`Control::Steps`] - `raster_format`'s `quality` and
- * `quality_translucent` (S3.4).
+ * The per-zoom curve behind [`Control::Steps`] - `raster_format`'s `quality` (S3.4), and since
+ * versatiles-rs 5.19 `raster_mask`'s `buffer` and `blur` and `dem_hillshade`'s `exaggeration`.
  *
  * **A small language, read here so nobody else has to.** The written form is a comma-separated list
  * whose rules are all invisible: a bare number is *positional*, so the comma advances a counter that
@@ -29,8 +29,19 @@ export interface Step {
 
 /** Upstream parses the zoom as an `i32` and then bounds it; a `+` is accepted, a `0-10` is not. */
 const ZOOM = /^[+-]?\d+$/;
-/** And the value as a `u8`, which takes no sign. */
-const VALUE = /^\+?\d+$/;
+/** A quality is a `u8`, which takes no sign. */
+const WHOLE = /^\+?\d+$/;
+/** A distance is an `f64`, which takes one, and a fraction and an exponent. */
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+
+/** What a value may be, from the control. The defaults are a quality's. */
+export interface Limits {
+	integer?: boolean;
+	/** `null` for no bound. */
+	min?: number | null;
+	max?: number | null;
+	maxZoom?: number;
+}
 
 /**
  * What each zoom resolves to, or `null` when the text is not this language at all.
@@ -39,7 +50,10 @@ const VALUE = /^\+?\d+$/;
  * means: the encoder's own default. `null` for the whole call is a parse failure, and the caller's
  * cue to leave the text alone and let `check` explain it.
  */
-export function resolve(text: string, max = 100, maxZoom = ZOOMS - 1): (number | null)[] | null {
+export function resolve(
+	text: string,
+	{ integer = true, min = 0, max = 100, maxZoom = ZOOMS - 1 }: Limits = {}
+): (number | null)[] | null {
 	const levels: (number | null)[] = Array.from({ length: ZOOMS }, () => null);
 	let zoom = -1;
 
@@ -59,9 +73,9 @@ export function resolve(text: string, max = 100, maxZoom = ZOOMS - 1): (number |
 			part = part.slice(colon + 1).trim();
 		}
 
-		if (!VALUE.test(part)) return null;
+		if (!(integer ? WHOLE : DECIMAL).test(part)) return null;
 		const value = Number(part);
-		if (value < 0 || value > max) return null;
+		if (!Number.isFinite(value) || value < (min ?? -Infinity) || value > (max ?? Infinity)) return null;
 		// Forward-fill, which is the rule that makes the last entry win for the whole tail.
 		for (let z = zoom; z < ZOOMS; z += 1) levels[z] = value;
 	}
@@ -108,8 +122,8 @@ export function fromSteps(steps: Step[]): string {
 }
 
 /** The breakpoints `text` means, or `null` when it is not this language. */
-export function parseSteps(text: string, max = 100, maxZoom = ZOOMS - 1): Step[] | null {
-	const levels = resolve(text, max, maxZoom);
+export function parseSteps(text: string, limits?: Limits): Step[] | null {
+	const levels = resolve(text, limits);
 	return levels === null ? null : toSteps(levels);
 }
 
@@ -121,7 +135,7 @@ export function parseSteps(text: string, max = 100, maxZoom = ZOOMS - 1): Step[]
  * cannot disagree with the rows above it.
  */
 export function describeSteps(steps: Step[]): string {
-	if (steps.length === 0) return 'unset at every zoom - the encoder decides';
+	if (steps.length === 0) return 'unset at every zoom - the default applies';
 	return steps
 		.map((step, index) => {
 			const next = steps[index + 1];

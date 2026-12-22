@@ -1221,10 +1221,17 @@ step: number | null } | { kind: "boolean" } |
  * 
  *  The bounds travel with the control for the same reason [`Control::Number`]'s do: the form
  *  should refuse what the operation refuses, in the field rather than three steps later.
+ * 
+ *  Since versatiles-rs 5.19 not only a quality: `dem_hillshade`'s `exaggeration` is a fraction, and
+ *  `raster_mask`'s `buffer` a distance with no bounds that may be negative.
  */
 { kind: "steps"; 
-/**  The lowest a step's value may be. */
-min: number; max: number; 
+/**  Whether a step's value is a whole number. */
+integer: boolean; 
+/**  The lowest a step's value may be, if there is one. */
+min: number | null; max: number | null; 
+/**  How far one press of the spinner goes, as in [`Control::Number`]. */
+step: number | null; 
 /**  The deepest zoom a breakpoint may name. */
 maxZoom: number } | 
 /**

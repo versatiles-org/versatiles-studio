@@ -478,6 +478,21 @@ test('keeps the curve dialog in place while its steps are edited', async ({ page
 	});
 });
 
+// A distance per zoom, which a plain number box would show as empty.
+test('shows and edits the width of a mask per zoom', async ({ page }) => {
+	await openNode(page, 'raster_mask', 'buffer', '0:-2446,8:1500.5');
+	await expect(page.locator('input[title="0:-2446,8:1500.5"]')).toBeVisible();
+	await page.getByRole('button', { name: 'Set buffer per zoom' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByLabel('Value from zoom 0')).toHaveValue('-2446');
+	await expect(dialog.getByLabel('Value from zoom 8')).toHaveValue('1500.5');
+	await page.screenshot({ path: `${SHOTS}/steps-dialog-buffer.png` });
+	await still(page, 'a longer distance', async () => {
+		await dialog.getByLabel('Value from zoom 8').fill('-123456.75');
+		await dialog.getByLabel('Value from zoom 8').blur();
+	});
+});
+
 test('keeps the dialog for contour lines in place while its rows are edited', async ({ page }) => {
 	await openNode(page, 'dem_contour', 'intervals', '4:1000/1000,9:500/1000,10:200/1000,12:100/500,13:50/250');
 	await page.getByRole('button', { name: 'Set intervals by zoom' }).click();

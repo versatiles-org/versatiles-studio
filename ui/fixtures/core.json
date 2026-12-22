@@ -454,11 +454,10 @@
           "branches": false,
           "control": {
             "integer": false,
-            "kind": "number",
+            "kind": "steps",
             "max": 1.0,
-            "maxExclusive": false,
+            "maxZoom": 31,
             "min": 0.0,
-            "minExclusive": false,
             "step": 0.05
           },
           "default": "0.5",
@@ -2725,10 +2724,12 @@
           "accepts": [],
           "branches": false,
           "control": {
+            "integer": true,
             "kind": "steps",
-            "max": 100,
+            "max": 100.0,
             "maxZoom": 31,
-            "min": 0
+            "min": 0.0,
+            "step": null
           },
           "default": null,
           "doc": "Encoder quality, `0` (worst) to `100` (lossless). Defaults to the encoder's own.",
@@ -2741,10 +2742,12 @@
           "accepts": [],
           "branches": false,
           "control": {
+            "integer": true,
             "kind": "steps",
-            "max": 100,
+            "max": 100.0,
             "maxZoom": 31,
-            "min": 0
+            "min": 0.0,
+            "step": null
           },
           "default": null,
           "doc": "Encoder quality for tiles with translucent pixels. Defaults to using `quality` throughout.",
@@ -2928,11 +2931,10 @@
           "branches": false,
           "control": {
             "integer": false,
-            "kind": "number",
+            "kind": "steps",
             "max": null,
-            "maxExclusive": false,
+            "maxZoom": 31,
             "min": null,
-            "minExclusive": false,
             "step": null
           },
           "default": "0",
@@ -2947,11 +2949,10 @@
           "branches": false,
           "control": {
             "integer": false,
-            "kind": "number",
+            "kind": "steps",
             "max": null,
-            "maxExclusive": false,
+            "maxZoom": 31,
             "min": null,
-            "minExclusive": false,
             "step": null
           },
           "default": "0",

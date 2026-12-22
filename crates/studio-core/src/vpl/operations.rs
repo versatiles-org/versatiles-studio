@@ -128,13 +128,18 @@ pub enum Control {
 	///
 	/// The bounds travel with the control for the same reason [`Control::Number`]'s do: the form
 	/// should refuse what the operation refuses, in the field rather than three steps later.
+	///
+	/// Since versatiles-rs 5.19 not only a quality: `dem_hillshade`'s `exaggeration` is a fraction, and
+	/// `raster_mask`'s `buffer` a distance with no bounds that may be negative.
 	#[serde(rename_all = "camelCase")]
 	Steps {
-		/// The lowest a step's value may be.
-		#[cfg_attr(feature = "bindings", specta(type = u32))]
-		min: u8,
-		#[cfg_attr(feature = "bindings", specta(type = u32))]
-		max: u8,
+		/// Whether a step's value is a whole number.
+		integer: bool,
+		/// The lowest a step's value may be, if there is one.
+		min: Option<f64>,
+		max: Option<f64>,
+		/// How far one press of the spinner goes, as in [`Control::Number`].
+		step: Option<f64>,
 		/// The deepest zoom a breakpoint may name.
 		#[cfg_attr(feature = "bindings", specta(type = u32))]
 		max_zoom: u8,
@@ -382,8 +387,21 @@ fn control_for(field: &VPLFieldMeta) -> Control {
 		// `parse_quality`, which refuses a zoom above 31 and a value above 100.
 		"QualityByZoom" => {
 			return Control::Steps {
-				min: 0,
-				max: 100,
+				integer: true,
+				min: Some(0.0),
+				max: Some(100.0),
+				step: None,
+				max_zoom: 31,
+			};
+		}
+		// The bounds are those of each value, and the zooms are the ones `parse_by_zoom` takes.
+		"DistanceByZoom" | "ExaggerationByZoom" => {
+			let bounds = field.bounds.as_ref();
+			return Control::Steps {
+				integer: false,
+				min: bounds.and_then(|bounds| bounds.min),
+				max: bounds.and_then(|bounds| bounds.max),
+				step: field.step,
 				max_zoom: 31,
 			};
 		}
@@ -757,11 +775,36 @@ mod tests {
 			assert_eq!(
 				field("raster_format", name).control,
 				Control::Steps {
-					min: 0,
-					max: 100,
+					integer: true,
+					min: Some(0.0),
+					max: Some(100.0),
+					step: None,
 					max_zoom: 31,
 				},
 				"raster_format.{name}"
+			);
+		}
+		assert_eq!(
+			field("dem_hillshade", "exaggeration").control,
+			Control::Steps {
+				integer: false,
+				min: Some(0.0),
+				max: Some(1.0),
+				step: Some(0.05),
+				max_zoom: 31,
+			}
+		);
+		for name in ["buffer", "blur"] {
+			assert_eq!(
+				field("raster_mask", name).control,
+				Control::Steps {
+					integer: false,
+					min: None,
+					max: None,
+					step: None,
+					max_zoom: 31,
+				},
+				"raster_mask.{name}"
 			);
 		}
 		// Its neighbour is a plain bounded number and must stay one - the two are easy to confuse and
@@ -935,14 +978,14 @@ mod tests {
 		assert_eq!(unit.default.as_deref(), Some("degree"));
 	}
 
-	/// **Upstream's step, where the range is small** (versatiles-rs 5.10). `exaggeration` is `0..=1`,
-	/// and a float box steps by 1 unless told otherwise - one press from one end to the other.
+	/// **Upstream's step, where the range is small** (versatiles-rs 5.10). A float box steps by 1 unless
+	/// told otherwise, which for `raster_levels`' `gamma` is most of what anyone would try.
 	#[test]
 	fn a_number_carries_upstreams_step() {
-		let Control::Number { step, .. } = field("dem_hillshade", "exaggeration").control else {
-			panic!("dem_hillshade.exaggeration is a number");
+		let Control::Number { step, .. } = field("raster_levels", "gamma").control else {
+			panic!("raster_levels.gamma is a number");
 		};
-		assert_eq!(step, Some(0.05));
+		assert!(step.is_some_and(|step| step < 1.0), "{step:?}");
 		let Control::Number { step, .. } = field("from_csv", "min_zoom").control else {
 			panic!("from_csv.min_zoom is a number");
 		};
@@ -1166,6 +1209,20 @@ mod tests {
 			validate: None,
 			default: None,
 		}
+	}
+
+	/// A type that varies by zoom has bounds, so without a rule of its own it would be a number box,
+	/// which shows a list per zoom as empty and loses it.
+	#[test]
+	fn no_value_per_zoom_is_offered_as_a_plain_number() {
+		let plain: Vec<String> = registry()
+			.values()
+			.flat_map(|meta| meta.fields.iter().map(move |field| (meta, field)))
+			.filter(|(_, field)| inner_type(&field.rust_type).ends_with("ByZoom"))
+			.filter(|(_, field)| !matches!(control_for(field), Control::Steps { .. }))
+			.map(|(meta, field)| format!("{}.{} :: {}", meta.tag_name, field.name, field.rust_type))
+			.collect();
+		assert!(plain.is_empty(), "{plain:?}");
 	}
 
 	/// An unrecognised type is still editable, as the string VPL stores anyway.

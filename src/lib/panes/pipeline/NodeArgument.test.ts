@@ -537,7 +537,7 @@ describe('a per-zoom curve', () => {
 		maxSources: null,
 		accepts: [],
 		default: null,
-		control: { kind: 'steps' as const, min: 0, max: 100, maxZoom: 31 }
+		control: { kind: 'steps' as const, integer: true, min: 0, max: 100, step: null, maxZoom: 31 }
 	};
 
 	it('is edited as the text it is written as', () => {

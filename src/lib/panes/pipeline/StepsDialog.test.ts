@@ -25,12 +25,16 @@ afterEach(cleanup);
 HTMLDialogElement.prototype.showModal = vi.fn();
 HTMLDialogElement.prototype.close = vi.fn();
 
-const open = (value: string) => {
+const QUALITY = { integer: true, min: 0, max: 100, step: null, maxZoom: 31, fallback: '', name: 'quality' };
+
+const open = (value: string, control: Partial<typeof QUALITY> | typeof BUFFER = {}) => {
 	const onUse = vi.fn();
 	const onClose = vi.fn();
-	render(StepsDialog, { value, min: 0, max: 100, maxZoom: 31, name: 'quality', onUse, onClose });
+	render(StepsDialog, { ...QUALITY, ...control, value, onUse, onClose });
 	return { onUse, onClose };
 };
+
+const BUFFER = { integer: false, min: null, max: null, fallback: '0', name: 'buffer' };
 
 const values = () => screen.getAllByLabelText(/^Value from zoom/) as HTMLInputElement[];
 const zooms = () => screen.getAllByLabelText(/^First zoom for value/) as HTMLInputElement[];
@@ -141,6 +145,23 @@ describe('encoding what it writes back', () => {
 		await fireEvent.click(screen.getByText('+ step'));
 		await use();
 		expect(onUse).toHaveBeenCalledWith('100');
+	});
+});
+
+describe('a distance, which has no bounds', () => {
+	it('takes negative and fractional values', async () => {
+		const { onUse } = open('0:-2,8:1.5', BUFFER);
+		expect(values().map((input) => input.value)).toEqual(['-2', '1.5']);
+		await fireEvent.blur(values()[1], { target: { value: '-2446.5' } });
+		await use();
+		expect(onUse).toHaveBeenCalledWith('0:-2,8:-2446.5');
+	});
+
+	it('starts an empty curve at the default', async () => {
+		const { onUse } = open('', BUFFER);
+		await fireEvent.click(screen.getByText('+ step'));
+		await use();
+		expect(onUse).toHaveBeenCalledWith('0');
 	});
 });
 

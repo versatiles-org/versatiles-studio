@@ -320,7 +320,7 @@
 					<button
 						type="button"
 						class="icon"
-						title="Set the quality per zoom…"
+						title="Set a value per zoom…"
 						aria-label={`Set ${name} per zoom`}
 						onclick={() => (editingCurve = true)}
 					>
@@ -387,9 +387,12 @@
 			<StepsDialog
 				{value}
 				{name}
+				integer={curve.integer}
 				min={curve.min}
 				max={curve.max}
+				step={curve.step}
 				maxZoom={curve.maxZoom}
+				fallback={field?.default ?? ''}
 				onUse={(next) => {
 					onCommit(next);
 					editingCurve = false;

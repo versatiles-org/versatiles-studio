@@ -182,7 +182,8 @@ export function summarise(field: FieldInfo): string {
 			type = 'one character';
 			break;
 		case 'steps':
-			type = `${control.min}-${control.max}, per zoom`;
+			type =
+				control.min !== null && control.max !== null ? `${control.min}-${control.max}, per zoom` : 'number, per zoom';
 			break;
 		case 'ramp':
 			type = `colours by ${control.quantity}`;

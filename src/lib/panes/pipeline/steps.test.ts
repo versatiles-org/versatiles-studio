@@ -37,8 +37,40 @@ describe('reading the written form', () => {
 	);
 
 	it('refuses a value above the control’s own maximum', () => {
-		expect(resolve('50', 40)).toBeNull();
-		expect(resolve('30', 40)).not.toBeNull();
+		expect(resolve('50', { max: 40 })).toBeNull();
+		expect(resolve('30', { max: 40 })).not.toBeNull();
+	});
+});
+
+// `raster_mask`'s `buffer` and `blur`, and `dem_hillshade`'s `exaggeration`: the same notation, `f64`s.
+describe('values that are not a quality', () => {
+	const DISTANCE = { integer: false, min: null, max: null };
+
+	it('reads fractions, signs and exponents where the control allows them', () => {
+		expect(parseSteps('0:-2,8:1.5,11:4', DISTANCE)).toEqual([
+			{ zoom: 0, value: -2 },
+			{ zoom: 8, value: 1.5 },
+			{ zoom: 11, value: 4 }
+		]);
+		expect(parseSteps('-.5,1e3', DISTANCE)).toEqual([
+			{ zoom: 0, value: -0.5 },
+			{ zoom: 1, value: 1000 }
+		]);
+	});
+
+	it.each(['NaN', 'inf', '1e999', '0x10', '1,5m', '-', '.'])('refuses %o', (input) => {
+		expect(resolve(input, DISTANCE)).toBeNull();
+	});
+
+	it('keeps to the bounds of a fraction', () => {
+		const share = { integer: false, min: 0, max: 1 };
+		expect(resolve('0:0.8,10:0.5', share)).not.toBeNull();
+		expect(resolve('1.1', share)).toBeNull();
+		expect(resolve('-0.1', share)).toBeNull();
+	});
+
+	it('writes them back as they were', () => {
+		expect(fromSteps(parseSteps('0:-2,8:1.5', DISTANCE) ?? [])).toBe('0:-2,8:1.5');
 	});
 });
 
@@ -126,6 +158,6 @@ describe('saying what the curve does', () => {
 	});
 
 	it('says so when nothing is set', () => {
-		expect(describeSteps([])).toMatch(/encoder decides/);
+		expect(describeSteps([])).toMatch(/default applies/);
 	});
 });

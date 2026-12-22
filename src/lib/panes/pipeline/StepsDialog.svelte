@@ -5,8 +5,8 @@
 	import Note from '../../common/Note.svelte';
 	import { describeSteps, fromSteps, parseSteps, type Step } from './steps';
 
-	// The helper behind a per-zoom curve - `raster_format`'s `quality` and `quality_translucent`
-	// (S3.4, C2).
+	// The helper behind a per-zoom curve - `raster_format`'s `quality` (S3.4, C2), `raster_mask`'s
+	// `buffer` and `blur`, `dem_hillshade`'s `exaggeration`.
 	//
 	// **A helper, not the field.** The value stays a text box in the row, the way a path does: the
 	// written form is what the VPL holds, what a person pastes from the CLI, and what `check` reports
@@ -23,19 +23,29 @@
 	// look at a value and closed again leaves the document exactly as it was.
 	let {
 		value,
+		integer,
 		min,
 		max,
+		step: press,
 		maxZoom,
+		fallback,
 		name,
 		onUse,
 		onClose
 	}: {
 		/** The parameter as written. Decoded on opening; nothing is written back until `onUse`. */
 		value: string;
-		min: number;
-		max: number;
+		/** Whether each value is a whole number. */
+		integer: boolean;
+		/** `null` where the operation takes any number. */
+		min: number | null;
+		max: number | null;
+		/** How far the spinner goes, where upstream says. */
+		step: number | null;
 		/** The deepest zoom a breakpoint may name - the parser's own bound, not the source's. */
 		maxZoom: number;
+		/** The parameter's default, or empty: what the first step of an empty curve starts with. */
+		fallback: string;
 		/** The parameter's name, for the title and the labels. */
 		name: string;
 		onUse: (text: string) => void;
@@ -47,37 +57,42 @@
 	/// through on every keystroke would be a Cancel button that cancelled nothing.
 	/// `untrack` because decoding happens once, when the dialog opens: following the prop afterwards
 	/// would throw away whatever had been edited the moment the row's text box was touched behind it.
-	let steps = $state<Step[]>(untrack(() => parseSteps(value, max, maxZoom)) ?? []);
+	let steps = $state<Step[]>(untrack(() => parseSteps(value, { integer, min, max, maxZoom })) ?? []);
 
 	/// What the rows currently encode to - shown, so the text this will write is never a surprise.
 	const encoded = $derived(fromSteps(steps));
 
 	/// A value the parser refuses cannot be drawn as rows, and opening on an empty editor would look
 	/// like the parameter was empty. Said instead, with the text left alone until Use is pressed.
-	const unreadable = $derived(parseSteps(value, max, maxZoom) === null);
+	const unreadable = $derived(parseSteps(value, { integer, min, max, maxZoom }) === null);
 
 	function change(index: number, part: Partial<Step>): void {
 		steps = steps.map((step, at) => (at === index ? { ...step, ...part } : step));
 	}
 
 	/// **The first step is an endpoint, the rest continue the one before.** Adding to an empty curve
-	/// has to invent a value, and the top of the range invents least - it is the setting that changes
-	/// the image least. Every later row carries the previous row's value down, so adding a row alone
+	/// starts at the default, which changes nothing. A quality has none; there the top of the range
+	/// changes the image least. Every later row carries the previous row's value down, so adding a row alone
 	/// is never a change to the curve.
 	function add(): void {
+		const first = fallback !== '' && Number.isFinite(Number(fallback)) ? Number(fallback) : (max ?? 0);
 		const last = steps.at(-1);
-		steps = [...steps, last ? { zoom: Math.min(last.zoom + 1, maxZoom), value: last.value } : { zoom: 0, value: max }];
+		steps = [
+			...steps,
+			last ? { zoom: Math.min(last.zoom + 1, maxZoom), value: last.value } : { zoom: 0, value: first }
+		];
 	}
 
 	/// A number typed into a row, held to the range the control carries so the operation is never
 	/// asked to refuse what the form could have.
-	const clamp = (raw: string, lowest: number, highest: number): number | null => {
+	const clamp = (raw: string, whole: boolean, lowest: number, highest: number): number | null => {
 		const parsed = Number(raw);
-		return raw.trim() === '' || !Number.isInteger(parsed) ? null : Math.min(Math.max(parsed, lowest), highest);
+		if (raw.trim() === '' || !Number.isFinite(parsed) || (whole && !Number.isInteger(parsed))) return null;
+		return Math.min(Math.max(parsed, lowest), highest);
 	};
 </script>
 
-<Modal title="Quality by zoom: {name}" width="26rem" height="32rem" {onClose}>
+<Modal title="By zoom: {name}" width="26rem" height="32rem" {onClose}>
 	<Note>
 		{#if unreadable}
 			<!-- Said rather than corrected: the value is somebody's, and `check` is what explains what is
@@ -95,12 +110,12 @@
 					type="number"
 					class="value"
 					value={step.value}
-					{min}
-					{max}
-					step="1"
+					min={min ?? undefined}
+					max={max ?? undefined}
+					step={press ?? (integer ? 1 : 'any')}
 					aria-label="Value from zoom {step.zoom}"
 					onblur={(event) => {
-						const next = clamp(event.currentTarget.value, min, max);
+						const next = clamp(event.currentTarget.value, integer, min ?? -Infinity, max ?? Infinity);
 						if (next !== null) change(index, { value: next });
 					}}
 				/>
@@ -114,7 +129,7 @@
 					step="1"
 					aria-label="First zoom for value {step.value}"
 					onblur={(event) => {
-						const next = clamp(event.currentTarget.value, 0, maxZoom);
+						const next = clamp(event.currentTarget.value, true, 0, maxZoom);
 						if (next !== null) change(index, { zoom: next });
 					}}
 				/>
@@ -165,10 +180,10 @@
 		min-width: 0;
 	}
 
-	/* Both boxes are narrow on purpose: a quality is at most three digits and a zoom at most two, and
-	   a row that filled the dialog would read as one field rather than as a pair. */
+	/* Both boxes are narrow on purpose: a distance is a few digits and a zoom at most two, and a row
+	   that filled the dialog would read as one field rather than as a pair. */
 	.value {
-		width: 5rem;
+		width: 6rem;
 	}
 
 	.zoom {
