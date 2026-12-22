@@ -185,7 +185,10 @@
 		height: 102px;
 	}
 
+	/* One line exactly: the characters it names come from another font, which may be a taller one. */
 	.lacking {
+		flex: none;
+		height: 1lh;
 		color: var(--error);
 		font-size: var(--text-xs);
 	}
