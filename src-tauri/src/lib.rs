@@ -293,11 +293,12 @@ pub fn run() {
 			}
 			// Recents reset silently when unreadable; views do not, because they are the user's own
 			// work. A broken views file is surfaced and left untouched rather than replaced.
-			// Installed families, after the bundled tier so they extend it rather than shadow it
-			// (G7, S4.1). Failing to mount one is not worth refusing to start over: the map falls
+			// Installed families, before the bundled tier, whose ranges beyond Latin are empty files
+			// (G7, S4.1, #56). Failing to mount one is not worth refusing to start over: the map falls
 			// back to the Latin subset, which is what it had before the family was installed.
 			let asset_dir = data_dir.join("fonts");
-			if let Err(error) = tauri::async_runtime::block_on(assets::mount_fonts(&asset_dir, &mut server)) {
+			if let Err(error) = tauri::async_runtime::block_on(assets::mount_fonts(app.handle(), &asset_dir, &mut server))
+			{
 				warn(&diagnostics, "Could not mount an installed font family", &error);
 			}
 			let recents = Recents::load(&data_dir);

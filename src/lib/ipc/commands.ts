@@ -110,6 +110,9 @@ export const MENU_EVENT = 'studio://menu';
 /** The event that says the core's list of problems is another one. Says no more: the list is fetched. */
 export const PROBLEMS_EVENT = 'studio://problems';
 
+/** The event that says a font family was installed, so the map has to ask for its glyphs again. */
+export const FONTS_EVENT = 'studio://fonts';
+
 // -- shell -----------------------------------------------------------------------------------
 
 export const appVersion = () => commands.appVersion();

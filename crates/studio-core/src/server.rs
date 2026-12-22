@@ -14,7 +14,7 @@
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use versatiles::{config::Config, server::TileServer};
@@ -33,6 +33,9 @@ use versatiles_core::{CancelToken, TileBBox, TileCoord, TileJSON, TilePyramid, T
 /// the webview refuses the rest of a zoom once one tile fails, so at most one request per zoom ever
 /// reaches this.
 const SERVE_DEADLINE: Duration = Duration::from_secs(30);
+
+/// Where glyphs are served: `/assets/glyphs/{fontstack}/{range}.pbf`, as MapLibre asks for them.
+const GLYPHS: &str = "/assets/glyphs";
 
 /// A tile source that gives up on a tile nothing is going to return.
 ///
@@ -251,6 +254,27 @@ impl ServerManager {
 			.with_context(|| format!("mounting {} at {url_prefix}", path.display()))
 	}
 
+	/// Serves glyphs from `archives` and nothing else, the first that has a file winning.
+	///
+	/// **All of them again, rather than one more.** The server only appends, and a family installed
+	/// later has to go *before* the bundled tier ([`crate::assets::glyph_archives`]). A range asked for
+	/// while they are read again is a 404, which is why the maps are told to ask again afterwards.
+	///
+	/// An archive that cannot be read does not cost the others: they are mounted all the same, and the
+	/// first failure is returned at the end.
+	pub async fn mount_glyphs(&mut self, archives: &[PathBuf]) -> Result<()> {
+		self
+			.server
+			.remove_static_source(GLYPHS)
+			.with_context(|| format!("unmounting {GLYPHS}"))?;
+		let mut outcome = Ok(());
+		for archive in archives {
+			let mounted = self.mount_static(archive, GLYPHS).await;
+			outcome = outcome.and(mounted);
+		}
+		outcome
+	}
+
 	/// The runtime containers are opened with - shared so readers are reused across mounts.
 	#[must_use]
 	pub fn runtime(&self) -> &TilesRuntime {
@@ -401,6 +425,47 @@ mod tests {
 			!response.bytes().await?.is_empty(),
 			"0-255 is Latin, so it must not be an empty tile"
 		);
+
+		server.stop().await;
+		Ok(())
+	}
+
+	/// A glyph archive holding one range of `noto_sans_regular`.
+	fn glyphs(name: &str, contents: &[u8]) -> PathBuf {
+		let path = crate::testing::path(name);
+		let file = std::fs::File::create(&path).unwrap();
+		let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+		let mut tar = tar::Builder::new(gz);
+		let mut header = tar::Header::new_gnu();
+		header.set_size(contents.len() as u64);
+		header.set_mode(0o644);
+		tar.append_data(&mut header, "noto_sans_regular/1024-1279.pbf", contents)
+			.unwrap();
+		tar.into_inner().unwrap().finish().unwrap();
+		path
+	}
+
+	/// **The bug this order was changed for** (#56): the bundled tier answers for Cyrillic with an empty
+	/// range, so a Noto Sans installed while Studio runs has to be asked before it - and an archive that
+	/// cannot be read must not take the others with it.
+	#[tokio::test]
+	async fn an_installed_family_is_asked_before_the_bundled_tier() -> Result<()> {
+		let bundled = glyphs("glyphs.tar.gz", b"empty");
+		let family = glyphs("noto_sans.tar.gz", b"cyrillic");
+		let broken = crate::testing::file("broken.tar.gz", "not an archive");
+
+		let mut server = ServerManager::start().await?;
+		let url = format!("{}{GLYPHS}/noto_sans_regular/1024-1279.pbf", server.base_url());
+
+		server.mount_glyphs(std::slice::from_ref(&bundled)).await?;
+		assert_eq!(reqwest::get(&url).await?.text().await?, "empty");
+
+		server.mount_glyphs(&[family, bundled.clone()]).await?;
+		assert_eq!(reqwest::get(&url).await?.text().await?, "cyrillic");
+
+		let error = server.mount_glyphs(&[broken, bundled]).await.unwrap_err();
+		assert!(format!("{error:#}").contains("broken.tar.gz"), "{error:#}");
+		assert_eq!(reqwest::get(&url).await?.text().await?, "empty");
 
 		server.stop().await;
 		Ok(())

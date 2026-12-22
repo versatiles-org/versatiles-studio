@@ -14,16 +14,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import type { Actions } from './window-events.svelte';
 
-const stops = vi.hoisted(() => ({ menu: 0, opened: 0, drop: 0 }));
+const stops = vi.hoisted(() => ({ menu: 0, opened: 0, fonts: 0, drop: 0 }));
 const fire = vi.hoisted(
-	() => ({}) as { menu?: (event: { payload: string }) => void; opened?: () => void; drop?: (event: unknown) => void }
+	() =>
+		({}) as {
+			menu?: (event: { payload: string }) => void;
+			opened?: () => void;
+			fonts?: () => void;
+			drop?: (event: unknown) => void;
+		}
 );
 
 vi.mock('@tauri-apps/api/event', () => ({
 	listen: (name: string, handler: (event: { payload: string }) => void) => {
-		if (name.endsWith('menu')) fire.menu = handler;
-		else fire.opened = handler as () => void;
-		return Promise.resolve(() => (name.endsWith('menu') ? (stops.menu += 1) : (stops.opened += 1)));
+		const which = name.replace('studio://', '') as 'menu' | 'opened' | 'fonts';
+		fire[which] = handler as () => void;
+		return Promise.resolve(() => (stops[which] += 1));
 	}
 }));
 vi.mock('@tauri-apps/api/webview', () => ({
@@ -43,6 +49,7 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn().mockResolvedValue
 
 const refreshed = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../ipc/commands', () => ({
+	FONTS_EVENT: 'studio://fonts',
 	MENU_EVENT: 'studio://menu',
 	OPENED_EVENT: 'studio://opened',
 	refreshMenu: () => void (refreshed.count += 1),
@@ -81,6 +88,7 @@ function actions() {
 			saveProjectAs: note('saveProjectAs'),
 			saveCopy: note('saveCopy'),
 			showAssets: note('showAssets'),
+			fontsChanged: note('fontsChanged'),
 			showUpdates: note('showUpdates'),
 			showProblems: note('showProblems'),
 			reloadMap: note('reloadMap'),
@@ -101,7 +109,7 @@ afterEach(() => {
 	// A case that left its root standing would stack its listeners under the next one's.
 	release?.();
 	release = null;
-	stops.menu = stops.opened = stops.drop = 0;
+	stops.menu = stops.opened = stops.fonts = stops.drop = 0;
 	title.set.length = 0;
 	refreshed.count = 0;
 	vi.clearAllMocks();
@@ -146,6 +154,15 @@ describe('what a window listens for', () => {
 		attach(spec);
 
 		await vi.waitFor(() => expect(calls).toContain('open:/tmp/queued.versatiles'));
+	});
+
+	it('hears that a font family was installed, whichever window it was asked for in', async () => {
+		const { calls, spec } = actions();
+		attach(spec);
+		await vi.waitFor(() => expect(fire.fonts).toBeTypeOf('function'));
+
+		fire.fonts!();
+		expect(calls).toContain('fontsChanged');
 	});
 
 	it('opens a dropped file it can read, and ignores one it cannot', async () => {
@@ -240,7 +257,7 @@ describe('letting go', () => {
 
 		stop();
 
-		await vi.waitFor(() => expect([stops.menu, stops.opened, stops.drop]).toEqual([1, 1, 1]));
+		await vi.waitFor(() => expect([stops.menu, stops.opened, stops.fonts, stops.drop]).toEqual([1, 1, 1, 1]));
 	});
 
 	it('takes the keyboard handler off the window too', async () => {

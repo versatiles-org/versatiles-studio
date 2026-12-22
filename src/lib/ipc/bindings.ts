@@ -532,9 +532,9 @@ export const commands = {
 	/**
 	 *  Removes a family. Reports whether one was there.
 	 * 
-	 *  **The mount is not removed**, and cannot be: the server takes static sources and never gives them
-	 *  back. Until it does, a family removed mid-session keeps serving until the next start - which is
-	 *  the harmless direction for this to be wrong in, and is said here rather than left to be noticed.
+	 *  **The mount is not removed**: a family removed mid-session keeps serving until the next install or
+	 *  the next start - which is the harmless direction for this to be wrong in, and is said here rather
+	 *  than left to be noticed.
 	 */
 	removeFont: (id: string) => typedError<boolean, string>(__TAURI_INVOKE("remove_font", { id })),
 	/**  This window's layout. */

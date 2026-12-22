@@ -349,8 +349,7 @@ pub async fn export_style_bundle(
 	fonts: Vec<String>,
 ) -> Result<Vec<String>, String> {
 	let resources = crate::assets::resource_dir(&app).map_err(|error| format!("{error:#}"))?;
-	let mut glyphs = vec![resources.join("glyphs.tar.gz")];
-	glyphs.extend(studio_core::assets::installed(&state.asset_dir));
+	let glyphs = studio_core::assets::glyph_archives(&state.asset_dir, resources.join("glyphs.tar.gz"));
 	let sprites = resources.join("sprites.tar.gz");
 
 	tauri::async_runtime::spawn_blocking(move || {

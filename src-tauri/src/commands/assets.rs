@@ -42,10 +42,13 @@ pub async fn install_font(
 		Lane::Queued,
 		window.label(),
 		move |handle| async move {
-			let archive = studio_core::assets::install(&handle, &id, &dir).await?;
+			studio_core::assets::install(&handle, &id, &dir).await?;
 			let state = tauri::Manager::state::<AppState>(&app);
-			let mut server = state.server.lock().await;
-			server.mount_static(&archive, "/assets/glyphs").await?;
+			let mounted = crate::assets::mount_fonts(&app, &dir, &mut *state.server.lock().await).await;
+			// To every window, since each map keeps the ranges it has - and whatever came of the mount,
+			// because a map may have asked while there was nothing to answer.
+			let _ = tauri::Emitter::emit(&app, crate::assets::FONTS, ());
+			mounted?;
 			handle.log(format!("{id} is ready to use"));
 			Ok(())
 		},
@@ -54,9 +57,9 @@ pub async fn install_font(
 
 /// Removes a family. Reports whether one was there.
 ///
-/// **The mount is not removed**, and cannot be: the server takes static sources and never gives them
-/// back. Until it does, a family removed mid-session keeps serving until the next start - which is
-/// the harmless direction for this to be wrong in, and is said here rather than left to be noticed.
+/// **The mount is not removed**: a family removed mid-session keeps serving until the next install or
+/// the next start - which is the harmless direction for this to be wrong in, and is said here rather
+/// than left to be noticed.
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_font(state: State<'_, AppState>, id: String) -> Result<bool, String> {

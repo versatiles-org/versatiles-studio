@@ -210,6 +210,20 @@ pub fn installed(dir: &Path) -> Vec<PathBuf> {
 	found
 }
 
+/// Every archive glyphs are read from, in the order to look in: installed families, then `bundled`.
+///
+/// **The bundled tier last, because it answers for everything.** It holds Latin and, for every range
+/// beyond, a valid file with no glyphs in it - so looked in first, it hid the Cyrillic of an installed
+/// Noto Sans behind an empty range ([#56]). One function, so the map and an exported style cannot
+/// disagree about which font wins.
+///
+/// [#56]: https://github.com/versatiles-org/versatiles-studio/issues/56
+pub fn glyph_archives(dir: &Path, bundled: PathBuf) -> Vec<PathBuf> {
+	let mut archives = installed(dir);
+	archives.push(bundled);
+	archives
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -309,6 +323,19 @@ mod tests {
 			.map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
 			.collect();
 		assert_eq!(found, ["fira_sans.tar.gz", "lato.tar.gz", "noto_sans.tar.gz"]);
+	}
+
+	/// The bundled tier has an empty file for every range it does not cover, so it has to be asked last.
+	#[test]
+	fn the_bundled_glyphs_come_after_every_installed_family() {
+		let dir = crate::testing::dir("assets-tiers");
+		std::fs::write(archive_path(&dir, "noto_sans").unwrap(), b"x").unwrap();
+
+		let bundled = PathBuf::from("/resources/glyphs.tar.gz");
+		assert_eq!(
+			glyph_archives(&dir, bundled.clone()),
+			[archive_path(&dir, "noto_sans").unwrap(), bundled]
+		);
 	}
 
 	#[test]

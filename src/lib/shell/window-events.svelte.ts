@@ -19,7 +19,7 @@ import { listen as tauriListen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { MENU_EVENT, OPENED_EVENT, refreshMenu, takeOpened } from '../ipc/commands';
+import { FONTS_EVENT, MENU_EVENT, OPENED_EVENT, refreshMenu, takeOpened } from '../ipc/commands';
 import { REPOSITORY } from '../common/repository';
 import { graphs } from '../state/graphs.svelte';
 import { status } from '../state/status.svelte';
@@ -35,6 +35,8 @@ export interface Actions {
 	saveCopy: () => void;
 	/** Opens the fonts and sprites dialog. */
 	showAssets: () => void;
+	/** A font family was installed, in this window or another. */
+	fontsChanged: () => void;
 	/** Opens the update dialog, which is what asks. */
 	showUpdates: () => void;
 	/** Shows the problems panel in the status bar. */
@@ -153,6 +155,9 @@ export const windowEvents = {
 			void drain(actions);
 			return listen(tauriListen(OPENED_EVENT, () => void drain(actions)));
 		});
+
+		// Fonts are the application's, so an install in one window reaches the maps of all of them.
+		$effect(() => listen(tauriListen(FONTS_EVENT, () => actions.fontsChanged())));
 
 		// Drag and drop is a shell affordance, so it goes through the same path as the file dialog.
 		// Filtered here and not in the launcher: this window opens what is dropped *into itself*, so a

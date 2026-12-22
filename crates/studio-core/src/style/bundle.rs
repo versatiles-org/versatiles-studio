@@ -39,7 +39,7 @@ pub const SPRITES_DIR: &str = "sprites";
 ///
 /// `style` is the finished `style.json` text - the webview renders it and rewrites its URLs, because
 /// the generator lives there ([Q36]). `fonts` are the font stacks it names; each is looked for in
-/// `glyph_archives` in order, so an installed family (G7) is found as readily as the bundled tier.
+/// `glyph_archives` in order, so an installed family (G7) is taken before the bundled tier's Latin.
 ///
 /// A font nothing has is skipped rather than fatal, and reported: a style naming a font that is not
 /// installed still bundles, and the alternative - refusing - would leave someone with nothing while

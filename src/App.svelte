@@ -52,6 +52,7 @@
 	import SearchBox from './lib/map/SearchBox.svelte';
 	import Views from './lib/map/Views.svelte';
 	import Note from './lib/common/Note.svelte';
+	import { reloadGlyphs } from './lib/map/glyphs';
 	import { composition } from './lib/map/composition.svelte';
 	import { getGraph } from './lib/ipc/commands';
 
@@ -227,6 +228,7 @@
 		saveProjectAs: () => void project.saveAs(() => composition.text()),
 		saveCopy: () => void project.showCopy(),
 		showAssets: () => (assets = true),
+		fontsChanged: () => map && reloadGlyphs(map),
 		showUpdates: () => (updating = true),
 		showProblems: () => panels.show('problems'),
 		reloadMap: () => void workbench.reload(),
