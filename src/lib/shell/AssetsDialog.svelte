@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { addFonts, fontFamilies, installFont, removeFont, type Family } from '../ipc/commands';
 	import { megabytes } from '../common/format';
 	import { askForFonts } from '../common/import';
@@ -57,6 +58,14 @@
 			problem = error instanceof Error ? error.message : String(error);
 		}
 	}
+
+	/// Why an install or a conversion failed while this was open. The status bar says it too, but behind
+	/// this dialog - and the launcher has none. What had failed before it opened is old news.
+	const ended = new Set(untrack(() => jobs.all.filter((job) => job.state.kind === 'failed').map((job) => job.id)));
+	const failure = $derived.by(() => {
+		const latest = jobs.all.filter((job) => /^(Installing|Converting) /.test(job.label)).at(-1);
+		return latest?.state.kind === 'failed' && !ended.has(latest.id) ? `${latest.label}: ${latest.state.error}` : null;
+	});
 
 	const converting = $derived(jobs.active.find((job) => job.label.startsWith('Converting ')));
 
@@ -130,8 +139,8 @@
 	</ul>
 
 	<div class="slot" style:--lines={2}>
-		{#if problem}
-			<Note tone="problem">{problem}</Note>
+		{#if problem ?? failure}
+			<Note tone="problem">{problem ?? failure}</Note>
 		{:else if variable.length > 0}
 			<Note tone="aside">
 				{variable.join(', ')}: a variable font, so only its default weight is converted. For others, add a file per

@@ -55,6 +55,7 @@ vi.mock('./lib/state/diagnostics.svelte', () => ({
 	reportProblem: vi.fn().mockResolvedValue(true),
 	watch: () => () => {}
 }));
+vi.mock('./lib/state/jobs.svelte', () => ({ connectJobs: vi.fn(), jobs: { all: [], active: [] } }));
 vi.mock('./lib/state/graphs.svelte', () => ({ graphs: { empty: true } }));
 vi.mock('./lib/state/status.svelte', () => ({ status: { fail: vi.fn() } }));
 

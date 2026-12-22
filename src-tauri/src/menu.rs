@@ -30,8 +30,6 @@ const FILE: &str = "file";
 const HELP: &str = "help";
 const VIEW: &str = "view";
 const MAP: &str = "map";
-/// What is about Studio itself: the application submenu on macOS, Tools elsewhere.
-const STUDIO: &str = "studio";
 const APPEARANCE: &str = "appearance";
 
 /// View → Appearance's three items, by id, and what each one chooses.
@@ -48,7 +46,6 @@ const SAVE_COPY: &str = "save-copy";
 const PROBLEMS: &str = "problems";
 const RELOAD_MAP: &str = "reload-map";
 const INSPECT_TILE: &str = "inspect-tile";
-const FONTS: &str = "fonts";
 
 /// Named because it moves between submenus by platform, and both places must spell it the same.
 const CHECK_UPDATES: &str = "check-updates";
@@ -99,11 +96,11 @@ fn build(app: &AppHandle, appearance: Appearance) -> Result<Menu<Wry>> {
 
 #[cfg(target_os = "macos")]
 fn application(app: &AppHandle) -> Result<Submenu<Wry>> {
-	Ok(SubmenuBuilder::with_id(app, STUDIO, "VersaTiles Studio")
+	Ok(SubmenuBuilder::new(app, "VersaTiles Studio")
 		.about(None)
 		.text(CHECK_UPDATES, "Check for Updates…")
 		.separator()
-		.text(FONTS, "Fonts…")
+		.text("fonts", "Fonts…")
 		.separator()
 		.services()
 		.separator()
@@ -218,8 +215,8 @@ fn choose_appearance(app: &AppHandle, appearance: Appearance) -> Result<()> {
 /// What is about Studio rather than about the project. macOS puts these in the application submenu.
 #[cfg(not(target_os = "macos"))]
 fn tools(app: &AppHandle) -> Result<Submenu<Wry>> {
-	Ok(SubmenuBuilder::with_id(app, STUDIO, "Tools")
-		.text(FONTS, "Fonts…")
+	Ok(SubmenuBuilder::new(app, "Tools")
+		.text("fonts", "Fonts…")
 		.separator()
 		.text(CHECK_UPDATES, "Check for Updates…")
 		.build()?)
@@ -359,17 +356,16 @@ pub async fn apply(app: &AppHandle, state: &crate::state::AppState, label: &str)
 	Ok(())
 }
 
-/// What a window can answer, item by item. What is not listed can always be chosen.
-fn offered(is_launcher: bool, has_project: bool, has_tile: bool) -> [(&'static str, &'static str, bool); 8] {
+/// What a window can answer, item by item. What is not listed can always be chosen - fonts and updates
+/// among them, which are Studio's and need no project.
+fn offered(is_launcher: bool, has_project: bool, has_tile: bool) -> [(&'static str, &'static str, bool); 6] {
 	[
 		(FILE, SAVE_PROJECT, has_project),
 		(FILE, SAVE_PROJECT_AS, has_project),
 		(FILE, SAVE_COPY, has_project),
 		(MAP, RELOAD_MAP, has_project),
 		(MAP, INSPECT_TILE, has_project && has_tile),
-		// The launcher has no dialogs for these, and no status bar to expand.
-		(STUDIO, FONTS, !is_launcher),
-		(STUDIO, CHECK_UPDATES, !is_launcher),
+		// The launcher has no status bar to expand, so there would be nothing for this to open there.
 		(HELP, PROBLEMS, !is_launcher),
 	]
 }
@@ -404,11 +400,8 @@ mod tests {
 
 	#[test]
 	fn a_window_is_offered_only_what_it_can_answer() {
-		assert!(
-			enabled(true, false, false).is_empty(),
-			"the launcher answers none of these"
-		);
-		assert_eq!(enabled(false, false, false), [FONTS, CHECK_UPDATES, PROBLEMS]);
+		assert!(enabled(true, false, false).is_empty(), "the launcher holds no project");
+		assert_eq!(enabled(false, false, false), [PROBLEMS]);
 		let open = enabled(false, true, false);
 		assert!(open.contains(&RELOAD_MAP) && !open.contains(&INSPECT_TILE), "{open:?}");
 		assert!(enabled(false, true, true).contains(&INSPECT_TILE));

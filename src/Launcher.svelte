@@ -23,6 +23,9 @@
 		reportProblem,
 		watch as watchForProblems
 	} from './lib/state/diagnostics.svelte';
+	import { connectJobs } from './lib/state/jobs.svelte';
+	import AssetsDialog from './lib/shell/AssetsDialog.svelte';
+	import UpdateDialog from './lib/shell/UpdateDialog.svelte';
 	import { whenDropped } from './lib/shell/window-events.svelte';
 
 	// The launcher: what opens when Studio starts with nothing to open, and what ⌘N opens
@@ -49,6 +52,9 @@
 	/// that silently does nothing when a directory holds no project is a launcher that looks broken.
 	let problem = $state<string | null>(null);
 
+	/// The two dialogs about Studio itself, which need no project: its fonts, and its updates.
+	let dialog = $state<'fonts' | 'updates' | null>(null);
+
 	// The same handlers the workbench installs: an uncaught rejection and anything written to the
 	// console reach the problem log from this window too (S6.8), which is where a launcher that
 	// cannot start is most likely to be explained.
@@ -61,14 +67,15 @@
 		// So Help → Report a Problem from here carries the session's problems rather than a header
 		// and nothing else. There is no panel in this window; the list is only ever reported.
 		void refreshProblems();
+		// For the fonts dialog, whose installs and conversions are jobs.
+		void connectJobs();
 	});
 
 	/// The menu items this window can answer (S7.8).
 	///
 	/// **Not all of them.** Save has nothing to save here and is disabled by the shell when this
 	/// window has focus; ⌘N and Show Problem Log are answered without a window at all. What is left
-	/// is the two gestures this window is *for*, and the two that are about Studio rather than a
-	/// project.
+	/// is the two gestures this window is *for*, and those that are about Studio rather than a project.
 	$effect(() => {
 		const unlisten = listen<string>(MENU_EVENT, ({ payload }) => {
 			switch (payload) {
@@ -77,6 +84,12 @@
 					return;
 				case 'open-project':
 					void chooseProject();
+					return;
+				case 'fonts':
+					dialog = 'fonts';
+					return;
+				case 'check-updates':
+					dialog = 'updates';
 					return;
 				case 'report-problem':
 					void reportProblem('this').catch(() => (problem = 'Could not open the issue page.'));
@@ -179,6 +192,12 @@
 	     changed. -->
 	{#if problem}<p class="band" role="alert">{problem}</p>{/if}
 </main>
+
+{#if dialog === 'fonts'}
+	<AssetsDialog onClose={() => (dialog = null)} />
+{:else if dialog === 'updates'}
+	<UpdateDialog onClose={() => (dialog = null)} />
+{/if}
 
 {#if fileDialog.request}
 	<FileDialog request={fileDialog.request} onAnswer={(location) => fileDialog.answer(location)} />
