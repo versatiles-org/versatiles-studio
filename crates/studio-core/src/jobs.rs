@@ -447,7 +447,7 @@ impl Series {
 /// Runs a job's work, with a panic in it as an error.
 ///
 /// versatiles-rs panics on a tile it cannot decode or recompress. A panic ended the task without
-/// [`Jobs::complete`], so the job stayed running for good and every export after it waited.
+/// `Jobs::complete`, so the job stayed running for good and every export after it waited.
 pub async fn caught<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
 	let mut work = std::pin::pin!(work);
 	std::future::poll_fn(|context| {
