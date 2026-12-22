@@ -125,6 +125,7 @@ const DEFAULTS: Answers = {
 	lowerLevels: () => null,
 	layout: () => CORE.layout,
 	style: () => CORE.style,
+	historySteps: () => ({ canUndo: false, canRedo: false }),
 	serverBaseUrl: () => TILES,
 	graphs: () => [],
 	// Stored as sent: the real core clamps widths and reconciles panes, which a test does not need.

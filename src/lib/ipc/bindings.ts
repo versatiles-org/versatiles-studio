@@ -854,6 +854,11 @@ export const commands = {
 	 *  being edited - which is why it returns the whole document rather than just its text.
 	 */
 	undo: () => typedError<({ graph: DocumentView }) & { style?: never } | ({ style: Recipe_Serialize }) & { graph?: never } | null, VplError>(__TAURI_INVOKE("undo")),
+	/**
+	 *  Where the one stack stands, for after a step that hands back no [`DocumentView`]: a style edit answers
+	 *  with the style, and the Undo button beside the pipeline stayed grey.
+	 */
+	historySteps: () => typedError<Steps, string>(__TAURI_INVOKE("history_steps")),
 	redo: () => typedError<({ graph: DocumentView }) & { style?: never } | ({ style: Recipe_Serialize }) & { graph?: never } | null, VplError>(__TAURI_INVOKE("redo")),
 	/**
 	 *  Opens a `.vpl` file as this window's pipeline (C9, S2.9).
@@ -3089,6 +3094,12 @@ export type SourceStyle_Serialize = {
 export type Span = {
 	start: number,
 	end: number,
+};
+
+/**  Whether ⌘Z and ⇧⌘Z have anywhere to go. */
+export type Steps = {
+	canUndo: boolean,
+	canRedo: boolean,
 };
 
 /**  One string literal: what it means, how it was written, and where it sits. */

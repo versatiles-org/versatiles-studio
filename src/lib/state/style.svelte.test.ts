@@ -19,11 +19,13 @@ const ipc = vi.hoisted(() => ({
 	setStyleHillshade: vi.fn(),
 	setStyleOrder: vi.fn(),
 	setLayerOverride: vi.fn(),
-	pruneStyleOverrides: vi.fn()
+	pruneStyleOverrides: vi.fn(),
+	historySteps: vi.fn(() => Promise.resolve({ canUndo: true, canRedo: false }))
 }));
 vi.mock('../ipc/commands', () => ipc);
 
 const { style } = await import('./style.svelte');
+const { document } = await import('./document.svelte');
 
 const VECTOR = { type: 'vector', theme: 'colorful', recolor: {}, overrides: {} };
 const RASTER = { type: 'raster', adjust: {} };
@@ -247,4 +249,19 @@ describe('a layer being coloured', () => {
 		style.restored(recipe(HELD, 'cells'));
 		expect(shown()).toEqual(HELD.overrides.grid);
 	});
+});
+
+// The Undo button reads the document, and a style edit answers with the style.
+it('tells the Undo button about an edit of the style, and does not reload the editor for it', async () => {
+	document.show({ graph: 1, canUndo: false, canRedo: true } as never);
+	const { revision } = document;
+	answersWith(recipe());
+	style.focus({ id: 1, name: 'berlin' });
+	await style.setTheme('eclipse');
+	await vi.waitFor(() => expect(document.current?.canUndo).toBe(true));
+	expect(document.current?.canRedo).toBe(false);
+	expect(document.revision).toBe(revision);
+
+	ipc.historySteps.mockRejectedValueOnce(new Error('gone'));
+	await expect(style.setTheme('colorful')).resolves.toBeUndefined();
 });

@@ -58,6 +58,7 @@ const ipc = vi.hoisted(() => ({
 	saveVpl: vi.fn(),
 	setCrop: vi.fn(),
 	setGraph: vi.fn(),
+	historySteps: vi.fn(() => Promise.resolve({ canUndo: false, canRedo: true })),
 	undo: vi.fn(),
 	vplInsertNode: vi.fn(),
 	vplRemoveNode: vi.fn()
@@ -88,7 +89,8 @@ vi.mock('./document.svelte', () => ({
 			state.current = next as ReturnType<typeof doc>;
 			state.graph = (next as { graph: number } | null)?.graph ?? null;
 		},
-		update: note('document.update')
+		update: note('document.update'),
+		stepped: note('document.stepped')
 	}
 }));
 const switches = vi.hoisted(() => ({ off: [] as number[][] }));
@@ -505,6 +507,8 @@ describe('undo while a colour is being chosen', () => {
 		chosen.painting = false;
 		await workbench.stepHistory(true);
 		expect(ipc.undo).toHaveBeenCalledOnce();
+		// Its answer is the style, so the Undo button is told separately.
+		expect(calls).toContain('document.stepped');
 		expect(calls).toContain('style.restored');
 	});
 });

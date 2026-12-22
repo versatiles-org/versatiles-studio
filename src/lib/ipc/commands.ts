@@ -652,4 +652,7 @@ export const setNodeEnabled = (graph: number, path: number[], enabled: boolean) 
  * being edited - which is why it returns the whole document rather than just its text.
  */
 export const undo = () => unwrap(commands.undo());
+
+/** Whether undo and redo have anywhere to go - for after a style edit, which answers with the style. */
+export const historySteps = () => unwrap(commands.historySteps());
 export const redo = () => unwrap(commands.redo());

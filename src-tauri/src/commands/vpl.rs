@@ -164,7 +164,7 @@ pub async fn remove_graph(window: tauri::Window, state: State<'_, AppState>, id:
 		name.map(|name| project.mount(&name))
 	};
 
-	state.jobs.supersede(window.label(), Some(id));
+	state.jobs.gone(window.label(), id);
 	// The mount goes with it, or the style would keep resolving a source that no longer exists.
 	// The server is the application's, so it is taken after the project lock is released.
 	if let Some(mount) = mount {
@@ -376,6 +376,27 @@ pub async fn undo(window: tauri::Window, state: State<'_, AppState>) -> Result<O
 #[specta::specta]
 pub async fn redo(window: tauri::Window, state: State<'_, AppState>) -> Result<Option<Restored>, VplError> {
 	step(&window, state, false).await
+}
+
+/// Whether ⌘Z and ⇧⌘Z have anywhere to go.
+#[derive(serde::Serialize, Clone, Copy, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Steps {
+	pub can_undo: bool,
+	pub can_redo: bool,
+}
+
+/// Where the one stack stands, for after a step that hands back no [`DocumentView`]: a style edit answers
+/// with the style, and the Undo button beside the pipeline stayed grey.
+#[tauri::command]
+#[specta::specta]
+pub async fn history_steps(window: tauri::Window, state: State<'_, AppState>) -> Result<Steps, String> {
+	let held = state.project(&window).await;
+	let project = held.lock().await;
+	Ok(Steps {
+		can_undo: project.history.can_undo(),
+		can_redo: project.history.can_redo(),
+	})
 }
 
 /// What a step back or forward restored.

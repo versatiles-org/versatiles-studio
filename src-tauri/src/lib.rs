@@ -179,6 +179,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 		commands::vpl::set_graph_enabled,
 		commands::vpl::set_node_enabled,
 		commands::vpl::undo,
+		commands::vpl::history_steps,
 		commands::vpl::redo,
 		commands::vpl::open_vpl,
 		commands::vpl::save_vpl,

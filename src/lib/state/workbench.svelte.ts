@@ -39,6 +39,7 @@ import {
 	isProject,
 	importReadNode,
 	openVpl,
+	historySteps,
 	redo as redoStep,
 	saveVpl,
 	setCrop,
@@ -657,6 +658,7 @@ export const workbench = {
 				// about nothing.
 				colouring.cancel();
 				recipe.restored(next.style);
+				document.stepped(await historySteps());
 			}
 		} catch (error) {
 			status.fail(error);

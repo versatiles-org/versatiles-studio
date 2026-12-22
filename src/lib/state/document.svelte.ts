@@ -61,5 +61,12 @@ export const document = {
 	 */
 	update(next: DocumentView | null): void {
 		current = next;
+	},
+
+	/** Where the undo stack stands after a step that was not this document's, such as a style edit. */
+	stepped({ canUndo, canRedo }: Pick<DocumentView, 'canUndo' | 'canRedo'>): void {
+		if (!current) return;
+		current.canUndo = canUndo;
+		current.canRedo = canRedo;
 	}
 };

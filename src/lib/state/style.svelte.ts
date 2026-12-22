@@ -24,6 +24,7 @@ import {
 	pruneStyleOverrides,
 	setLayerHidden,
 	setLayerOverride,
+	historySteps,
 	type LayerOverride,
 	type Recipe,
 	type Recolor,
@@ -34,6 +35,7 @@ import {
 	type Hillshade
 } from '../ipc/commands';
 import { unstyled } from '../map/stack';
+import { document } from './document.svelte';
 
 /** The recipe as the core last reported it. `null` until the first read. */
 let recipe = $state<Recipe | null>(null);
@@ -76,6 +78,21 @@ interface PendingPaint {
 	zoom?: Record<string, unknown>;
 }
 let pendingPaint = $state.raw<PendingPaint | null>(null);
+
+/**
+ * The style a recorded edit answers with, once the Undo button knows about the edit too.
+ *
+ * Its failure is not the edit's: a button that is grey for one step too long is no reason to say that the
+ * edit did not happen.
+ */
+async function edited(answer: Promise<Recipe>): Promise<Recipe> {
+	const next = await answer;
+	void historySteps().then(
+		(steps) => document.stepped(steps),
+		() => {}
+	);
+	return next;
+}
 
 /** The committed changes to one layer, with other paint, layout or zooms. */
 function repainted(source: SourceStyle | undefined, { layer, paint, layout, zoom }: PendingPaint): LayerOverride {
@@ -186,7 +203,7 @@ export const style = {
 
 	/** Sets the theme - a palette name as `@versatiles/style` spells it ([S11.3]). */
 	async setTheme(theme: string): Promise<void> {
-		if (graph) recipe = await setStyleTheme(graph.id, theme);
+		if (graph) recipe = await edited(setStyleTheme(graph.id, theme));
 	},
 
 	/**
@@ -196,7 +213,7 @@ export const style = {
 	 * moment it is made. The recolour dance below exists for controls that move continuously.
 	 */
 	async setKind(kind: SourceKind | null): Promise<void> {
-		if (graph) recipe = await setStyleKind(graph.id, kind);
+		if (graph) recipe = await edited(setStyleKind(graph.id, kind));
 	},
 
 	/** Shows a raster adjustment without recording it. */
@@ -207,7 +224,7 @@ export const style = {
 	/** Records the previewed raster adjustment as one undo entry (S6.3, D11). */
 	async setRaster(raster: RasterAdjust): Promise<void> {
 		pendingRaster = null;
-		if (graph) recipe = await setStyleRaster(graph.id, raster);
+		if (graph) recipe = await edited(setStyleRaster(graph.id, raster));
 	},
 
 	cancelRaster(): void {
@@ -224,7 +241,7 @@ export const style = {
 		if (!pending) return;
 		const next = pending;
 		pending = null;
-		if (graph) recipe = await setStyleRecolor(graph.id, next);
+		if (graph) recipe = await edited(setStyleRecolor(graph.id, next));
 	},
 
 	/** Abandons the preview, e.g. when a gesture is cancelled. */
@@ -234,12 +251,12 @@ export const style = {
 
 	/** Records the hillshade settings as one undo entry (S6.6, D12). */
 	async setHillshade(shade: Hillshade): Promise<void> {
-		if (graph) recipe = await setStyleHillshade(graph.id, shade);
+		if (graph) recipe = await edited(setStyleHillshade(graph.id, shade));
 	},
 
 	/** Clears overrides for layers the current style has no place for (S6.7). */
 	async pruneOverrides(present: string[]): Promise<void> {
-		if (graph) recipe = await pruneStyleOverrides(graph.id, present);
+		if (graph) recipe = await edited(pruneStyleOverrides(graph.id, present));
 	},
 
 	/**
@@ -250,16 +267,16 @@ export const style = {
 	 * here rather than at each call site, and the day a run is dragged this takes segments instead.
 	 */
 	async setOrder(order: string[]): Promise<void> {
-		recipe = await setStyleOrder(order.map((source) => ({ source, from: null })));
+		recipe = await edited(setStyleOrder(order.map((source) => ({ source, from: null }))));
 	},
 
 	/** The order as runs - what the Layers pane produces when something is moved. */
 	async setSegments(order: Segment[]): Promise<void> {
-		recipe = await setStyleOrder(order);
+		recipe = await edited(setStyleOrder(order));
 	},
 
 	async setLayer(layer: string, patch: LayerOverride): Promise<void> {
-		if (graph) recipe = await setLayerOverride(graph.id, layer, patch);
+		if (graph) recipe = await edited(setLayerOverride(graph.id, layer, patch));
 	},
 
 	/**
@@ -270,7 +287,7 @@ export const style = {
 	 * selection; this is for the ones that act on what was clicked.
 	 */
 	async setLayerFor(id: number, layer: string, patch: LayerOverride): Promise<void> {
-		recipe = await setLayerOverride(id, layer, patch);
+		recipe = await edited(setLayerOverride(id, layer, patch));
 	},
 
 	/** Shows a layer in other paint without recording it. Ends with `commitPaint` or `cancelPaint`. */
@@ -283,7 +300,7 @@ export const style = {
 		const next = pendingPaint;
 		if (!next) return;
 		try {
-			recipe = await setLayerOverride(next.graph, next.layer, repainted(recipe?.sources[next.name], next));
+			recipe = await edited(setLayerOverride(next.graph, next.layer, repainted(recipe?.sources[next.name], next)));
 		} finally {
 			// After the answer, so the map does not go back to the old colour while it is waited for - and
 			// only what was sent, since another layer may be being chosen by then.
@@ -302,6 +319,6 @@ export const style = {
 
 	/** Switches one path of the layer tree on or off - the eye, at whatever depth it was pressed. */
 	async setHidden(id: number, path: string, hidden: boolean): Promise<void> {
-		recipe = await setLayerHidden(id, path, hidden);
+		recipe = await edited(setLayerHidden(id, path, hidden));
 	}
 };
