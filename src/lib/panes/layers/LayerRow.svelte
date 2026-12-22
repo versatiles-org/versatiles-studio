@@ -9,6 +9,7 @@
 	import LayerProperties from './LayerProperties.svelte';
 	import ExpressionEditor from './ExpressionEditor.svelte';
 	import Group from '../../common/Group.svelte';
+	import type { Face } from '../../ipc/commands';
 	import type { Words } from './operators';
 	import { definitions, type Change } from './properties';
 	import type { Filled } from '../../map/style';
@@ -29,6 +30,7 @@
 		override = {},
 		filled = [],
 		words = { keys: [], read: 'none', scanning: false },
+		faces = null,
 		hiddenBy = null,
 		choosing = false,
 		onColour,
@@ -46,6 +48,8 @@
 		filled?: Filled[];
 		/** What this layer's features hold, for the expression helper (#55). */
 		words?: Words;
+		/** The faces a label can be drawn in (#58). */
+		faces?: Face[] | null;
 		/** The path of the closed eye above this layer, if there is one. */
 		hiddenBy?: string | null;
 		/** Whether this layer's colour is being chosen, in the panel the swatch opens. */
@@ -284,6 +288,7 @@
 					part="layout"
 					own={override.layout as Record<string, unknown> | undefined}
 					{words}
+					{faces}
 					onPreview={(layout) => onPreviewPaint(layout === null ? null : { layout })}
 					onCommit={(layout) => onCommitPaint({ layout })}
 				/>

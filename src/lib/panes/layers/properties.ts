@@ -152,6 +152,8 @@ export type Helper =
 	| { kind: 'enum'; options: string[]; fallback?: string }
 	| { kind: 'boolean'; fallback?: boolean }
 	| { kind: 'color'; fallback?: string }
+	/** A list of names, which only a label's fonts are (#58). */
+	| { kind: 'font' }
 	| {
 			kind: 'number';
 			minimum?: number;
@@ -184,6 +186,7 @@ export function helperOf(def: Definition | undefined): Helper | null {
 			fallback: typeof def.default === 'number' ? def.default : undefined
 		};
 	}
+	if (def.type === 'array' && def.value === 'string') return { kind: 'font' };
 	if (def.type === 'boolean') {
 		return { kind: 'boolean', fallback: typeof def.default === 'boolean' ? def.default : undefined };
 	}

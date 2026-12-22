@@ -490,3 +490,41 @@ describe('a number by value (#53)', () => {
 		expect(onCommit).toHaveBeenCalledWith({ 'line-width': 1 });
 	});
 });
+
+describe('a label’s font (#58)', () => {
+	const face = (id: string, weight: number) => ({ id, family: 'Noto Sans', weight, width: 'normal', italic: false });
+	const FACES = [face('noto_sans_regular', 400), face('noto_sans_bold', 700)];
+	const NAME = 'text-font of names, from its values';
+
+	function label(font: unknown, faces: typeof FACES | null = FACES) {
+		const onCommit = vi.fn();
+		const spec = { id: 'names', type: 'symbol', source: 's', layout: { 'text-font': font } } as never;
+		render(LayerProperties, { id: 'names', type: 'symbol', spec, part: 'layout', faces, onPreview: vi.fn(), onCommit });
+		return onCommit;
+	}
+
+	it('is chosen from the faces there are, as one step', async () => {
+		const onCommit = label(['noto_sans_regular']);
+		await fireEvent.click(screen.getByRole('button', { name: NAME }));
+		await fireEvent.click(screen.getByRole('option', { name: 'Bold' }));
+		expect(onCommit).toHaveBeenCalledTimes(1);
+		expect(onCommit).toHaveBeenCalledWith({ 'text-font': ['noto_sans_bold'] });
+	});
+
+	it('is marked when it is not installed, once it is known what is', () => {
+		label(['lato_regular']);
+		expect(screen.getByText(/not installed: lato_regular/)).toBeTruthy();
+		cleanup();
+		label(['lato_regular'], null);
+		expect(screen.queryByText(/not installed/)).toBeNull();
+		cleanup();
+		label(['noto_sans_bold']);
+		expect(screen.queryByText(/not installed/)).toBeNull();
+	});
+
+	it('is left to the expression helper when it is an expression', async () => {
+		label(['step', ['zoom'], ['literal', ['noto_sans_regular']], 9, ['literal', ['noto_sans_bold']]]);
+		await fireEvent.click(screen.getByRole('button', { name: NAME }));
+		expect(screen.getByLabelText(`Expression for ${NAME}`)).toBeTruthy();
+	});
+});

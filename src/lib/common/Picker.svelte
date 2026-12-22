@@ -22,6 +22,7 @@
 
 	let {
 		label,
+		name = label,
 		items,
 		onPick,
 		/** Shown in the filter box. */
@@ -30,6 +31,8 @@
 		onClose
 	}: {
 		label: string;
+		/** What it is to a screen reader, where the label alone does not say what it sets. */
+		name?: string;
 		items: PickerItem[];
 		onPick: (value: string) => void;
 		placeholder?: string;
@@ -125,7 +128,7 @@
 		if (!open) return;
 		const row = walkable[active];
 		if (!row) return;
-		list?.querySelector(`[data-value="${CSS.escape(row.value)}"]`)?.scrollIntoView({ block: 'nearest' });
+		list?.querySelector(`[data-value="${CSS.escape(row.value)}"]`)?.scrollIntoView?.({ block: 'nearest' });
 	});
 
 	/// Where the row the tip belongs to currently sits.
@@ -193,6 +196,7 @@
 	bind:this={trigger}
 	type="button"
 	class="add"
+	aria-label={name}
 	aria-haspopup="listbox"
 	aria-expanded={open}
 	aria-controls={open ? id : undefined}
@@ -229,7 +233,7 @@
 				examined = null;
 			}}
 			onkeydown={onKey}
-			aria-label={label}
+			aria-label={name}
 			aria-controls={id}
 		/>
 
@@ -237,7 +241,7 @@
 			class="list"
 			bind:this={list}
 			role="listbox"
-			aria-label={label}
+			aria-label={name}
 			tabindex="-1"
 			onmouseleave={() => (examined = null)}
 			onscroll={measure}

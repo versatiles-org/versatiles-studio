@@ -91,6 +91,35 @@ for (const scheme of ['light', 'dark'] as const) {
 	});
 }
 
+// #58: a label's font is picked from the faces the core lists, and a font it does not have is marked.
+test('picks a label’s font from the faces there are', async ({ page }) => {
+	const regular = { id: 'noto_sans_regular', family: 'Noto Sans', weight: 400, width: 'normal', italic: false };
+	const core = await openWorkbench(page, {
+		fontFaces: () => [
+			{ ...regular, id: 'lato_bold', family: 'Lato', weight: 700 },
+			{ ...regular, id: 'lato_regular_italic', family: 'Lato', italic: true }
+		],
+		setLayerOverride: () => refuse('not recorded in this test')
+	});
+	const header = page.getByRole('button', { name: /^Layers\b/i });
+	if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+	await page.getByRole('textbox', { name: 'Filter layers' }).fill('place-city');
+	await page
+		.getByRole('button', { name: /^Filter for .*place-city/ })
+		.first()
+		.click();
+
+	const table = page.getByRole('group', { name: /^Layout properties of / });
+	await expect(table.getByText(/not installed: noto_sans/)).toBeVisible();
+	await table.getByRole('button', { name: /^text-font of / }).click();
+	const list = page.locator('.popup').getByRole('option');
+	await expect(list).toHaveText(['Bold', 'Regular Italic']);
+	await page.screenshot({ path: `${SHOTS}/font-picker.png` });
+
+	await list.first().click();
+	await expect.poll(() => JSON.stringify(core.argsOf('setLayerOverride'))).toContain('"text-font":["lato_bold"]');
+});
+
 // The button is at the end of the numbers, so it may only stay put if they never change width - and
 // its note has to be seen, which a readout that clips its overflow would prevent.
 test('copies the map location from a button that does not move', async ({ page }) => {

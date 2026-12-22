@@ -62,6 +62,7 @@ export type {
 	Carried,
 	Compression,
 	CopyPlan,
+	Face,
 	Family,
 	Fit,
 	Estimate,
@@ -110,7 +111,7 @@ export const MENU_EVENT = 'studio://menu';
 /** The event that says the core's list of problems is another one. Says no more: the list is fetched. */
 export const PROBLEMS_EVENT = 'studio://problems';
 
-/** The event that says a font family was installed, so the map has to ask for its glyphs again. */
+/** The event that says a font family was installed or removed, so a map has to ask for its glyphs again. */
 export const FONTS_EVENT = 'studio://fonts';
 
 // -- shell -----------------------------------------------------------------------------------
@@ -287,6 +288,9 @@ export const isProject = (dir: string) => commands.isProject(dir);
 export const projectPath = () => unwrap(commands.projectPath());
 
 // -- assets ------------------------------------------------------------------------------------
+
+/** Every face a label can be drawn in, from every installed family and the bundled one (#58). */
+export const fontFaces = () => unwrap(commands.fontFaces());
 
 /** Every font family this build offers, and whether it is installed (G7, S4.1). */
 export const fontFamilies = () => unwrap(commands.fontFamilies());

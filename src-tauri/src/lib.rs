@@ -140,6 +140,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 		commands::assets::font_families,
 		commands::assets::install_font,
 		commands::assets::remove_font,
+		commands::assets::font_faces,
 		commands::layout::layout,
 		commands::layout::set_layout,
 		commands::vpl::vpl_parse,

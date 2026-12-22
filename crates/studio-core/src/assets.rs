@@ -224,6 +224,81 @@ pub fn glyph_archives(dir: &Path, bundled: PathBuf) -> Vec<PathBuf> {
 	archives
 }
 
+/// One face a label can be drawn in: what `text-font` names, and what a person calls it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct Face {
+	/// The font stack's name - `noto_sans_bold_italic`.
+	pub id: String,
+	/// `Noto Sans`.
+	pub family: String,
+	/// The CSS weight, 100 to 900.
+	pub weight: u16,
+	/// The CSS width: `normal`, `condensed`, …
+	pub width: String,
+	pub italic: bool,
+}
+
+/// `font_families.json`, as `versatiles_glyphs` writes it into every archive.
+#[derive(Deserialize)]
+struct ListedFamily {
+	name: String,
+	faces: Vec<ListedFace>,
+}
+
+#[derive(Deserialize)]
+struct ListedFace {
+	id: String,
+	style: String,
+	weight: u16,
+	width: String,
+}
+
+/// Every face in `archives`, each once ([#58]).
+///
+/// **Read from the archives, not asked of the server.** Each archive has a `font_families.json` of its
+/// own, all at one URL, and the server answers with the first - one family out of ten.
+///
+/// An archive that cannot be read, or lists nothing, is passed over: mounting it has already said what
+/// is wrong with it, and the others still have fonts to offer.
+///
+/// [#58]: https://github.com/versatiles-org/versatiles-studio/issues/58
+#[must_use]
+pub fn faces(archives: &[PathBuf]) -> Vec<Face> {
+	let mut seen = std::collections::HashSet::new();
+	archives
+		.iter()
+		.filter_map(|archive| listed(archive).ok())
+		.flatten()
+		.flat_map(|family| {
+			let name = family.name;
+			family.faces.into_iter().map(move |face| Face {
+				id: face.id,
+				family: name.clone(),
+				weight: face.weight,
+				width: face.width,
+				italic: face.style != "normal",
+			})
+		})
+		.filter(|face| seen.insert(face.id.clone()))
+		.collect()
+}
+
+fn listed(archive: &Path) -> Result<Vec<ListedFamily>> {
+	let file = std::fs::File::open(archive).with_context(|| format!("reading {}", archive.display()))?;
+	let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(std::io::BufReader::new(file)));
+	for entry in tar.entries().context("reading the archive")? {
+		let entry = entry.context("reading an archive entry")?;
+		// Some packers write `./` before a name and others do not.
+		let name = entry.path().context("reading an entry's name")?.into_owned();
+		if name.strip_prefix(".").unwrap_or(&name) == Path::new("font_families.json") {
+			return serde_json::from_reader(entry).context("reading font_families.json");
+		}
+	}
+	anyhow::bail!("{} lists no fonts", archive.display())
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -336,6 +411,75 @@ mod tests {
 			glyph_archives(&dir, bundled.clone()),
 			[archive_path(&dir, "noto_sans").unwrap(), bundled]
 		);
+	}
+
+	/// An archive that lists `families`, as `(family, [(id, weight, style)])`.
+	fn listing(name: &str, entry: &str, family: &str, faces: &[(&str, u16, &str)]) -> PathBuf {
+		let faces: Vec<_> = faces
+			.iter()
+			.map(|(id, weight, style)| {
+				serde_json::json!({ "id": id, "weight": weight, "style": style, "width": "normal", "codeblocks": "0-7" })
+			})
+			.collect();
+		let json = serde_json::json!([{ "name": family, "faces": faces }]).to_string();
+
+		let path = crate::testing::path(name);
+		let file = std::fs::File::create(&path).unwrap();
+		let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(file, flate2::Compression::fast()));
+		let mut header = tar::Header::new_gnu();
+		header.set_size(json.len() as u64);
+		header.set_mode(0o644);
+		tar.append_data(&mut header, entry, json.as_bytes()).unwrap();
+		tar.into_inner().unwrap().finish().unwrap();
+		path
+	}
+
+	/// Every archive's list, not the first one's - and a face two of them have, once.
+	#[test]
+	fn the_faces_of_every_archive_are_listed_each_once() {
+		let lato = listing(
+			"lato.tar.gz",
+			"font_families.json",
+			"Lato",
+			&[("lato_bold_italic", 700, "italic")],
+		);
+		let noto = [("noto_sans_regular", 400, "normal")];
+		let installed = listing("noto_sans.tar.gz", "font_families.json", "Noto Sans", &noto);
+		let bundled = listing("glyphs.tar.gz", "./font_families.json", "Noto Sans", &noto);
+		let broken = crate::testing::file("broken.tar.gz", "not an archive");
+
+		let found = faces(&[broken, lato, installed, bundled]);
+		assert_eq!(
+			found,
+			[
+				Face {
+					id: "lato_bold_italic".into(),
+					family: "Lato".into(),
+					weight: 700,
+					width: "normal".into(),
+					italic: true
+				},
+				Face {
+					id: "noto_sans_regular".into(),
+					family: "Noto Sans".into(),
+					weight: 400,
+					width: "normal".into(),
+					italic: false
+				}
+			]
+		);
+	}
+
+	/// The archive as it ships, so a change of the list's format upstream is noticed here.
+	#[test]
+	fn the_bundled_tier_lists_its_two_faces() {
+		let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/glyphs.tar.gz");
+		if !bundled.exists() {
+			eprintln!("skipping: run `npm run assets:fetch` first");
+			return;
+		}
+		let ids: Vec<String> = faces(&[bundled]).into_iter().map(|face| face.id).collect();
+		assert_eq!(ids, ["noto_sans_bold", "noto_sans_regular"]);
 	}
 
 	#[test]

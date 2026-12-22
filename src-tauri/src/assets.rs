@@ -56,8 +56,8 @@ pub async fn mount_bundled(app: &AppHandle, server: &mut studio_core::server::Se
 
 /// Mounts every installed font family with the bundled tier behind them (G7, S4.1).
 ///
-/// At start-up and after every install: a new family has to go before the bundled tier, whose empty
-/// ranges would otherwise answer for it - see [`studio_core::assets::glyph_archives`].
+/// At start-up, and after every install or removal: a new family has to go before the bundled tier,
+/// whose empty ranges would otherwise answer for it - see [`studio_core::assets::glyph_archives`].
 pub async fn mount_fonts(
 	app: &AppHandle,
 	dir: &std::path::Path,
@@ -67,4 +67,15 @@ pub async fn mount_fonts(
 	server
 		.mount_glyphs(&studio_core::assets::glyph_archives(dir, bundled))
 		.await
+}
+
+/// Mounts the families again after one came or went, and tells every window.
+///
+/// To every window, since each map keeps the ranges it has - and whatever came of the mount, because a
+/// map may have asked while there was nothing to answer.
+pub async fn fonts_changed(app: &AppHandle) -> Result<()> {
+	let state = tauri::Manager::state::<crate::state::AppState>(app);
+	let mounted = mount_fonts(app, &state.asset_dir, &mut *state.server.lock().await).await;
+	let _ = tauri::Emitter::emit(app, FONTS, ());
+	mounted
 }

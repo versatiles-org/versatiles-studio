@@ -529,14 +529,14 @@ export const commands = {
 	 *  [Q27]: ../../../docs/decisions.md
 	 */
 	installFont: (id: string) => typedError<number, string>(__TAURI_INVOKE("install_font", { id })),
-	/**
-	 *  Removes a family. Reports whether one was there.
-	 * 
-	 *  **The mount is not removed**: a family removed mid-session keeps serving until the next install or
-	 *  the next start - which is the harmless direction for this to be wrong in, and is said here rather
-	 *  than left to be noticed.
-	 */
+	/**  Removes a family, and stops serving it. Reports whether one was there. */
 	removeFont: (id: string) => typedError<boolean, string>(__TAURI_INVOKE("remove_font", { id })),
+	/**
+	 *  Every face a label can be drawn in: the installed families' and the bundled tier's (#58).
+	 * 
+	 *  **On a blocking thread**: it reads through every archive to find the list in it.
+	 */
+	fontFaces: () => typedError<Face[], string>(__TAURI_INVOKE("font_faces")),
 	/**  This window's layout. */
 	layout: () => typedError<Layout, string>(__TAURI_INVOKE("layout")),
 	/**
@@ -1527,6 +1527,19 @@ export type ExpressionToken = {
 	/**  UTF-16 offsets into the text, `end` exclusive. */
 	start: number,
 	end: number,
+};
+
+/**  One face a label can be drawn in: what `text-font` names, and what a person calls it. */
+export type Face = {
+	/**  The font stack's name - `noto_sans_bold_italic`. */
+	id: string,
+	/**  `Noto Sans`. */
+	family: string,
+	/**  The CSS weight, 100 to 900. */
+	weight: number,
+	/**  The CSS width: `normal`, `condensed`, … */
+	width: string,
+	italic: boolean,
 };
 
 /**  A family someone can install, and whether they have. */

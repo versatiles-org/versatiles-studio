@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { isExpression } from '@maplibre/maplibre-gl-style-spec';
+	import Picker from '../../common/Picker.svelte';
+	import type { Face } from '../../ipc/commands';
 	import ColourHelper from './ColourHelper.svelte';
 	import ExpressionHelper from './ExpressionHelper.svelte';
 	import NumberHelper from './NumberHelper.svelte';
+	import { fontItems } from './fonts';
 	import { readCurve } from './curve';
 	import { readMatch } from './match';
 	import type { Words } from './operators';
@@ -19,6 +23,7 @@
 		def,
 		key,
 		words,
+		faces,
 		judge,
 		value,
 		label,
@@ -31,6 +36,8 @@
 		def: Definition | undefined;
 		key: string;
 		words: Words;
+		/** The faces a label can be drawn in (#58), `null` until they are known. */
+		faces: Face[] | null;
 		/** MapLibre's objection to a value for this property, or `null`. */
 		judge: (value: unknown) => string | null;
 		/** The property's value as the map has it: its own, the theme's, or nothing. */
@@ -51,8 +58,10 @@
 	 * `[2, 1]` is a dash pattern.
 	 */
 	const shown = $derived.by(() => {
-		const expression = Array.isArray(value) && typeof value[0] === 'string';
 		if (helper === null) return null;
+		// A list of fonts begins with a name as well, so only the spec can tell it from an expression.
+		if (helper.kind === 'font') return isExpression(value) ? null : helper;
+		const expression = Array.isArray(value) && typeof value[0] === 'string';
 		if (!expression) return helper;
 		if (helper.kind !== 'number') return null;
 		if (helper.byZoom && readCurve(value) !== null) return helper;
@@ -85,6 +94,10 @@
 	/>
 {:else if shown?.kind === 'color'}
 	<ColourHelper {value} fallback={shown.fallback} {label} {onTry} {onSet} {onCancel} />
+{:else if shown?.kind === 'font'}
+	<!-- One face, not a stack: glyphs are served by a face's name, and a stack of two is no face's.
+	     Two letters, because this column's width comes off every field in the table. -->
+	<Picker label="Aa" name={label} items={fontItems(faces ?? [])} onPick={(id) => onSet([id])} />
 {:else if shown?.kind === 'number'}
 	<NumberHelper helper={shown} {value} {words} {label} {onTry} {onSet} {onCancel} />
 {:else if def}

@@ -3,6 +3,7 @@
 	import { move, segmentsFrom, type Range } from './move';
 	import { composition } from '../../map/composition.svelte';
 	import { colouring } from '../../state/colouring.svelte';
+	import { fonts } from '../../state/fonts.svelte';
 	import { style } from '../../state/style.svelte';
 	import { vocabulary } from '../../state/vocabulary.svelte';
 	import { workbench } from '../../state/workbench.svelte';
@@ -28,6 +29,7 @@
 	sources={composition.sources}
 	choosing={(source, layer) => colouring.holds(source, layer)}
 	vocabulary={(graph, source) => vocabulary.of(graph, source)}
+	faces={fonts.faces}
 	actions={{
 		setHidden: (graph, path, hidden) => void style.setHidden(graph, path, hidden).then(() => workbench.refresh()),
 		setOverride: (graph, layer, patch) => void style.setLayerFor(graph, layer, patch),

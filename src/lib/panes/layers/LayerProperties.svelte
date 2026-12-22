@@ -5,6 +5,8 @@
 	import Icon from '../../common/Icon.svelte';
 	import Note from '../../common/Note.svelte';
 	import PropertyHelper from './PropertyHelper.svelte';
+	import type { Face } from '../../ipc/commands';
+	import { missingFonts } from './fonts';
 	import type { Words } from './operators';
 	import { addable, check, definitions, helperOf, read, rowsOf, write, type Definition, type Part } from './properties';
 
@@ -30,6 +32,7 @@
 		part = 'paint',
 		filled = [],
 		words = { keys: [], read: 'none', scanning: false },
+		faces = null,
 		onPreview,
 		onCommit
 	}: {
@@ -46,6 +49,8 @@
 		filled?: Filled[];
 		/** What the layer's features hold, for the expression helper (#55). */
 		words?: Words;
+		/** The faces a label can be drawn in (#58), `null` until they are known. */
+		faces?: Face[] | null;
 		/** Shows this paint on the map without recording it, or stops showing it (`null`). */
 		onPreview: (paint: Paint | null) => void;
 		/** Records this paint as the layer's own - one undo step. */
@@ -182,8 +187,17 @@
 >
 	{#each rows as row (row.key)}
 		{@const def = defs[row.key]}
+		{@const helper = helperOf(def)}
+		{@const missing = helper?.kind === 'font' ? missingFonts(row.value, faces) : []}
 		<span class="key" class:unknown={!def} title={about(def)}>
-			{row.key}{#if row.from === 'rule'}<span class="follows"> · follows {row.follows}</span>{/if}
+			{row.key}{#if row.from === 'rule'}<span class="follows">
+					{` · follows ${row.follows}`}
+				</span>{/if}{#if missing.length > 0}<span
+					class="missing"
+					title="Studio has no glyphs for it. Choose another font, or install its family under Fonts."
+				>
+					{` · not installed: ${missing.join(', ')}`}
+				</span>{/if}
 		</span>
 		<input
 			type="text"
@@ -200,10 +214,11 @@
 			onkeydown={(event) => escape(event, row.key)}
 		/>
 		<PropertyHelper
-			helper={helperOf(def)}
+			{helper}
 			{def}
 			key={row.key}
 			{words}
+			{faces}
 			judge={(value) => check(type, row.key, value, part)}
 			value={row.value}
 			label="{row.key} of {id}, from its values"
@@ -268,6 +283,11 @@
 		/* What a filled-in value follows: said once, beside the name, in the font of a sentence. */
 		.follows {
 			font-family: var(--font-ui);
+		}
+
+		.missing {
+			font-family: var(--font-ui);
+			color: var(--error);
 		}
 
 		/* A key the spec does not know does nothing on the map, which is worth seeing. */

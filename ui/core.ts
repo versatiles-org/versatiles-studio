@@ -139,7 +139,11 @@ const DEFAULTS: Answers = {
 	browsing: () => ({ tab: '', folder: null, servers: [] }),
 	browseLocal: () => ({ path: '/home/anna', parent: '/home', entries: [] }),
 	rememberBrowsing: () => null,
-	forgetServer: () => null
+	forgetServer: () => null,
+	fontFaces: () => [
+		{ id: 'noto_sans_regular', family: 'Noto Sans', weight: 400, width: 'normal', italic: false },
+		{ id: 'noto_sans_bold', family: 'Noto Sans', weight: 700, width: 'normal', italic: false }
+	]
 };
 
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);

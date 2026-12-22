@@ -13,6 +13,7 @@
 	import { registerTileProtocol } from './lib/state/tiles.svelte';
 	import { preview } from './lib/state/preview.svelte';
 	import { layout } from './lib/state/layout.svelte';
+	import { fonts } from './lib/state/fonts.svelte';
 	import { document } from './lib/state/document.svelte';
 	import { workbench } from './lib/state/workbench.svelte';
 	import { graphs } from './lib/state/graphs.svelte';
@@ -164,6 +165,7 @@
 		void layout.load();
 		// The style survives a reload the way the graphs do - the core owns it ([Q36]).
 		void styleRecipe.load();
+		void fonts.load();
 		// Once, and before any source is added: a tile URL handed to MapLibre before its scheme is
 		// registered is a tile MapLibre does not know how to fetch (S2.16).
 		registerTileProtocol();
@@ -228,7 +230,10 @@
 		saveProjectAs: () => void project.saveAs(() => composition.text()),
 		saveCopy: () => void project.showCopy(),
 		showAssets: () => (assets = true),
-		fontsChanged: () => map && reloadGlyphs(map),
+		fontsChanged: () => {
+			if (map) reloadGlyphs(map);
+			void fonts.load();
+		},
 		showUpdates: () => (updating = true),
 		showProblems: () => panels.show('problems'),
 		reloadMap: () => void workbench.reload(),

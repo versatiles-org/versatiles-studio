@@ -35,7 +35,7 @@ export interface Actions {
 	saveCopy: () => void;
 	/** Opens the fonts and sprites dialog. */
 	showAssets: () => void;
-	/** A font family was installed, in this window or another. */
+	/** A font family was installed or removed, in this window or another. */
 	fontsChanged: () => void;
 	/** Opens the update dialog, which is what asks. */
 	showUpdates: () => void;
@@ -156,7 +156,7 @@ export const windowEvents = {
 			return listen(tauriListen(OPENED_EVENT, () => void drain(actions)));
 		});
 
-		// Fonts are the application's, so an install in one window reaches the maps of all of them.
+		// Fonts are the application's, so a change in one window reaches the maps of all of them.
 		$effect(() => listen(tauriListen(FONTS_EVENT, () => actions.fontsChanged())));
 
 		// Drag and drop is a shell affordance, so it goes through the same path as the file dialog.

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '../../common/Icon.svelte';
 	import type { StyleSpecification } from 'maplibre-gl';
-	import type { LayerOverride } from '../../ipc/commands';
+	import type { Face, LayerOverride } from '../../ipc/commands';
 	import { covers, tree, type Group, type Node } from './tree';
 	import { canMove, step, type Range } from './move';
 	import LayerRow from './LayerRow.svelte';
@@ -37,6 +37,7 @@
 		sources = {},
 		choosing = () => false,
 		vocabulary,
+		faces = null,
 		actions
 	}: {
 		/** Every drawn layer in paint order, from `Composed.rows`. */
@@ -50,6 +51,8 @@
 		choosing?: (source: string, layer: string) => boolean;
 		/** What a source's tiles hold, for the expression helper (#55) - see `vocabulary.svelte.ts`. */
 		vocabulary?: (graph: number, source: string) => Vocabulary;
+		/** The faces a label can be drawn in (#58) - see `fonts.svelte.ts`. */
+		faces?: Face[] | null;
 		actions: {
 			/** The eye on a group - a path within one source ([Q36] keeps it sparse). */
 			setHidden: (graph: number, path: string, hidden: boolean) => void;
@@ -166,6 +169,7 @@
 						override={overrideOf(node.source, node.ownId)}
 						filled={filledOf(node.source, node.ownId)}
 						words={wordsOf(node.source, node.ownId)}
+						{faces}
 						hiddenBy={node.hidden}
 						choosing={choosing(node.source, node.ownId)}
 						onColour={(swatch) => {

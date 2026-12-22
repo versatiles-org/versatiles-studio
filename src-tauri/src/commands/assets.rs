@@ -4,7 +4,7 @@
 //! most projects never need, so it is fetched when someone asks for it and can be removed again.
 
 use crate::state::AppState;
-use studio_core::assets::Family;
+use studio_core::assets::{Face, Family};
 use studio_core::jobs::{JobId, Lane};
 use tauri::{AppHandle, State};
 
@@ -43,25 +43,37 @@ pub async fn install_font(
 		window.label(),
 		move |handle| async move {
 			studio_core::assets::install(&handle, &id, &dir).await?;
-			let state = tauri::Manager::state::<AppState>(&app);
-			let mounted = crate::assets::mount_fonts(&app, &dir, &mut *state.server.lock().await).await;
-			// To every window, since each map keeps the ranges it has - and whatever came of the mount,
-			// because a map may have asked while there was nothing to answer.
-			let _ = tauri::Emitter::emit(&app, crate::assets::FONTS, ());
-			mounted?;
+			crate::assets::fonts_changed(&app).await?;
 			handle.log(format!("{id} is ready to use"));
 			Ok(())
 		},
 	))
 }
 
-/// Removes a family. Reports whether one was there.
-///
-/// **The mount is not removed**: a family removed mid-session keeps serving until the next install or
-/// the next start - which is the harmless direction for this to be wrong in, and is said here rather
-/// than left to be noticed.
+/// Removes a family, and stops serving it. Reports whether one was there.
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_font(state: State<'_, AppState>, id: String) -> Result<bool, String> {
-	studio_core::assets::remove(&state.asset_dir, &id).map_err(|error| format!("{error:#}"))
+pub async fn remove_font(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<bool, String> {
+	let removed = studio_core::assets::remove(&state.asset_dir, &id).map_err(|error| format!("{error:#}"))?;
+	if removed {
+		crate::assets::fonts_changed(&app)
+			.await
+			.map_err(|error| format!("{error:#}"))?;
+	}
+	Ok(removed)
+}
+
+/// Every face a label can be drawn in: the installed families' and the bundled tier's (#58).
+///
+/// **On a blocking thread**: it reads through every archive to find the list in it.
+#[tauri::command]
+#[specta::specta]
+pub async fn font_faces(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Face>, String> {
+	let bundled = crate::assets::resource_dir(&app)
+		.map_err(|error| format!("{error:#}"))?
+		.join("glyphs.tar.gz");
+	let archives = studio_core::assets::glyph_archives(&state.asset_dir, bundled);
+	tauri::async_runtime::spawn_blocking(move || studio_core::assets::faces(&archives))
+		.await
+		.map_err(|error| format!("{error}"))
 }
