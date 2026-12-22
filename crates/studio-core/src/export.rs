@@ -367,10 +367,34 @@ pub async fn write(
 		return Ok(());
 	}
 
-	std::fs::rename(&scratch, target)
-		.with_context(|| format!("moving the finished container into {}", target.display()))?;
+	put_in_place(&scratch, target, runtime.error_count())?;
 	handle.log(format!("wrote {}", describe_size(target)));
 	Ok(())
+}
+
+/// Moves the written container to where it was asked for, if every tile made it into it.
+///
+/// **`Ok` from the writer does not mean complete.** versatiles-rs leaves out a tile it cannot read,
+/// counts it and goes on, and only the count says so: a server that dropped out for a minute gave a
+/// map with holes, reported as finished and put in place of the whole one it was to update.
+///
+/// What was written is kept beside the target instead: it can be hours of work, and with one bad tile
+/// in a million it may well be good enough. Whether it is, is for the person to say.
+fn put_in_place(scratch: &Path, target: &Path, errors: usize) -> Result<()> {
+	if errors == 0 {
+		return std::fs::rename(scratch, target)
+			.with_context(|| format!("moving the finished container into {}", target.display()));
+	}
+	let incomplete = marked(target, ".incomplete");
+	std::fs::rename(scratch, &incomplete)
+		.with_context(|| format!("moving the incomplete container into {}", incomplete.display()))?;
+	anyhow::bail!(
+		"{errors} {} while reading the tiles, so some are missing. What could be written is in {}; {} was not touched. \
+		 The errors are in this job's log.",
+		if errors == 1 { "error" } else { "errors" },
+		incomplete.display(),
+		target.display()
+	)
 }
 
 /// Where the container is assembled before it replaces the target.
@@ -384,9 +408,14 @@ pub async fn write(
 ///   `berlin.versatiles.writing` is not a `.versatiles` being written - it is an unknown format, and
 ///   the write fails before it starts. The marker goes in the middle instead.
 fn scratch_path(target: &Path) -> PathBuf {
+	marked(target, ".writing")
+}
+
+/// `target` with a marker before its extension: `berlin.writing.versatiles`.
+fn marked(target: &Path, marker: &str) -> PathBuf {
 	let stem = target.file_stem().unwrap_or_else(|| std::ffi::OsStr::new("export"));
 	let mut scratch = stem.to_os_string();
-	scratch.push(".writing");
+	scratch.push(marker);
 	if let Some(extension) = target.extension() {
 		scratch.push(".");
 		scratch.push(extension);
@@ -592,6 +621,31 @@ mod tests {
 
 	/// The scratch file has to be a sibling: a rename across filesystems fails, and the temporary
 	/// directory is routinely on a different one.
+	/// A container with holes never replaces a whole one, and is not thrown away either.
+	#[test]
+	fn an_export_that_lost_tiles_fails_and_leaves_the_old_file() {
+		let dir = crate::testing::dir("written");
+		let target = dir.join("berlin.versatiles");
+		let scratch = scratch_path(&target);
+		std::fs::write(&target, "old").unwrap();
+		std::fs::write(&scratch, "holes").unwrap();
+
+		let error = put_in_place(&scratch, &target, 3).unwrap_err().to_string();
+		assert!(
+			error.contains("3 errors") && error.contains("berlin.incomplete.versatiles"),
+			"{error}"
+		);
+		assert_eq!(std::fs::read_to_string(&target).unwrap(), "old");
+		assert_eq!(
+			std::fs::read_to_string(dir.join("berlin.incomplete.versatiles")).unwrap(),
+			"holes"
+		);
+
+		std::fs::write(&scratch, "new").unwrap();
+		put_in_place(&scratch, &target, 0).unwrap();
+		assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+	}
+
 	#[test]
 	fn the_scratch_file_is_beside_its_target() {
 		let target = Path::new("/data/tiles/berlin.versatiles");
