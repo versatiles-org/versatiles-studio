@@ -29,6 +29,9 @@ pub const EVENT: &str = "studio://menu";
 const FILE: &str = "file";
 const HELP: &str = "help";
 const VIEW: &str = "view";
+const MAP: &str = "map";
+/// What is about Studio itself: the application submenu on macOS, Tools elsewhere.
+const STUDIO: &str = "studio";
 const APPEARANCE: &str = "appearance";
 
 /// View → Appearance's three items, by id, and what each one chooses.
@@ -43,6 +46,9 @@ const SAVE_PROJECT: &str = "save-project";
 const SAVE_PROJECT_AS: &str = "save-project-as";
 const SAVE_COPY: &str = "save-copy";
 const PROBLEMS: &str = "problems";
+const RELOAD_MAP: &str = "reload-map";
+const INSPECT_TILE: &str = "inspect-tile";
+const FONTS: &str = "fonts";
 
 /// Named because it moves between submenus by platform, and both places must spell it the same.
 const CHECK_UPDATES: &str = "check-updates";
@@ -93,11 +99,11 @@ fn build(app: &AppHandle, appearance: Appearance) -> Result<Menu<Wry>> {
 
 #[cfg(target_os = "macos")]
 fn application(app: &AppHandle) -> Result<Submenu<Wry>> {
-	Ok(SubmenuBuilder::new(app, "VersaTiles Studio")
+	Ok(SubmenuBuilder::with_id(app, STUDIO, "VersaTiles Studio")
 		.about(None)
 		.text(CHECK_UPDATES, "Check for Updates…")
 		.separator()
-		.text("fonts", "Fonts…")
+		.text(FONTS, "Fonts…")
 		.separator()
 		.services()
 		.separator()
@@ -148,12 +154,12 @@ fn file(app: &AppHandle) -> Result<Submenu<Wry>> {
 /// No shortcut for Inspect Tile…: every free letter is one a text field in the panes may want.
 /// Reload Map takes `⌘R`, which no text field uses, and which is what reloading is everywhere else.
 fn map(app: &AppHandle) -> Result<Submenu<Wry>> {
-	let map = SubmenuBuilder::new(app, "Map")
-		.text("reload-map", "Reload Map")
+	let map = SubmenuBuilder::with_id(app, MAP, "Map")
+		.text(RELOAD_MAP, "Reload Map")
 		.separator()
-		.text("inspect-tile", "Inspect Tile…")
+		.text(INSPECT_TILE, "Inspect Tile…")
 		.build()?;
-	accelerate(&map, "reload-map", "CmdOrCtrl+R")?;
+	accelerate(&map, RELOAD_MAP, "CmdOrCtrl+R")?;
 	Ok(map)
 }
 
@@ -212,8 +218,8 @@ fn choose_appearance(app: &AppHandle, appearance: Appearance) -> Result<()> {
 /// What is about Studio rather than about the project. macOS puts these in the application submenu.
 #[cfg(not(target_os = "macos"))]
 fn tools(app: &AppHandle) -> Result<Submenu<Wry>> {
-	Ok(SubmenuBuilder::new(app, "Tools")
-		.text("fonts", "Fonts…")
+	Ok(SubmenuBuilder::with_id(app, STUDIO, "Tools")
+		.text(FONTS, "Fonts…")
 		.separator()
 		.text(CHECK_UPDATES, "Check for Updates…")
 		.build()?)
@@ -336,7 +342,8 @@ pub fn chosen(app: &AppHandle, id: &MenuId) {
 ///
 /// **The answer comes from the core, not from the webview.** Whether there is anything to save is
 /// something the project already knows; a flag pushed up from a `$derived` would be a second copy of
-/// it, and two copies of one fact disagree the first time one of them is not sent.
+/// it, and two copies of one fact disagree the first time one of them is not sent. The exception is
+/// whether the selected source is drawn, which only the webview knows: `AppState::inspectable`.
 pub async fn apply(app: &AppHandle, state: &crate::state::AppState, label: &str) -> Result<()> {
 	// The launcher holds no project and never will: it exists to make one somewhere else.
 	let has_project = match state.projects.peek(label).await {
@@ -344,13 +351,27 @@ pub async fn apply(app: &AppHandle, state: &crate::state::AppState, label: &str)
 		None => false,
 	};
 	let is_launcher = label == crate::windows::LAUNCHER;
+	let has_tile = state.inspectable.lock().unwrap().contains(label);
 
-	set_enabled(app, FILE, SAVE_PROJECT, has_project)?;
-	set_enabled(app, FILE, SAVE_PROJECT_AS, has_project)?;
-	set_enabled(app, FILE, SAVE_COPY, has_project)?;
-	// The launcher has no status bar to expand, so there would be nothing for this to open there.
-	set_enabled(app, HELP, PROBLEMS, !is_launcher)?;
+	for (submenu, id, enabled) in offered(is_launcher, has_project, has_tile) {
+		set_enabled(app, submenu, id, enabled)?;
+	}
 	Ok(())
+}
+
+/// What a window can answer, item by item. What is not listed can always be chosen.
+fn offered(is_launcher: bool, has_project: bool, has_tile: bool) -> [(&'static str, &'static str, bool); 8] {
+	[
+		(FILE, SAVE_PROJECT, has_project),
+		(FILE, SAVE_PROJECT_AS, has_project),
+		(FILE, SAVE_COPY, has_project),
+		(MAP, RELOAD_MAP, has_project),
+		(MAP, INSPECT_TILE, has_project && has_tile),
+		// The launcher has no dialogs for these, and no status bar to expand.
+		(STUDIO, FONTS, !is_launcher),
+		(STUDIO, CHECK_UPDATES, !is_launcher),
+		(HELP, PROBLEMS, !is_launcher),
+	]
 }
 
 /// Enables or disables one item of one submenu.
@@ -368,4 +389,28 @@ fn set_enabled(app: &AppHandle, submenu: &str, id: &str, enabled: bool) -> Resul
 		.with_context(|| format!("{id:?} is not a plain menu item"))?
 		.set_enabled(enabled)?;
 	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn enabled(is_launcher: bool, has_project: bool, has_tile: bool) -> Vec<&'static str> {
+		offered(is_launcher, has_project, has_tile)
+			.into_iter()
+			.filter_map(|(_, id, enabled)| enabled.then_some(id))
+			.collect()
+	}
+
+	#[test]
+	fn a_window_is_offered_only_what_it_can_answer() {
+		assert!(
+			enabled(true, false, false).is_empty(),
+			"the launcher answers none of these"
+		);
+		assert_eq!(enabled(false, false, false), [FONTS, CHECK_UPDATES, PROBLEMS]);
+		let open = enabled(false, true, false);
+		assert!(open.contains(&RELOAD_MAP) && !open.contains(&INSPECT_TILE), "{open:?}");
+		assert!(enabled(false, true, true).contains(&INSPECT_TILE));
+	}
 }

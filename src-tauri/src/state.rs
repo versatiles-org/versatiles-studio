@@ -183,6 +183,9 @@ pub struct AppState {
 	pub passwords: std::sync::Arc<studio_core::webdav::Passwords>,
 	/// Every open project, one per window ([Q48], S7.1).
 	pub projects: Projects,
+	/// The windows whose selected source is drawn, so it has a tile to inspect - as each last said with
+	/// `refresh_menu`. Kept, because the menu is redrawn when a window comes to the front, too.
+	pub inspectable: std::sync::Mutex<std::collections::HashSet<String>>,
 	/// The last preview built for each graph, so an edit that changes nothing rebuilds nothing
 	/// ([Q61]). Beside `projects` rather than inside one, because it is a cache and not state a
 	/// project would be wrong without.

@@ -61,9 +61,13 @@ export const commands = {
 	 * 
 	 *  **Called when what the menu should offer changes** - the first graph appearing, the last one
 	 *  going - because a menu is not reactive and the moment Save becomes possible is not a moment the
-	 *  shell can see. What it *reads* is the core: this says "look again", not "here is the answer".
+	 *  shell can see. What it *reads* is the core: this says "look again", not "here is the answer" - but
+	 *  for `inspectable`, whether the selected source is drawn, which the core has no way to know.
+	 * 
+	 *  A window that is not in front only has that noted: the menu is another window's then, and is redrawn
+	 *  for this one when it comes to the front.
 	 */
-	refreshMenu: () => typedError<null, string>(__TAURI_INVOKE("refresh_menu")),
+	refreshMenu: (inspectable: boolean) => typedError<null, string>(__TAURI_INVOKE("refresh_menu", { inspectable })),
 	/**  Everything that has gone wrong this session, oldest first. */
 	diagnostics: () => typedError<Problem[], string>(__TAURI_INVOKE("diagnostics")),
 	/**

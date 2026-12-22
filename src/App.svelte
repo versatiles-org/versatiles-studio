@@ -244,6 +244,7 @@
 			if (selected && tile) void tileDialog.open(selected.id, tile.z, tile.x, tile.y);
 			else status.fail(new Error('Select a source that is drawn on the map to inspect one of its tiles.'));
 		},
+		canInspectTile: () => Boolean(map && workbench.selected && composition.editedBuild),
 		reportProblem: () => void reportProblem('this').catch((error: unknown) => status.fail(error)),
 		openPath: (path) => workbench.openPath(path),
 		accepts: (path) => workbench.accepts(path),

@@ -324,6 +324,7 @@ pub fn run() {
 				AppState {
 					previews: Default::default(),
 					heads: Default::default(),
+					inspectable: Default::default(),
 					diagnostics,
 					log_dir,
 					server: Mutex::new(server),
@@ -418,6 +419,7 @@ pub fn run() {
 					// label would answer from a cache about tiles that are no longer mounted ([Q61]).
 					state.previews.forget(&label);
 					state.heads.forget(&label);
+					state.inspectable.lock().unwrap().remove(&label);
 					let Some(held) = state.projects.close(&label).await else {
 						return;
 					};

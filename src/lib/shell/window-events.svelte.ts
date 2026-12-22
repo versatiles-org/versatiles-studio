@@ -45,6 +45,8 @@ export interface Actions {
 	reloadMap: () => void;
 	/** Opens the tile dialog on the tile under the middle of the map (S14.5). */
 	inspectTile: () => void;
+	/** Whether there is a tile to inspect: a source is selected, and drawn on the map. */
+	canInspectTile: () => boolean;
 	/** Starts a problem report for this session. */
 	reportProblem: () => void;
 	/**
@@ -137,15 +139,16 @@ export const windowEvents = {
 			)
 		);
 
-		// **Keeps the menu's Save items in step with whether there is anything to save.**
+		// **Keeps the menu in step with what there is to save, reload and inspect.**
 		//
 		// A native menu cannot read a `$derived`, so the moment the answer changes has to be *said* -
 		// but not the answer itself, which the core already holds (S7.8). Failing is left to the
 		// problem log rather than the status bar: a menu item that stays enabled is a message someone
 		// gets when they use it, not something to interrupt them with now.
+		const inspectable = $derived(actions.canInspectTile());
 		$effect(() => {
 			void graphs.empty;
-			void refreshMenu();
+			void refreshMenu(inspectable);
 		});
 
 		// **A file double-clicked in Finder or passed on the command line.** It can arrive before this

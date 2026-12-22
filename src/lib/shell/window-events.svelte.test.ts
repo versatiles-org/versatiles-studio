@@ -47,12 +47,12 @@ vi.mock('@tauri-apps/api/window', () => ({
 }));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 
-const refreshed = vi.hoisted(() => ({ count: 0 }));
+const refreshed = vi.hoisted(() => ({ with: [] as boolean[] }));
 vi.mock('../ipc/commands', () => ({
 	FONTS_EVENT: 'studio://fonts',
 	MENU_EVENT: 'studio://menu',
 	OPENED_EVENT: 'studio://opened',
-	refreshMenu: () => void (refreshed.count += 1),
+	refreshMenu: (inspectable: boolean) => void refreshed.with.push(inspectable),
 	takeOpened: () => Promise.resolve(['/tmp/queued.versatiles'])
 }));
 vi.mock('../state/graphs.svelte', () => ({ graphs: { empty: true } }));
@@ -93,6 +93,7 @@ function actions() {
 			showProblems: note('showProblems'),
 			reloadMap: note('reloadMap'),
 			inspectTile: note('inspectTile'),
+			canInspectTile: () => true,
 			reportProblem: note('reportProblem'),
 			openPath: (path: string) => {
 				calls.push(`open:${path}`);
@@ -111,7 +112,7 @@ afterEach(() => {
 	release = null;
 	stops.menu = stops.opened = stops.fonts = stops.drop = 0;
 	title.set.length = 0;
-	refreshed.count = 0;
+	refreshed.with.length = 0;
 	vi.clearAllMocks();
 });
 
@@ -134,6 +135,12 @@ describe('what a window listens for', () => {
 			'reloadMap',
 			'inspectTile'
 		]);
+	});
+
+	it('tells the menu whether there is a tile to inspect', () => {
+		const { spec } = actions();
+		attach({ ...spec, canInspectTile: () => false });
+		expect(refreshed.with).toEqual([false]);
 	});
 
 	/// A payload this build does not know is not an error - the menu is declared in Rust and can name

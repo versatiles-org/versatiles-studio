@@ -42,10 +42,30 @@ pub async fn server_base_url(state: State<'_, AppState>) -> Result<String, Strin
 ///
 /// **Called when what the menu should offer changes** - the first graph appearing, the last one
 /// going - because a menu is not reactive and the moment Save becomes possible is not a moment the
-/// shell can see. What it *reads* is the core: this says "look again", not "here is the answer".
+/// shell can see. What it *reads* is the core: this says "look again", not "here is the answer" - but
+/// for `inspectable`, whether the selected source is drawn, which the core has no way to know.
+///
+/// A window that is not in front only has that noted: the menu is another window's then, and is redrawn
+/// for this one when it comes to the front.
 #[tauri::command]
 #[specta::specta]
-pub async fn refresh_menu(app: AppHandle, window: tauri::Window, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn refresh_menu(
+	app: AppHandle,
+	window: tauri::Window,
+	state: State<'_, AppState>,
+	inspectable: bool,
+) -> Result<(), String> {
+	{
+		let mut windows = state.inspectable.lock().unwrap();
+		if inspectable {
+			windows.insert(window.label().to_string());
+		} else {
+			windows.remove(window.label());
+		}
+	}
+	if !window.is_focused().unwrap_or(true) {
+		return Ok(());
+	}
 	crate::menu::apply(&app, &state, window.label())
 		.await
 		.map_err(|error| format!("{error:#}"))

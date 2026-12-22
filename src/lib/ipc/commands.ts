@@ -176,9 +176,10 @@ export const environment = () => unwrap(commands.environment());
  * Asks the menu to look again at what this window can offer (S7.8).
  *
  * Says "look again", not "here is the answer": what the menu reads is the project in the core, so
- * there is no flag here to fall out of step with it.
+ * there is no flag here to fall out of step with it. But for one, which only this side knows: whether
+ * the selected source is drawn, and so has a tile to inspect.
  */
-export const refreshMenu = () => unwrap(commands.refreshMenu());
+export const refreshMenu = (inspectable: boolean) => unwrap(commands.refreshMenu(inspectable));
 
 // -- jobs ------------------------------------------------------------------------------------
 
