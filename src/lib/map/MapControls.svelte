@@ -90,13 +90,12 @@
 		onReset: () => void;
 	} = $props();
 
-	/** Grouped by what a background is for - see `BACKGROUNDS`. */
+	/** Grouped by what a background is - see `BACKGROUNDS`. */
 	const groups = $derived([
 		{ label: '', items: BACKGROUNDS.filter((b) => b.group === 'off') },
-		{ label: 'Plain', items: BACKGROUNDS.filter((b) => b.group === 'plain') },
-		{ label: 'For data', items: BACKGROUNDS.filter((b) => b.group === 'data') },
-		{ label: 'Full map', items: BACKGROUNDS.filter((b) => b.group === 'context') },
-		{ label: 'Imagery', items: BACKGROUNDS.filter((b) => b.group === 'imagery') }
+		{ label: 'Solid color', items: BACKGROUNDS.filter((b) => b.group === 'plain') },
+		{ label: 'Map', items: BACKGROUNDS.filter((b) => b.group === 'map') },
+		{ label: 'Satellite', items: BACKGROUNDS.filter((b) => b.group === 'imagery') }
 	]);
 
 	const backgroundLabel = $derived(BACKGROUNDS.find((item) => item.id === background)?.label ?? 'No background');

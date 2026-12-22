@@ -265,9 +265,16 @@ describe('the labels switch', () => {
 });
 
 describe('the catalogue', () => {
-	it('offers off, then plain colours, then quiet ones for data, then full maps, then imagery', () => {
+	it('offers off, then solid colours, then maps with the quiet ones first, then imagery', () => {
 		expect(BACKGROUNDS[0].id).toBe('none');
 		const groups = [...new Set(BACKGROUNDS.map((b) => b.group))];
-		expect(groups).toEqual(['off', 'plain', 'data', 'context', 'imagery']);
+		expect(groups).toEqual(['off', 'plain', 'map', 'imagery']);
+		expect(BACKGROUNDS.filter((b) => b.group === 'map').map((b) => b.id)).toEqual([
+			'positrino',
+			'positrino-dark',
+			'muted',
+			'colorful',
+			'colorful-dark'
+		]);
 	});
 });

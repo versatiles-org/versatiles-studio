@@ -66,34 +66,34 @@ type PlainId = 'plain-black' | 'plain-gray' | 'plain-white';
 
 export interface Background {
 	id: BackgroundId;
-	/** What it says in the menu. */
+	/** What it says in the menu, and on the closed control, where its group is not named. */
 	label: string;
-	/** Grouping by purpose, so the quiet ones and the full maps are not shuffled together. */
-	group: 'off' | 'plain' | 'data' | 'context' | 'imagery';
+	/** Grouping by what is drawn: one colour, a map, or imagery. */
+	group: 'off' | 'plain' | 'map' | 'imagery';
 }
 
 /**
- * The choices, grouped by what a background is *for*.
+ * The choices, grouped by what a background *is*.
  *
- * **Quiet ones first.** A background is what data sits on, so the default answer is one that stays
- * out of its way - `positrino`, the library's Positron and Dark Matter, which are what data maps use
- * for exactly that reason. The full maps are for the other question, whether the data lines up with
+ * **Quiet ones first**, among the maps: the order is the advice, since all of them are for data. A
+ * background is what data sits on, so the default answer is one that stays out of its way - `positrino`, the library's Positron and Dark Matter, which are what data maps use
+ * for exactly that reason. The colourful ones are for the other question, whether the data lines up with
  * the streets. A curated eight out of the library's twenty-four palettes: the rest are lookalikes of
  * other maps (`classic`, `googol`, …), near-duplicates (`natural`), nearly white (`protostar`), or busy
  * under data (`toner`'s yellow roads). Adding one is a line here.
  */
 export const BACKGROUNDS: Background[] = [
 	{ id: 'none', label: 'No background', group: 'off' },
-	{ id: 'plain-black', label: 'Black', group: 'plain' },
-	{ id: 'plain-gray', label: 'Gray', group: 'plain' },
 	{ id: 'plain-white', label: 'White', group: 'plain' },
-	{ id: 'positrino', label: 'Light', group: 'data' },
-	{ id: 'positrino-dark', label: 'Dark', group: 'data' },
-	{ id: 'colorful', label: 'Colorful', group: 'context' },
-	{ id: 'muted', label: 'Muted', group: 'context' },
-	{ id: 'colorful-dark', label: 'Colorful dark', group: 'context' },
-	{ id: 'satellite', label: 'Satellite', group: 'imagery' },
-	{ id: 'satellite-plain', label: 'Satellite, imagery only', group: 'imagery' }
+	{ id: 'plain-gray', label: 'Gray', group: 'plain' },
+	{ id: 'plain-black', label: 'Black', group: 'plain' },
+	{ id: 'positrino', label: 'Minimal light', group: 'map' },
+	{ id: 'positrino-dark', label: 'Minimal dark', group: 'map' },
+	{ id: 'muted', label: 'Muted', group: 'map' },
+	{ id: 'colorful', label: 'Colorful', group: 'map' },
+	{ id: 'colorful-dark', label: 'Colorful dark', group: 'map' },
+	{ id: 'satellite', label: 'Satellite with map', group: 'imagery' },
+	{ id: 'satellite-plain', label: 'Satellite only', group: 'imagery' }
 ];
 
 /**
