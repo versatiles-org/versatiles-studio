@@ -77,6 +77,7 @@
 	<!-- The initial content, written once. Svelte does not re-set a textarea's child text on update,
 	     which is exactly the behaviour this needs. -->
 	<textarea
+		data-document
 		bind:this={textarea}
 		oninput={(event) => {
 			text = event.currentTarget.value;

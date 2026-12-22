@@ -246,7 +246,7 @@
 		},
 		canInspectTile: () => Boolean(map && workbench.selected && composition.editedBuild),
 		reportProblem: () => void reportProblem('this').catch((error: unknown) => status.fail(error)),
-		openPath: (path) => workbench.openPath(path),
+		openPath: (path, into) => workbench.openPath(path, into),
 		accepts: (path) => workbench.accepts(path),
 		stepHistory: (back) => void workbench.stepHistory(back),
 		title: () => {

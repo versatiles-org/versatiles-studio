@@ -160,7 +160,7 @@
 
 	// Gives the map back when the row goes: a node closed while its rectangle was on screen would
 	// otherwise leave it there with nothing to edit it.
-	$effect(() => () => bboxField.release(rowId));
+	$effect(() => () => bboxField.drop(rowId));
 
 	/// What the empty box says.
 	///

@@ -329,7 +329,7 @@
 									value={focus ?? 0}
 									onchange={(event) => (focus = Number((event.currentTarget as HTMLSelectElement).value))}
 								>
-									{#each dissection.layers as layer, i (layer.name)}
+									{#each dissection.layers as layer, i (i)}
 										<option value={i}>{layer.name}</option>
 									{/each}
 								</select>
@@ -352,7 +352,7 @@
 										</tr>
 									</thead>
 									<tbody>
-										{#each layerRows as { layer, i } (layer.name)}
+										{#each layerRows as { layer, i } (i)}
 											<tr class:focused={focus === i}>
 												<th scope="row">
 													<button

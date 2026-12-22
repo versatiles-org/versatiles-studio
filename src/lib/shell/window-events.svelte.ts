@@ -56,7 +56,7 @@ export interface Actions {
 	 * project folder over the same way a double-clicked container arrives, and what a path *is* is
 	 * the receiving window's question rather than the sender's (S7.5).
 	 */
-	openPath: (path: string) => Promise<void>;
+	openPath: (path: string, into?: 'current' | 'new') => Promise<void>;
 	/** Whether a dropped file is one this build can read at all. */
 	accepts: (path: string) => boolean;
 	/** Steps the one undo stack across every view (G6). `true` is back. */
@@ -167,7 +167,10 @@ export const windowEvents = {
 		// file it cannot read is a file to ignore rather than one to hand on.
 		$effect(() =>
 			whenDropped((paths) => {
-				for (const path of paths) if (actions.accepts(path)) void actions.openPath(path);
+				void openAll(
+					actions,
+					paths.filter((path) => actions.accepts(path))
+				);
 			})
 		);
 
@@ -176,7 +179,8 @@ export const windowEvents = {
 		// A focused `<input>` or `<select>` keeps its own undo: the user is mid-edit in a parameter
 		// field and has not committed anything yet, so the document has nothing to step back to. The
 		// VPL textarea is deliberately *not* excluded - its text is the document, and letting the
-		// browser undo it locally would leave the two disagreeing until the next keystroke.
+		// browser undo it locally would leave the two disagreeing until the next keystroke. It says so
+		// itself, with `data-document`; every other textarea is a field like an input.
 		//
 		// **⌘S is the menu's**, and it saves the project. Undo stays here on purpose: a menu
 		// accelerator is handled before the webview sees the key, so a ⌘Z item would take the
@@ -184,8 +188,9 @@ export const windowEvents = {
 		$effect(() => {
 			const onKey = (event: KeyboardEvent) => {
 				if (!(event.metaKey || event.ctrlKey)) return;
-				const tag = (event.target as HTMLElement | null)?.tagName;
-				if (event.key.toLowerCase() !== 'z' || tag === 'INPUT' || tag === 'SELECT') return;
+				if (event.key.toLowerCase() !== 'z') return;
+				const target = event.target instanceof Element ? event.target : null;
+				if (target?.matches('input, select, textarea:not([data-document])')) return;
 				event.preventDefault();
 				actions.stepHistory(!event.shiftKey);
 			};
@@ -211,5 +216,13 @@ export const windowEvents = {
  * window holding half of each.
  */
 async function drain(actions: Actions): Promise<void> {
-	for (const path of await takeOpened().catch(() => [])) await actions.openPath(path);
+	await openAll(actions, await takeOpened().catch(() => []));
+}
+
+/**
+ * Opens several paths, one after another. The first goes where one alone would, into the graph on
+ * screen, and the others beside it: there too, each would replace the one before.
+ */
+async function openAll(actions: Actions, paths: string[]): Promise<void> {
+	for (const [index, path] of paths.entries()) await actions.openPath(path, index === 0 ? 'current' : 'new');
 }

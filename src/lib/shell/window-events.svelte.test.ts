@@ -172,6 +172,24 @@ describe('what a window listens for', () => {
 		expect(calls).toContain('fontsChanged');
 	});
 
+	it('opens several dropped files one after another, beside each other', async () => {
+		const opened: string[] = [];
+		const { spec } = actions();
+		attach({
+			...spec,
+			openPath: async (path, into) => {
+				await Promise.resolve();
+				opened.push(`${path} ${into}`);
+			}
+		});
+		await vi.waitFor(() => expect(fire.drop).toBeTypeOf('function'));
+
+		fire.drop!({ payload: { type: 'drop', paths: ['/a/one.versatiles', '/a/two.versatiles'] } });
+		// The queue of the launch case opens its own path beside them.
+		const dropped = () => opened.filter((path) => /one|two/.test(path));
+		await vi.waitFor(() => expect(dropped()).toEqual(['/a/one.versatiles current', '/a/two.versatiles new']));
+	});
+
 	it('opens a dropped file it can read, and ignores one it cannot', async () => {
 		const { calls, spec } = actions();
 		attach(spec);
@@ -237,10 +255,24 @@ describe('the undo shortcut', () => {
 		attach(spec);
 
 		const box = window.document.createElement('textarea');
+		box.dataset.document = '';
 		window.document.body.append(box);
 		key({ target: box });
 
 		expect(calls).toEqual(['undo']);
+		box.remove();
+	});
+
+	// An expression is a field that happens to have several lines, and nothing of it is committed yet.
+	it('leaves any other textarea to its own undo', async () => {
+		const { calls, spec } = actions();
+		attach(spec);
+
+		const box = window.document.createElement('textarea');
+		window.document.body.append(box);
+		key({ target: box });
+
+		expect(calls).toEqual([]);
 		box.remove();
 	});
 
