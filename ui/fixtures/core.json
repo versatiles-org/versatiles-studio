@@ -428,7 +428,7 @@
       "tiles": "raster"
     },
     {
-      "details": "The result is RGBA tiles that are transparent on flat ground and shade slopes by their steepness and the direction they face. They are an ordinary raster source for any map client. Unlike elevation tiles, they can be encoded lossily: with a following `raster_format format=webp quality=70`, a mountain tile at zoom 8 comes out about a quarter smaller than the elevation tile it is computed from, and with `format=avif quality=50` about 60 % smaller. Flat land is the exception: its faint alpha comes out smaller lossless, so for a large area add `lossless_if_smaller=true` to the WebP one, which picks lossy or lossless tile by tile.\n\nThe shading is MapLibre's default `standard` method, including the slope exaggeration it applies below zoom 15 and its correction for latitude, so a tile looks as a live `hillshade` layer would at the same zoom. The colours are given as `RRGGBB`, `RRGGBBAA` or `[r,g,b,a]`, and an alpha below `FF` makes that part of the shading lighter.\n\nWith a `ramp`, each pixel is the colour for its elevation with the shading drawn over it, which gives a coloured relief in one step. The ramp is written as in `dem_colorize`, which lists the ramps it can name, such as `default`, a hypsometric tint, or `alpine`. A ramp with only opaque stops gives RGB tiles, and a JPEG source stays JPEG; one with a translucent stop gives RGBA tiles, and a JPEG source becomes PNG.\n\nThe slopes at a tile's edge are computed with the pixels of the adjacent tiles, so there are no seams. The tiles are read in chunks, several ahead of the ones being shaded, and the edges of every tile are kept for the chunks next to it. Across the antimeridian the neighbour wraps around. Where there is none, at the poles or the edge of the data, the edge pixels are repeated.",
+      "details": "The result is RGBA tiles that are transparent on flat ground and shade slopes by their steepness and the direction they face. They are an ordinary raster source for any map client. Unlike elevation tiles, they can be encoded lossily: with a following `raster_format format=webp quality=70`, a mountain tile at zoom 8 comes out about a quarter smaller than the elevation tile it is computed from, and with `format=avif quality=50` about 60 % smaller. Flat land is the exception: its faint alpha comes out smaller lossless, so for a large area add `lossless_if_smaller=true` to the WebP one, which picks lossy or lossless tile by tile.\n\nThe shading is MapLibre's default `standard` method, including the slope exaggeration it applies below zoom 15 and its correction for latitude, so a tile looks as a live `hillshade` layer would at the same zoom. The colours are given as `RRGGBB`, `RRGGBBAA` or `[r,g,b,a]`, and an alpha below `FF` makes that part of the shading lighter.\n\nWith a `ramp`, each pixel is the colour for its elevation with the shading drawn over it, which gives a coloured relief in one step. The ramp is written as in `dem_colorize`, which lists the ramps it can name, such as `default`, a hypsometric tint, or `alpine`. A ramp with only opaque stops gives RGB tiles, and a JPEG source stays JPEG; one with a translucent stop gives RGBA tiles, and a JPEG source becomes PNG.\n\nThe slopes at a tile's edge are computed with the pixels of the adjacent tiles, so there are no seams. The tiles are read in chunks, several ahead of the ones being shaded, and the edges of every tile are kept for the chunks next to it. Across the antimeridian the neighbour wraps around. Where there is none, at the poles or the edge of the data, the edge pixels are repeated.\n\n`exaggeration` takes a list per zoom level as well as a single number, written as `quality` in `raster_format`, where each `zoom:value` applies from that zoom level upwards. `exaggeration=\"0:0.8,10:0.5\"` shades zoom 0 to 9 more strongly than the zoom levels above. Below the first zoom level of a list, the value is `0.5`.",
       "fields": [
         {
           "accepts": [],
@@ -462,7 +462,7 @@
             "step": 0.05
           },
           "default": "0.5",
-          "doc": "Intensity of the shading, from 0 to 1. Defaults to `0.5`.",
+          "doc": "Intensity of the shading, from 0 to 1, also per zoom level. Defaults to `0.5`.",
           "maxSources": null,
           "name": "exaggeration",
           "required": false,
@@ -2905,7 +2905,7 @@
       "tiles": "raster"
     },
     {
-      "details": "With `invert=true` the pixels inside it become transparent instead, which cuts a hole into the map:\n\n```vpl\nfrom_container filename=\"satellite.versatiles\" | raster_mask geojson=\"city.geojson\" invert=true\n```\n\nThe buffer always grows what stays visible, so inverted, a positive buffer shrinks the hole and a negative one widens it. The blur band stays where it is, its ramp reversed.\n\nThe mask is not reprojected: coordinates outside the WGS84 range are refused, as is a `crs` member naming another projection. A mask written lat,lon is in range and cannot be detected — it masks the wrong part of the world.\n\nOverlapping polygons in the GeoJSON are merged first, so an area covered twice stays inside.",
+      "details": "With `invert=true` the pixels inside it become transparent instead, which cuts a hole into the map:\n\n```vpl\nfrom_container filename=\"satellite.versatiles\" | raster_mask geojson=\"city.geojson\" invert=true\n```\n\nThe buffer always grows what stays visible, so inverted, a positive buffer shrinks the hole and a negative one widens it. The blur band stays where it is, its ramp reversed.\n\nThe mask is not reprojected: coordinates outside the WGS84 range are refused, as is a `crs` member naming another projection. A mask written lat,lon is in range and cannot be detected — it masks the wrong part of the world.\n\nOverlapping polygons in the GeoJSON are merged first, so an area covered twice stays inside.\n\nThe map continues across the 180° meridian, and so does the mask. Polygons cut there, as most global datasets are, are no edge of it where they meet, and a buffer or blur reaches across it.\n\n`buffer` and `blur` are given in `unit`. `meters`, `km` and `miles` are distances on the ground. Web Mercator stretches the map towards the poles, so there such a distance covers more pixels than at the equator: twice as many at 60°. `px` are pixels of the tiles, the same at every latitude and every zoom level. A fade over the 8 pixels inside a coast is the same at every zoom level, too:\n\n```vpl\nfrom_container filename=\"satellite.versatiles\" | raster_mask geojson=\"land.geojson\" buffer=-4 blur=4 unit=px\n```\n\nA distance on the ground looks different at every zoom level: a fade that looks right at one is invisible or far too wide at another. So `buffer` and `blur` take a list per zoom level as well as a single number, written as `quality` in `raster_format`, where each `zoom:value` applies from that zoom level upwards:\n\n```vpl\nfrom_container filename=\"satellite.versatiles\" | raster_mask geojson=\"land.geojson\" buffer=\"0:-2,8:1.5,11:4\" blur=\"0:2,8:1.5,11:4\" unit=km\n```\n\nBelow the first zoom level of a list, the value is `0`. All zoom levels share one copy of the geometry.",
       "fields": [
         {
           "accepts": [
@@ -2936,7 +2936,7 @@
             "step": null
           },
           "default": "0",
-          "doc": "Distance in meters by which to grow the mask, or shrink it when negative. Defaults to `0`.",
+          "doc": "How far to grow the mask, or shrink it if negative, in `unit`, also per zoom level. Defaults to `0`.",
           "maxSources": null,
           "name": "buffer",
           "required": false,
@@ -2955,9 +2955,28 @@
             "step": null
           },
           "default": "0",
-          "doc": "Width in meters of the soft transition at the mask edge. Defaults to `0`.",
+          "doc": "Width of the soft transition at the mask edge, in `unit`, also per zoom level. Defaults to `0`.",
           "maxSources": null,
           "name": "blur",
+          "required": false,
+          "sources": false
+        },
+        {
+          "accepts": [],
+          "branches": false,
+          "control": {
+            "kind": "choice",
+            "options": [
+              "meters",
+              "km",
+              "miles",
+              "px"
+            ]
+          },
+          "default": "meters",
+          "doc": "Unit of `buffer` and `blur`: a distance on the ground, or pixels of the tiles. Defaults to `meters`.",
+          "maxSources": null,
+          "name": "unit",
           "required": false,
           "sources": false
         },
