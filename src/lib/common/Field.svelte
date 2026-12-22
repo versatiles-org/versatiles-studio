@@ -30,13 +30,13 @@
 </script>
 
 {#if as === 'group'}
-	<div class="field" class:trailed={trail} role="group" aria-label={label}>
+	<div class={['field', { trailed: trail }]} role="group" aria-label={label}>
 		<span class="label">{label}</span>
 		<span class="control">{@render children()}</span>
 		{#if trail}<span class="trail">{@render trail()}</span>{/if}
 	</div>
 {:else}
-	<label class="field" class:trailed={trail}>
+	<label class={['field', { trailed: trail }]}>
 		<span class="label">{label}</span>
 		<span class="control">{@render children()}</span>
 		{#if trail}<span class="trail">{@render trail()}</span>{/if}

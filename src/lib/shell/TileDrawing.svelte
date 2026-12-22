@@ -96,9 +96,10 @@
 	{#each features as feature (`${feature.layer}/${feature.index}`)}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<g
-			class="feature {feature.kind}"
-			class:faded={focus !== null && feature.layer !== focus}
-			class:selected={isSelected(feature)}
+			class={[
+				`feature ${feature.kind}`,
+				{ faded: focus !== null && feature.layer !== focus, selected: isSelected(feature) }
+			]}
 			style:--hue={layerColour(feature.layer)}
 			onclick={() => onSelect(feature.layer, feature.index)}
 		>
@@ -110,17 +111,14 @@
 				<path class="fill" d={path(feature.parts)} />
 				{#each feature.parts as part, i (i)}
 					<path
-						class="ring"
-						class:hole={(part.area ?? 0) < 0}
-						class:degenerate={!part.closed || !part.area}
+						class={['ring', { hole: (part.area ?? 0) < 0, degenerate: !part.closed || !part.area }]}
 						d={path([part])}
 						vector-effect="non-scaling-stroke"
 					/>
 				{/each}
 			{:else}
 				<path
-					class="line"
-					class:degenerate={feature.malformed}
+					class={['line', { degenerate: feature.malformed }]}
 					d={path(feature.parts)}
 					vector-effect="non-scaling-stroke"
 				/>

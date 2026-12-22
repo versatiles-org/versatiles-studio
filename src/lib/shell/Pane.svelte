@@ -46,10 +46,10 @@
 	const id = $derived(`pane-${title.toLowerCase().replace(/\s+/g, '-')}`);
 </script>
 
-<section class="section" class:open>
+<section class={['section', { open }]}>
 	<h2>
 		<button type="button" aria-expanded={open} aria-controls={id} onclick={() => onToggle(!open)}>
-			<span class="chevron" class:open aria-hidden="true"><Icon name="chevron" size="1em" /></span>
+			<span class={['chevron', { open }]} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
 			<span class="title section-label">{title}</span>
 			<!-- Its own span, in the ordinary case rather than the label's uppercase: a graph's name is
 			     a name, and `button*=Title` in the e2e helper has to keep matching the heading. -->

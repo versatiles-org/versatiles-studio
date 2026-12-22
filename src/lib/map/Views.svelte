@@ -161,7 +161,7 @@
 	<!-- A star set into the search strip. It still reports as well as opens: filled while the map is on
 	     a saved view, and the tooltip names which - the job the toggle's label did when it was text. -->
 	{#snippet icon()}
-		<span class="star" class:here={here !== null}><Icon name={here ? 'star-filled' : 'star'} /></span>
+		<span class={['star', { here: here !== null }]}><Icon name={here ? 'star-filled' : 'star'} /></span>
 	{/snippet}
 	{#snippet panel(close: () => void)}
 		<div role="group" aria-label="Saved views">
@@ -171,7 +171,7 @@
 
 			<ul>
 				{#each views as view, index (view.name)}
-					<li class:here={view === here}>
+					<li class={{ here: view === here }}>
 						<button
 							type="button"
 							class="go"

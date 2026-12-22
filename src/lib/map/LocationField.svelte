@@ -69,7 +69,7 @@
 	inputmode="decimal"
 	autocomplete="off"
 	spellcheck="false"
-	class:strong
+	class={{ strong }}
 	style:width="{width}ch"
 	aria-label={label}
 	title="{label} - click to change"

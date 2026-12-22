@@ -18,7 +18,7 @@
 		"check:format": "tsx scripts/run.ts check:format",
 		"check:format:web": "prettier --check .",
 		"check:format:rust": "cargo fmt --all --check",
-		"check:types": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p scripts/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p ui/tsconfig.json",
+		"check:types": "svelte-check --fail-on-warnings --tsconfig ./tsconfig.json && tsc --noEmit -p scripts/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p ui/tsconfig.json",
 		"check:lint": "tsx scripts/run.ts check:lint",
 		"check:lint:web": "eslint .",
 		"check:lint:rust": "cargo clippy --workspace --all-targets -- -D warnings",

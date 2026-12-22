@@ -32,8 +32,7 @@
 
 <button
 	type="button"
-	class="ribbon"
-	class:failed
+	class={['ribbon', { failed }]}
 	onclick={() => void open()}
 	title={failed ? `Could not open a browser - ${REPO}` : `Beta - read more at ${REPO}`}
 >

@@ -148,7 +148,7 @@
 			{:else}
 				<ul class="characters" aria-label="Characters">
 					{#each cells as glyph (glyph.id)}
-						{@const name = `${String.fromCodePoint(glyph.id)} ${codeOf(glyph.id)}`}
+						{const name = $derived(`${String.fromCodePoint(glyph.id)} ${codeOf(glyph.id)}`)}
 						<li title={name} aria-label={name}>
 							<GlyphCanvas
 								placed={[{ x: (24 * CELL) / CELL_TEXT / 2 - glyph.advance / 2, line: 0, glyph }]}

@@ -191,7 +191,7 @@
 	}
 </script>
 
-<div class="node" class:faulty={problems.length > 0}>
+<div class={['node', { faulty: problems.length > 0 }]}>
 	<div class="title">
 		<!-- **The switch is what runs, not what is being looked at** ([Q49]). Off, this operation is
 		     not in the pipeline that builds - the pipe runs *through* it rather than stopping at it,
@@ -203,8 +203,7 @@
 		     "painted" in the Layers pane and this means "run" (S10.6). -->
 		<button
 			type="button"
-			class="switch"
-			class:on
+			class={['switch', { on }]}
 			title={on ? `Switch off ${node.name}. The pipeline runs without it.` : `Switch on ${node.name}`}
 			aria-pressed={on}
 			aria-label={on ? `Switch off ${node.name}` : `Switch on ${node.name}`}
@@ -257,7 +256,7 @@
 		<!-- Set parameters. A required one has no ×: you cannot remove what must exist, which is
 			     how that rule is said ([Q33]) - the same way the head node has no ×. -->
 		{#each node.properties as property, index (rowKey(index))}
-			{@const field = fieldOf(meta?.fields ?? [], property.key)}
+			{const field = $derived(fieldOf(meta?.fields ?? [], property.key))}
 			<NodeArgument
 				name={property.key}
 				{field}
@@ -290,7 +289,7 @@
 			     the document until there is something to record: `filename=''` parses and then fails
 			     when the pipeline is built. -->
 		{#if pending}
-			{@const field = fieldOf(meta?.fields ?? [], pending)}
+			{const field = $derived(fieldOf(meta?.fields ?? [], pending))}
 			<NodeArgument
 				name={pending}
 				{field}

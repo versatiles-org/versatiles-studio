@@ -64,7 +64,7 @@
 						{/each}
 					</div>
 				{:else}
-					{@const target = neighbour(at.z, at.x, at.y, dx - 1, dy - 1)}
+					{const target = $derived(neighbour(at.z, at.x, at.y, dx - 1, dy - 1))}
 					<button
 						type="button"
 						class="cell"

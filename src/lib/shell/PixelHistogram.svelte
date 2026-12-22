@@ -110,7 +110,7 @@
 				{#if bars}
 					{#each one.counts as count, step (step)}
 						{#if count > 0}
-							<path class="bar" class:hovered={hovered === step} style:fill={one.colour} d={bar(count, step)} />
+							<path class={['bar', { hovered: hovered === step }]} style:fill={one.colour} d={bar(count, step)} />
 						{/if}
 					{/each}
 				{:else}

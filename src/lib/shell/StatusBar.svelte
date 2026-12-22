@@ -154,7 +154,7 @@
      **The message takes what is left, and everything after it has a place of its own** - the progress,
      the button that answers it, the two ways in - kept whether or not it is there. They used to share
      the row, so a job pushed its own message aside and a count of ten pushed the button beside it. -->
-<div class="strip" class:error={line.error}>
+<div class={['strip', { error: line.error }]}>
 	<!-- `alert` only for an error, so a screen reader hears a failure without hearing every step of
 	     a conversion it is not being asked about. -->
 	<!-- The tooltip carries the whole of a chain the line was cut from, so nothing is only in the
@@ -170,8 +170,7 @@
 	<span class="place progress-place">
 		{#if line.fraction !== undefined || line.cancel !== undefined || line.waiting}
 			<div
-				class="progress"
-				class:indeterminate={line.fraction === undefined}
+				class={['progress', { indeterminate: line.fraction === undefined }]}
 				role="progressbar"
 				aria-valuemin={0}
 				aria-valuemax={1}

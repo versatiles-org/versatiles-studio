@@ -17,8 +17,7 @@
 
 <button
 	type="button"
-	class="help"
-	class:open={pinned}
+	class={['help', { open: pinned }]}
 	aria-label="What is {content.title}?"
 	onmouseenter={(event) => peek(content, event.currentTarget)}
 	onmouseleave={unpeek}

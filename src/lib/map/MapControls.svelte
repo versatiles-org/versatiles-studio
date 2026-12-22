@@ -236,11 +236,10 @@
 						{#each groups as group (group.label)}
 							{#snippet options()}
 								{#each group.items as item (item.id)}
-									{@const swatch = swatchOf(item.id)}
+									{const swatch = $derived(swatchOf(item.id))}
 									<button
 										type="button"
-										class="option"
-										class:chosen={item.id === background}
+										class={['option', { chosen: item.id === background }]}
 										aria-pressed={item.id === background}
 										onclick={() => {
 											onBackground(item.id);
@@ -250,8 +249,7 @@
 										<!-- Land, water and a road: enough to tell the palettes apart at a glance, which
 									     two called "Colorful" and "Muted" would not. -->
 										<span
-											class="swatch"
-											class:none={!swatch}
+											class={['swatch', { none: !swatch }]}
 											style:--land={swatch?.land}
 											style:--water={swatch?.water}
 											style:--road={swatch?.road}
@@ -271,7 +269,7 @@
 					<!-- One switch for every background rather than a labelled and an unlabelled copy of
 					     each: a background's names are what collide with the data's own. Left open on
 					     change, because flipping it is how you compare. -->
-					<label class="labels" class:off={!hasLabels(background)}>
+					<label class={['labels', { off: !hasLabels(background) }]}>
 						<input
 							type="checkbox"
 							checked={backgroundLabels}
@@ -302,8 +300,7 @@
 						     carries the mark and undoes it. -->
 						<button
 							type="button"
-							class="level"
-							class:nudged={gridNudged}
+							class={['level', { nudged: gridNudged }]}
 							onclick={() => onGridLevel(0)}
 							title={gridNudged ? 'Back to the level being requested' : 'The level MapLibre is requesting'}
 						>
@@ -332,8 +329,7 @@
 				{/if}
 				<button
 					type="button"
-					class="map-button"
-					class:on={showGrid}
+					class={['map-button', { on: showGrid }]}
 					aria-pressed={showGrid}
 					onclick={onToggleGrid}
 					aria-label="Tile grid"
@@ -374,8 +370,7 @@
 					{/if}
 					<button
 						type="button"
-						class="map-button"
-						class:on={heat.on}
+						class={['map-button', { on: heat.on }]}
 						aria-pressed={heat.on}
 						onclick={onToggleHeat}
 						aria-label="Heat map"
@@ -414,8 +409,7 @@
 			<!-- Turns with the map, so it is a reading as well as a button: north is where it points. -->
 			<button
 				type="button"
-				class="map-button compass"
-				class:turned
+				class={['map-button compass', { turned }]}
 				disabled={!map}
 				onclick={() => map?.resetNorthPitch()}
 				aria-label="Reset bearing and pitch"
@@ -456,8 +450,7 @@
 			</div>
 			<button
 				type="button"
-				class="copy"
-				class:done={copied === 'yes'}
+				class={['copy', { done: copied === 'yes' }]}
 				aria-label="Copy the map location"
 				aria-describedby="copy-location-note"
 				onclick={() => void copy()}

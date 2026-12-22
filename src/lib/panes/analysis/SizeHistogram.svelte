@@ -155,7 +155,7 @@
 				<text class="axis" x={LEFT - 4} y={baseline} text-anchor="end">0</text>
 
 				{#each list as bar, index (bar.bucket ?? 'empty')}
-					<path class="bar" class:hovered={hovered === index} d={shape(bar, index)} />
+					<path class={['bar', { hovered: hovered === index }]} d={shape(bar, index)} />
 				{/each}
 
 				<line class="grid" x1={LEFT} x2={width - RIGHT} y1={baseline} y2={baseline} />
@@ -168,10 +168,9 @@
 				{/each}
 
 				{#each marks as mark (mark.key)}
-					<line class="mark" class:budget={mark.key === 'budget'} x1={mark.x} x2={mark.x} y1={TOP} y2={baseline} />
+					<line class={['mark', { budget: mark.key === 'budget' }]} x1={mark.x} x2={mark.x} y1={TOP} y2={baseline} />
 					<text
-						class="mark-name"
-						class:budget={mark.key === 'budget'}
+						class={['mark-name', { budget: mark.key === 'budget' }]}
 						x={mark.side === 'end' ? mark.x - 3 : mark.x + 3}
 						y={mark.y}
 						text-anchor={mark.side}

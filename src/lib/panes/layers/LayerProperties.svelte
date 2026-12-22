@@ -186,11 +186,11 @@
 	aria-label="{{ paint: 'Paint', layout: 'Layout', zoom: 'Zoom' }[part]} properties of {id}"
 >
 	{#each rows as row (row.key)}
-		{@const def = defs[row.key]}
+		{const def = $derived(defs[row.key])}
 		<!-- None for a zoom: two digits are typed sooner than picked, and no expression may compute them. -->
-		{@const helper = part === 'zoom' ? null : helperOf(def)}
-		{@const missing = helper?.kind === 'font' ? missingFonts(row.value, faces) : []}
-		<span class="key" class:unknown={!def} title={about(def)}>
+		{const helper = $derived(part === 'zoom' ? null : helperOf(def))}
+		{const missing = $derived(helper?.kind === 'font' ? missingFonts(row.value, faces) : [])}
+		<span class={['key', { unknown: !def }]} title={about(def)}>
 			{row.key}{#if row.from === 'rule'}<span class="follows">
 					{` · follows ${row.follows}`}
 				</span>{/if}{#if missing.length > 0}<span
@@ -202,8 +202,7 @@
 		</span>
 		<input
 			type="text"
-			class="value"
-			class:theme={row.from !== 'own' && drafts[row.key] === undefined}
+			class={['value', { theme: row.from !== 'own' && drafts[row.key] === undefined }]}
 			data-key={row.key}
 			spellcheck="false"
 			aria-label="{row.key} of {id}"
@@ -230,8 +229,7 @@
 		<!-- Always rendered, hidden where there is nothing to undo, as the row's own reset is. -->
 		<button
 			type="button"
-			class="icon back"
-			class:idle={row.from !== 'own'}
+			class={['icon back', { idle: row.from !== 'own' }]}
 			tabindex={row.from === 'own' ? 0 : -1}
 			aria-hidden={row.from !== 'own'}
 			aria-label="Reset {row.key} of {id}"

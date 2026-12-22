@@ -50,11 +50,13 @@
 <!-- The panel and its rows are the kit's (S13); what is this list's own is what a job's row says. -->
 <BarPanel label="Jobs" {onClose} empty={newestFirst.length === 0 ? 'Nothing has run yet.' : null}>
 	{#each newestFirst as job (job.id)}
-		{@const active = job.state.kind === 'queued' || job.state.kind === 'running'}
+		{const active = $derived(job.state.kind === 'queued' || job.state.kind === 'running')}
 		<!-- The log is fetched on open and shown under the row, preformatted. -->
 		<BarRow state={job.state.kind} more={openId === job.id ? lines.join('\n') : null}>
 			<span class="label truncate">{job.label}</span>
-			<span class="detail truncate" class:bad={job.state.kind === 'failed'} title={describe(job)}>{describe(job)}</span>
+			<span class={['detail truncate', { bad: job.state.kind === 'failed' }]} title={describe(job)}>
+				{describe(job)}
+			</span>
 			{#if job.logLines > 0}
 				<button type="button" class="quiet" aria-expanded={openId === job.id} onclick={() => toggle(job)}>
 					{openId === job.id ? 'Hide' : 'Log'} ({job.logLines})

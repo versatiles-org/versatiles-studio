@@ -253,9 +253,7 @@
 				{#each group.items as item (item.value)}
 					<button
 						type="button"
-						class="row truncate"
-						class:active={isActive(item)}
-						class:unavailable={Boolean(item.unavailable)}
+						class={['row truncate', { active: isActive(item), unavailable: Boolean(item.unavailable) }]}
 						data-value={item.value}
 						role="option"
 						aria-selected={isActive(item)}

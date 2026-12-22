@@ -43,8 +43,7 @@
 
 <p
 	{id}
-	class="note {tone}"
-	class:live
+	class={[`note ${tone}`, { live }]}
 	role={tone === 'problem' ? 'alert' : undefined}
 	aria-live={live && tone !== 'problem' ? 'polite' : undefined}
 >

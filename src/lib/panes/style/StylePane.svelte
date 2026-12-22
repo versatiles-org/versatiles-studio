@@ -262,8 +262,7 @@
 	     moves every row beside it, and these sit in a column. -->
 	<button
 		type="button"
-		class="icon clear"
-		class:idle={!changed}
+		class={['icon clear', { idle: !changed }]}
 		tabindex={changed ? 0 : -1}
 		aria-hidden={!changed}
 		aria-label="Reset {what}"
@@ -574,7 +573,7 @@
 				{#if problems && problems.length === 0}
 					<Note tone="aside">The style passes the MapLibre style spec.</Note>
 				{:else if problems}
-					{@const refused = problems.some((problem) => problem.severity === 'error')}
+					{const refused = $derived(problems.some((problem) => problem.severity === 'error'))}
 					<!-- The list scrolls under the verdict, one line of it in sight, and the tooltip has it whole. -->
 					<Note tone="problem">
 						<span title={listed(problems)}>
@@ -609,7 +608,7 @@
 				{#if problems && problems.length > 0}
 					<ul class="problems" aria-label="Style problems">
 						{#each problems.slice(0, SHOWN) as problem, i (i)}
-							<li class:warning={problem.severity === 'warning'}>{problem.message}</li>
+							<li class={{ warning: problem.severity === 'warning' }}>{problem.message}</li>
 						{/each}
 					</ul>
 					{#if problems.length > SHOWN}

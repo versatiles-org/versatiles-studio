@@ -356,14 +356,13 @@
 			{/if}
 		</div>
 
-		<div class="browser" class:with-places={tab === 'local'}>
+		<div class={['browser', { 'with-places': tab === 'local' }]}>
 			{#if tab === 'local'}
 				<nav class="places" aria-label="Places">
 					{#each places as place (place.path)}
 						<button
 							type="button"
-							class="place"
-							class:here={local?.path === place.path}
+							class={['place', { here: local?.path === place.path }]}
 							onclick={() => void goLocal(place.path)}
 						>
 							{place.label}
@@ -382,7 +381,7 @@
 			/>
 		</div>
 	{:else}
-		<div class="sign-in" class:with-servers={servers.length > 0}>
+		<div class={['sign-in', { 'with-servers': servers.length > 0 }]}>
 			{#if servers.length > 0}
 				<section aria-label="Servers used before">
 					<ul class="servers">
@@ -473,7 +472,7 @@
 		</div>
 	{/if}
 
-	<p class="readout status" class:problem={status.problem} role="status" title={status.text}>{status.text}</p>
+	<p class={['readout status', { problem: status.problem }]} role="status" title={status.text}>{status.text}</p>
 
 	{#snippet actions()}
 		<button type="button" class="button" onclick={() => onAnswer(null)}>Cancel</button>

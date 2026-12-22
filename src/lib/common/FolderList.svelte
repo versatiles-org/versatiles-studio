@@ -113,11 +113,10 @@
 	<div class="head" role="group" aria-label="Sort by">
 		<span class="glyph" aria-hidden="true"><Icon name="file" /></span>
 		{#each COLUMNS as { column, label: name, first } (column)}
-			{@const on = sort?.by === column ? sort.direction : null}
+			{const on = $derived(sort?.by === column ? sort.direction : null)}
 			<button
 				type="button"
-				class="column {column}"
-				class:on
+				class={[`column ${column}`, { on }]}
 				aria-pressed={on !== null}
 				title="Sort by {name.toLowerCase()}"
 				onclick={() => (sort = nextSort(sort, column, first))}
@@ -143,8 +142,7 @@
 				type="button"
 				id="entry-{index}"
 				data-index={index}
-				class="row"
-				class:selected={index === at}
+				class={['row', { selected: index === at }]}
 				role="option"
 				aria-selected={index === at}
 				aria-disabled={!usable(entry)}

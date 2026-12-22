@@ -191,11 +191,11 @@
 					/>
 				</div>
 			{:else}
-				{@const key = keyOf(node, `${at}/${index}`)}
-				{@const closed = closedOn(node)}
-				{@const shown = isOpen(node, key)}
-				{@const up = stepOf(node, 1)}
-				{@const down = stepOf(node, -1)}
+				{const key = $derived(keyOf(node, `${at}/${index}`))}
+				{const closed = $derived(closedOn(node))}
+				{const shown = $derived(isOpen(node, key))}
+				{const up = $derived(stepOf(node, 1))}
+				{const down = $derived(stepOf(node, -1))}
 				<div class="row list-row" style="--depth: {depth}">
 					<button
 						type="button"
@@ -204,7 +204,7 @@
 						aria-label={shown ? `Collapse ${node.label}` : `Expand ${node.label}`}
 						onclick={() => (open = { ...open, [key]: !shown })}
 					>
-						<span class="chevron" class:open={shown} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
+						<span class={['chevron', { open: shown }]} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
 					</button>
 					<button
 						type="button"
@@ -222,8 +222,7 @@
 					</button>
 					<button
 						type="button"
-						class="label truncate"
-						class:hidden={closed !== null}
+						class={['label truncate', { hidden: closed !== null }]}
 						title={depth === 0 ? `Edit ${node.source}` : node.path}
 						onclick={() => {
 							const graph = sources[node.source]?.graph;

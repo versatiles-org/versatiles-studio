@@ -66,7 +66,7 @@
 <svelte:window onkeydown={escape} />
 
 {#if opened.spec}
-	{@const spec = opened.spec}
+	{const spec = $derived(opened.spec)}
 	<div
 		class="place"
 		style:--at="{place.top}px"

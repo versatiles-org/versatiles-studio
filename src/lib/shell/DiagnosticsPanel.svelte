@@ -213,7 +213,7 @@
 		>
 			<span class="at">{when(problem)}</span>
 			<span class="origin">{problem.origin}</span>
-			<span class="message truncate" class:bad={problem.level === 'error'} title={problem.message}>
+			<span class={['message truncate', { bad: problem.level === 'error' }]} title={problem.message}>
 				{problem.message}
 			</span>
 			<!-- The repeat count, where a bare list would show five hundred identical rows and push

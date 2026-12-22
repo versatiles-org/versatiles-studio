@@ -71,7 +71,7 @@
 </script>
 
 <div class="editor">
-	<pre bind:this={pre} aria-hidden="true">{#each pieces as piece, i (i)}<span class={piece.kind} class:bad={piece.bad}
+	<pre bind:this={pre} aria-hidden="true">{#each pieces as piece, i (i)}<span class={[piece.kind, { bad: piece.bad }]}
 				>{piece.text}</span
 			>{/each}</pre>
 	<!-- The initial content, written once. Svelte does not re-set a textarea's child text on update,

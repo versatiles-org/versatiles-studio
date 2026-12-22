@@ -225,7 +225,7 @@
 	}
 </script>
 
-<div class="arg" class:tentative>
+<div class={['arg', { tentative }]}>
 	<dt>
 		<span class="k truncate">{name}</span>
 		{#if help}<HelpTrigger content={help} />{/if}
@@ -289,7 +289,7 @@
 			<div class="line" role="presentation" bind:this={line} onpointerdown={pointed}>
 				<input
 					type="text"
-					class:path={isPath || isBbox}
+					class={{ path: isPath || isBbox }}
 					maxlength={isChar ? 1 : undefined}
 					{value}
 					title={value}
@@ -333,8 +333,7 @@
 					     focused, and this fills it in from a drag. -->
 					<button
 						type="button"
-						class="icon"
-						class:on={bboxField.drawing && bboxField.holds(rowId)}
+						class={['icon', { on: bboxField.drawing && bboxField.holds(rowId) }]}
 						aria-pressed={bboxField.drawing && bboxField.holds(rowId)}
 						title={bboxField.drawing && bboxField.holds(rowId) ? 'Drag a rectangle on the map' : 'Draw on the map'}
 						aria-label={`Draw ${name} on the map`}
@@ -484,8 +483,7 @@
 				{#each suggestions as name (name)}
 					<button
 						type="button"
-						class="chip"
-						class:on={chosen.includes(name)}
+						class={['chip', { on: chosen.includes(name) }]}
 						aria-pressed={chosen.includes(name)}
 						onclick={() => toggle(name)}
 					>

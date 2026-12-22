@@ -46,7 +46,7 @@
 	const id = $derived(`group-${title.toLowerCase().replace(/\s+/g, '-')}`);
 </script>
 
-<section class="group" class:fill>
+<section class={['group', { fill }]}>
 	<h3>
 		{#if onToggle}
 			<button
@@ -56,7 +56,7 @@
 				aria-controls={id}
 				onclick={() => onToggle(!shown)}
 			>
-				<span class="chevron" class:open={shown} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
+				<span class={['chevron', { open: shown }]} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
 				<span>{title}</span>
 				{#if !shown && summary}<span class="summary">{summary}</span>{/if}
 			</button>

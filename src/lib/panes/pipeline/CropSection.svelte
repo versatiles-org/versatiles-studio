@@ -185,7 +185,7 @@
 	<div class="toolbar">
 		<button type="button" class="button" onclick={onUseView}>This view</button>
 		<!-- Drawing is a mode the map is in, so the button that put it there stays lit. -->
-		<button type="button" class="button draw" class:on={drawing} aria-pressed={drawing} onclick={onDraw}>
+		<button type="button" class={['button draw', { on: drawing }]} aria-pressed={drawing} onclick={onDraw}>
 			{drawing ? 'Drawing…' : 'Draw on map'}
 		</button>
 		<button

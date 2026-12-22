@@ -445,11 +445,11 @@
 
 <!-- A graph that is off is a chain that is not running, whatever each node's own eye says - the
      same reading as a hidden layer whose filters keep their switches. -->
-<div class="chain" class:off={kind === 'top' && !enabled} bind:this={root}>
+<div class={['chain', { off: kind === 'top' && !enabled }]} bind:this={root}>
 	<!-- **The start of a branch** takes a transform too: it begins from the tiles arriving at its
 	     operation, where a chain that reads has to begin with its read. -->
 	{#if kind === 'branch' && onAddOperationBefore && transforms.length > 0 && placed.length > 0}
-		<div class="rail" class:inactive={!enabled} data-testid="branch-start">
+		<div class={['rail', { inactive: !enabled }]} data-testid="branch-start">
 			<span class="stem" aria-hidden="true"></span>
 			<Picker
 				label="+ operation…"
@@ -461,20 +461,20 @@
 	{/if}
 
 	{#each placed as { node, here, on }, index (index)}
-		{@const field = sourcesOf.get(node.name)}
-		{@const slots = node.sources.length > 0 || field ? slotsOf(node, field, keys[index].ids) : []}
+		{const field = $derived(sourcesOf.get(node.name))}
+		{const slots = $derived(node.sources.length > 0 || field ? slotsOf(node, field, keys[index].ids) : [])}
 		<!-- What its sources end in: what it needs, or, where it takes any, what comes out of it. -->
-		{@const ends = needs.get(node.name) ?? tilesAt[index + 1]}
+		{const ends = $derived(needs.get(node.name) ?? tilesAt[index + 1])}
 
 		{#snippet box()}
 			<div class="slots">
 				{#each slots as slot (slot.key)}
-					{@const key = `${index}:${slot.key}`}
-					{@const shut = folded.has(key)}
-					{@const id = `${uid}-${index}-${slot.index}`}
+					{const key = $derived(`${index}:${slot.key}`)}
+					{const shut = $derived(folded.has(key))}
+					{const id = $derived(`${uid}-${index}-${slot.index}`)}
 					<section class="input" aria-label={slot.name || 'another source'}>
 						{#if slot.source}
-							{@const trouble = problemsIn(slot.source)}
+							{const trouble = $derived(problemsIn(slot.source))}
 							<div class="slot-head">
 								<button
 									type="button"
@@ -483,7 +483,9 @@
 									aria-controls={id}
 									onclick={() => (shut ? folded.delete(key) : folded.add(key))}
 								>
-									<span class="chevron" class:open={!shut} aria-hidden="true"><Icon name="chevron" size="1em" /></span>
+									<span class={['chevron', { open: !shut }]} aria-hidden="true">
+										<Icon name="chevron" size="1em" />
+									</span>
 									<span class="name">{slot.name}</span>
 									{#if shut}
 										<span class="summary">{summaryOf(slot.source)}</span>
@@ -503,8 +505,8 @@
 									{/if}
 								</button>
 								{#if slot.movable && onMoveSource && onRemoveSource}
-									{@const count = node.sources.length}
-									{@const stacks = STACKS.has(node.name)}
+									{const count = $derived(node.sources.length)}
+									{const stacks = $derived(STACKS.has(node.name))}
 									<!-- Always there, off where there is nowhere to go, as in the Layers pane. -->
 									<button
 										type="button"
@@ -581,7 +583,7 @@
 							</div>
 						{:else if !slot.source}
 							<!-- An empty slot says what it does while empty, and is where it is filled. -->
-							<div class="vacant" class:next={slot.fill === 'read'}>
+							<div class={['vacant', { next: slot.fill === 'read' }]}>
 								{#if slot.fill === 'read' && onAddSource && reads.length > 0}
 									<Picker
 										label="+ source…"
@@ -619,7 +621,7 @@
 			</div>
 		{/snippet}
 
-		<div class="row" class:inactive={!on}>
+		<div class={['row', { inactive: !on }]}>
 			<NodeCard
 				{node}
 				path={here}
@@ -642,7 +644,7 @@
 			<!-- **The pipe does not go dark under a switched-off node** ([Q49]), because the tiles
 			     still flow: they skip it. What is dark is the node itself. The whole chain goes dark
 			     with the graph, which is the one case where nothing is flowing at all. -->
-			<div class="rail" class:inactive={!enabled}>
+			<div class={['rail', { inactive: !enabled }]}>
 				<span class="stem" aria-hidden="true"></span>
 				{#if transforms.length > 0}
 					<Picker

@@ -267,7 +267,7 @@
      in the core before it exists in the webview. -->
 {#snippet paneContent(id: string)}
 	{#if isPaneId(id)}
-		{@const Section = PANES[id].component}
+		{const Section = $derived(PANES[id].component)}
 		<Section />
 	{/if}
 {/snippet}
@@ -496,7 +496,7 @@
 {/if}
 
 {#if tileDialog.at}
-	{@const at = tileDialog.at}
+	{const at = $derived(tileDialog.at)}
 	<TileDialog
 		{at}
 		dissection={tileDialog.dissection}

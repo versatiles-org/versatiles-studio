@@ -164,8 +164,7 @@
 				<button
 					type="button"
 					role="menuitem"
-					class="item"
-					class:active={!item.disabled && choosable[active]?.id === item.id}
+					class={['item', { active: !item.disabled && choosable[active]?.id === item.id }]}
 					disabled={item.disabled}
 					onclick={() => choose(item)}
 					onpointerenter={() => {

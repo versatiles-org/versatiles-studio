@@ -26,7 +26,7 @@
 	const failed = $derived(state === 'failed' || state === 'error');
 </script>
 
-<li class:failed>
+<li class={{ failed }}>
 	<div class="row">
 		<span class="dot" data-state={state}></span>
 		{@render children()}

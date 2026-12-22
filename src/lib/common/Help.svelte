@@ -64,7 +64,7 @@
 		     loaded over it would be a page with no way back. Only reachable once pinned, since a peek
 		     closes when the pointer leaves the `?`. -->
 		{#if shown.content.reference}
-			{@const reference = shown.content.reference}
+			{const reference = $derived(shown.content.reference)}
 			<a
 				class="reference"
 				href={reference}

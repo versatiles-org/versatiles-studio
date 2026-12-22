@@ -153,8 +153,7 @@
 	     a feature clicked at the left rail does not push the popup under the pane. The map region
 	     clips as a backstop, and `below` flips it under the point when there is no room above. -->
 	<div
-		class="popup popover"
-		class:below
+		class={['popup popover', { below }]}
 		bind:clientHeight={height}
 		style="left: clamp(10rem, {screen.x}px, calc(100% - 10rem)); top: {screen.y}px"
 	>
@@ -163,7 +162,7 @@
 		</button>
 		<div class="content">
 			{#if address}
-				{@const at = address}
+				{const at = $derived(address)}
 				<article class="tile">
 					<h3>
 						tile {at.z}/{at.x}/{at.y}

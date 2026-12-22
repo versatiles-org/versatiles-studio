@@ -66,8 +66,7 @@
 <button
 	bind:this={swatch}
 	type="button"
-	class="swatch"
-	class:empty={shown === null}
+	class={['swatch', { empty: shown === null }]}
 	style:--colour={colourText(current.hex, current.alpha)}
 	aria-label={label}
 	aria-expanded={open}

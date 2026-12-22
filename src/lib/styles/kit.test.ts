@@ -106,6 +106,9 @@ function loose(path: string): string[] {
 	return found;
 }
 
+/** How a class list starts: `class="a b"`, or `class={['a b', { c: on }]}` where one depends on something. */
+const CLASS = `class=(?:"|\\{\\[')`;
+
 describe('the kit', () => {
 	it('has components to check', () => {
 		expect(users.length).toBeGreaterThan(30);
@@ -114,7 +117,7 @@ describe('the kit', () => {
 	/// A paragraph of secondary text is a `Note` with a tone, not a `<p>` with a class.
 	it('is where every note comes from', () => {
 		const offenders = users.flatMap((path) =>
-			[...markup(read(path)).matchAll(new RegExp(`<p[^>]*class="[^"]*\\b(?:${NOTE_WORDS})\\b`, 'g'))].map(
+			[...markup(read(path)).matchAll(new RegExp(`<p[^>]*${CLASS}[^"']*\\b(?:${NOTE_WORDS})\\b`, 'g'))].map(
 				(m) => `${path}: ${m[0]}`
 			)
 		);
@@ -154,7 +157,7 @@ describe('the kit', () => {
 	/// component's own.
 	it('is where every quiet, glyph, link and add button comes from', () => {
 		const offenders = users.flatMap((path) =>
-			[...markup(read(path)).matchAll(new RegExp(`<button[^>]*class="(?:${BUTTON_WORDS})(?: [^"]*)?"`, 'g'))].map(
+			[...markup(read(path)).matchAll(new RegExp(`<button[^>]*${CLASS}(?:${BUTTON_WORDS})(?: [^"']*)?["']`, 'g'))].map(
 				(m) => `${path}: ${m[0].slice(0, 60)}`
 			)
 		);

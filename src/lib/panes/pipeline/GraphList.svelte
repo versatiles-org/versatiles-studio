@@ -85,7 +85,7 @@
      dimming of a switched-off source (S12.3). -->
 <ul class="graphs">
 	{#each graphs as graph (graph.id)}
-		<li class="list-row" class:current={graph.id === current} class:off={!graph.enabled}>
+		<li class={['list-row', { current: graph.id === current, off: !graph.enabled }]}>
 			<!-- The switch says whether this source is built and drawn; the row highlight says what you
 			     are editing. Different questions, so different marks - and a graph that is switched off
 			     is still one you can edit, which is what makes them independent.
@@ -95,8 +95,7 @@
 			     built source paints - and giving the two one glyph is how they were confused. -->
 			<button
 				type="button"
-				class="switch"
-				class:on={graph.enabled}
+				class={['switch', { on: graph.enabled }]}
 				title={graph.enabled
 					? `Switch off ${graph.name}. It is not built or drawn until switched on again.`
 					: `Switch on ${graph.name}. It is built and drawn.`}

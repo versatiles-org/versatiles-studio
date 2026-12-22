@@ -241,7 +241,7 @@
 		{#if dissection}
 			<p class="sizes">
 				{dissection.format} · {dissection.compression} ·
-				<span class:over={dissection.storedBytes > BUDGET}>{kilobytes(dissection.storedBytes)} stored</span>
+				<span class={{ over: dissection.storedBytes > BUDGET }}>{kilobytes(dissection.storedBytes)} stored</span>
 				· {kilobytes(dissection.rawBytes)} decompressed
 			</p>
 		{/if}
@@ -353,7 +353,7 @@
 									</thead>
 									<tbody>
 										{#each layerRows as { layer, i } (i)}
-											<tr class:focused={focus === i}>
+											<tr class={{ focused: focus === i }}>
 												<th scope="row">
 													<button
 														type="button"
@@ -482,7 +482,7 @@
 									</thead>
 									<tbody>
 										{#each issueRows as issue, i (i)}
-											{@const layer = layerIndex(issue.layer)}
+											{const layer = $derived(layerIndex(issue.layer))}
 											<tr>
 												<th scope="row">{issue.layer}</th>
 												<td>
@@ -506,7 +506,7 @@
 						{#if tab === 'layers'}
 							<div class="detail slot">
 								{#if focus !== null && dissection.layers[focus]}
-									{@const layer = dissection.layers[focus]}
+									{const layer = $derived(dissection.layers[focus])}
 									<dl class="facts" aria-label="Where {layer.name}'s bytes go">
 										<dt>Geometry</dt>
 										<dd>{kilobytes(layer.geometryBytes)}</dd>
@@ -615,7 +615,7 @@
 										<tbody>
 											{#each raster.elevation.histogram as pixels, index (index)}
 												{#if pixels > 0}
-													{@const [low, high] = heightRange(index)}
+													{const [low, high] = $derived(heightRange(index))}
 													<tr><th scope="row">{metres(low)} – {metres(high)}</th><td>{count(pixels)}</td></tr>
 												{/if}
 											{/each}
@@ -646,7 +646,7 @@
 									</thead>
 									<tbody>
 										{#each channelSeries as one (one.name)}
-											{@const figures = summarise(one.counts)}
+											{const figures = $derived(summarise(one.counts))}
 											<tr>
 												<th scope="row">{one.name}</th>
 												<td>{figures.min ?? '-'}</td>

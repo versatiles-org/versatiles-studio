@@ -38,9 +38,7 @@
 </script>
 
 <div
-	class="shell"
-	class:has-left={leftPane}
-	class:has-right={rightPane}
+	class={['shell', { 'has-left': leftPane, 'has-right': rightPane }]}
 	style:--left-width="{leftWidth}px"
 	style:--right-width="{rightWidth}px"
 >

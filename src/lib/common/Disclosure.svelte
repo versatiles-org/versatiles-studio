@@ -39,7 +39,7 @@
 <details class="disclosure" {open}>
 	<summary>
 		<span class="chevron" aria-hidden="true"><Icon name="chevron" size="1em" /></span>
-		<h4 class="item-title truncate" class:mono title={tooltip}>{title}</h4>
+		<h4 class={['item-title truncate', { mono }]} title={tooltip}>{title}</h4>
 	</summary>
 	{@render children()}
 </details>

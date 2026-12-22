@@ -84,13 +84,10 @@
 />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="dropdown" class:open bind:this={root} onkeydown={walk}>
+<div class={['dropdown', { open }]} bind:this={root} onkeydown={walk}>
 	<button
 		type="button"
-		class="toggle"
-		class:on={open}
-		class:square={icon !== undefined}
-		class:bare
+		class={['toggle', { on: open, square: icon !== undefined, bare }]}
 		aria-expanded={open}
 		aria-label={icon ? label : undefined}
 		{title}

@@ -212,9 +212,7 @@
 <Modal title="Expression: {name}" width="48rem" height="48rem" {onClose}>
 	<div class="editor">
 		<pre bind:this={paintLayer} aria-hidden="true">{#each pieces as piece, index (index)}<span
-					class={piece.kind}
-					class:bad={piece.bad}
-					class:missing={piece.missing}>{piece.text}</span
+					class={[piece.kind, { bad: piece.bad, missing: piece.missing }]}>{piece.text}</span
 				>{/each}</pre>
 		<textarea
 			spellcheck="false"
@@ -246,7 +244,7 @@
 		<button type="button" class="button" disabled={checking} onclick={() => void run()}>Check</button>
 		<span class="keys">{changed ? 'Changed since the check' : '⌘/Ctrl + Enter'}</span>
 	</div>
-	<div class="status slot" class:changed role="status" aria-live="polite">
+	<div class={['status slot', { changed }]} role="status" aria-live="polite">
 		{#if draft.trim() === ''}
 			<Note tone="aside">Empty: Use clears the parameter.</Note>
 		{:else if verdict === null}
@@ -285,8 +283,7 @@
 				{#each names as entry (entry.name)}
 					<button
 						type="button"
-						class="chip"
-						class:picked={picked === entry.name}
+						class={['chip', { picked: picked === entry.name }]}
 						data-doc={entry.name}
 						onclick={() => {
 							picked = entry.name;
@@ -346,8 +343,7 @@
 							{#each shownKeys as key (key.key)}
 								<button
 									type="button"
-									class="chip"
-									class:picked={picked === key.key}
+									class={['chip', { picked: picked === key.key }]}
 									title={key.features > 0 ? `${key.features} features` : undefined}
 									onclick={() => {
 										picked = key.key;

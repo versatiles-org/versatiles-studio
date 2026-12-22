@@ -237,7 +237,7 @@
 	<!-- Directly above the button that commits the run, which is the only place it can change a
 		     decision. `aria-live` because the answer arrives while this is open, replacing the button
 		     that asked for it. -->
-	<div class="cost slot" aria-live="polite" class:waiting={running}>
+	<div class={['cost slot', { waiting: running }]} aria-live="polite">
 		{#if failed}
 			<Note tone="problem">{failed}</Note>
 		{:else if asked === null}

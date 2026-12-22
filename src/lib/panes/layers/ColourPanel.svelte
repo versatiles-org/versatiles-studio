@@ -379,8 +379,7 @@
 			{#each [['Classes', false], ['Smooth', true]] as const as [label, value] (label)}
 				<button
 					type="button"
-					class="button"
-					class:on={smooth === value}
+					class={['button', { on: smooth === value }]}
 					aria-pressed={smooth === value}
 					disabled={stuck}
 					onclick={() => {
@@ -396,8 +395,7 @@
 			{#each [['Equal counts', 'counts'], ['Equal steps', 'steps']] as const as [label, value] (value)}
 				<button
 					type="button"
-					class="button"
-					class:on={spacing === value}
+					class={['button', { on: spacing === value }]}
 					aria-pressed={spacing === value}
 					disabled={unread}
 					title={value === 'counts' ? 'As many features in each' : 'As much of the range in each'}
@@ -413,8 +411,7 @@
 			     in classes and smooth, say. -->
 			<button
 				type="button"
-				class="button"
-				class:on={spacing === 'hand'}
+				class={['button', { on: spacing === 'hand' }]}
 				aria-pressed={spacing === 'hand'}
 				disabled={stops.length < 2}
 				title="Keep these numbers, and change them below"
@@ -474,7 +471,7 @@
 		</div>
 		<ol class="rest">
 			{#each stops as stop, index (index)}
-				{@const lowest = index === 0 && !smooth}
+				{const lowest = $derived(index === 0 && !smooth)}
 				<li>
 					<input
 						type="color"

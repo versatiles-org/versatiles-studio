@@ -31,8 +31,7 @@
 
 <input
 	type="color"
-	class="swatch"
-	class:empty={swatch === null}
+	class={['swatch', { empty: swatch === null }]}
 	value={swatch ?? ''}
 	aria-label={label}
 	title={swatch === null ? `${label} - not set` : label}

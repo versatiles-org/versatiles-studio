@@ -269,7 +269,7 @@
 					id="{listId}-{index}"
 					role="option"
 					aria-selected={index === highlighted}
-					class:highlighted={index === highlighted}
+					class={{ highlighted: index === highlighted }}
 					onclick={() => choose(candidate)}
 					onkeydown={() => {}}
 					onmouseenter={() => (highlighted = index)}

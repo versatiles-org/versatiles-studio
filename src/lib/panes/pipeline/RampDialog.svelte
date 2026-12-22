@@ -190,7 +190,7 @@
 			{/snippet}
 			<div class="stops">
 				{#each stops as stop, index (index)}
-					{@const at = withUnit(stop.value, shown)}
+					{const at = $derived(withUnit(stop.value, shown))}
 					<div class="stop">
 						<input
 							type="number"

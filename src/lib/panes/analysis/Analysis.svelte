@@ -198,7 +198,7 @@
 									<td>{megabytes(level.bytes)}</td>
 									<td>{kilobytes(level.tiles === 0 ? 0 : level.bytes / level.tiles)}</td>
 									<!-- Marked rather than coloured whole: the row is fine, one tile in it is not. -->
-									<td class:over={level.max > BUDGET} title={level.max > BUDGET ? 'over 500 kB' : undefined}>
+									<td class={{ over: level.max > BUDGET }} title={level.max > BUDGET ? 'over 500 kB' : undefined}>
 										{kilobytes(level.max)}
 									</td>
 								</tr>
@@ -238,7 +238,7 @@
 										{tile.z}/{tile.x}/{tile.y}
 									</button>
 								</th>
-								<td class:over={tile.bytes > BUDGET}>{kilobytes(tile.bytes)}</td>
+								<td class={{ over: tile.bytes > BUDGET }}>{kilobytes(tile.bytes)}</td>
 								<td>
 									<button
 										type="button"

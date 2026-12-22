@@ -139,7 +139,7 @@
 	}
 </script>
 
-<div class="layer list-row" class:hidden={!visible}>
+<div class={['layer list-row', { hidden: !visible }]}>
 	<button
 		type="button"
 		class="icon eye"
@@ -179,15 +179,13 @@
 
 	<button
 		type="button"
-		class="icon funnel"
-		class:set={isOverridden(override)}
-		class:open={editing}
+		class={['icon funnel', { set: isOverridden(override), open: editing }]}
 		title="Edit this layer: which features it draws, at which zooms, and how"
 		aria-expanded={editing}
 		aria-label="Filter for {id}"
 		onclick={toggleFilter}
 	>
-		<span class="chevron" class:open={editing}><Icon name="chevron" size="1em" /></span>
+		<span class={['chevron', { open: editing }]}><Icon name="chevron" size="1em" /></span>
 	</button>
 
 	<!-- Always rendered, hidden when there is nothing to undo, as the sliders' are: it took its room from
@@ -195,8 +193,7 @@
 	     kept in every row. -->
 	<button
 		type="button"
-		class="icon undo"
-		class:idle={!touched}
+		class={['icon undo', { idle: !touched }]}
 		tabindex={touched ? 0 : -1}
 		aria-hidden={!touched}
 		aria-label="Reset {id}"
