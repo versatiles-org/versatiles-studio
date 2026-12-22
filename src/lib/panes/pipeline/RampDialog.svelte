@@ -267,6 +267,8 @@
 
 	.work {
 		flex: 1 1 0;
+		/* Room for the scrollbar with or without one, or a longer ramp moves every row's ×. */
+		scrollbar-gutter: stable;
 	}
 
 	/* Folded away by default: most opens adjust a ramp rather than build one. */

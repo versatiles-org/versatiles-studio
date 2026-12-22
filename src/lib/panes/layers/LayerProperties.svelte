@@ -323,7 +323,9 @@
 		visibility: hidden;
 	}
 
+	/* No wider than its row: its own width is that of the longest property there is. */
 	.more select {
+		max-width: 100%;
 		padding: 0 var(--space-1);
 		font-size: var(--text-xs);
 	}
