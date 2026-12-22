@@ -36,7 +36,7 @@ use std::sync::{
 	Arc, Mutex,
 	atomic::{AtomicBool, Ordering},
 };
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Identifies a job for the lifetime of the process.
 // `u32` rather than `u64`: a counter of jobs in one session, and it crosses to the webview,
@@ -372,84 +372,115 @@ struct Entry {
 	/// Present while running, so cancelling can drop the work at its next await point rather than
 	/// waiting for it to notice.
 	task: Option<tokio::task::JoinHandle<()>>,
-	/// Where the current measurement series started. See [`Anchor`].
+	/// What the current measurement series has counted lately. See [`Series`].
 	///
 	/// Kept out of [`Job`] because it is bookkeeping rather than something to show, and an `Instant`
 	/// does not cross a serialisation boundary anyway.
-	anchor: Option<Anchor>,
+	series: Option<Series>,
 }
 
-/// The origin a rate is averaged from: when the series was first seen counting, and at what count.
+/// The time a speed is measured over, as versatiles-rs' own progress bar does since 5.20.
+///
+/// Long enough to even out bursts of tiles, and short enough to show within minutes that an export
+/// of many hours has slowed down.
+const SPEED_WINDOW: Duration = Duration::from_secs(5 * 60);
+
+/// The least time between two samples, so a window holds about 60 of them.
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(5);
+
+/// The counts a rate is averaged from.
 ///
 /// **`total` is part of it, because a job is not one count.** An export reports several in
 /// succession - a tar is scanned by byte, then its tiles are written by tile - and each is a fresh
 /// series with its own units, its own denominator and a position that starts again at zero. They
 /// arrive here as one undifferentiated stream of `(done, total)`, so the denominator is what tells
 /// one from the next.
-#[derive(Clone, Copy)]
-struct Anchor {
-	since: Instant,
-	from: u64,
-	/// What the series was counting towards when it was anchored.
+struct Series {
+	/// What the series counts towards.
 	total: u64,
+	latest: u64,
+	/// When which count was reached, oldest first and never empty. The first is where the average
+	/// starts: the first count of the series, or the last one before the window.
+	samples: VecDeque<(Instant, u64)>,
+}
+
+impl Series {
+	fn new(now: Instant, done: u64, total: u64) -> Self {
+		Self {
+			total,
+			latest: done,
+			samples: VecDeque::from([(now, done)]),
+		}
+	}
+
+	/// Notes a count, and answers with units per second, or `None` until there is something to say.
+	fn record(&mut self, now: Instant, done: u64) -> Option<f64> {
+		self.latest = done;
+		if self
+			.samples
+			.back()
+			.is_none_or(|last| now.saturating_duration_since(last.0) >= SAMPLE_INTERVAL)
+		{
+			self.samples.push_back((now, done));
+		}
+		while self
+			.samples
+			.get(1)
+			.is_some_and(|second| now.saturating_duration_since(second.0) >= SPEED_WINDOW)
+		{
+			self.samples.pop_front();
+		}
+
+		let &(since, from) = self.samples.front()?;
+		let elapsed = now.saturating_duration_since(since).as_secs_f64();
+		let moved = done.saturating_sub(from);
+		#[allow(clippy::cast_precision_loss)]
+		(elapsed > 0.0 && moved > 0).then(|| moved as f64 / elapsed)
+	}
 }
 
 impl Entry {
 	/// Works out how fast the job is going and how long is left, from the counts it has reported.
 	///
-	/// **Averaged from a fixed anchor**, not from the previous sample. A rate taken between two
-	/// consecutive updates swings with every slow tile and every fast one, and an ETA computed from
-	/// it alternates between two minutes and forty - which is less useful than saying nothing. The
-	/// anchor is the *first* counted update rather than the moment of submission, so time spent
-	/// opening sources before a single tile moved is not averaged in as slow work.
+	/// **Averaged over the last minutes** ([`SPEED_WINDOW`]), neither from the previous sample nor from
+	/// the start. A rate taken between two consecutive updates swings with every slow tile and every
+	/// fast one, and an ETA computed from it alternates between two minutes and forty. One since the
+	/// start hides a slowdown: hours into an export it still promises the end at the speed of its first
+	/// hour. The average begins at the first *counted* update rather than at the submission, so time
+	/// spent opening sources before a single tile moved is not averaged in as slow work.
 	///
-	/// **And re-anchored when the series changes**, which is the whole reason [`Anchor`] carries a
-	/// total. One anchor for the life of the job assumed one monotonic count, and an export is not
-	/// that: scanning a 284 MB tar anchors at 31 672 832 *bytes*, and the tile writing that follows
-	/// reports 442 of 5 239 *tiles*. `442 - 31_672_832` saturates to zero, "nothing moved" returned
-	/// early leaving the previous numbers in place, and because the tile count can never climb past
-	/// the byte count it did so for the rest of the export - a status bar showing a 3.9 GB/s rate and
-	/// "a few seconds left" beside a progress bar that was visibly still moving. The fraction came
-	/// straight off the event and kept updating, which is what made it look like a rendering fault
-	/// rather than a stale average.
+	/// **And started again when the series changes**, which is the whole reason [`Series`] carries a
+	/// total. One start for the life of the job assumed one monotonic count, and an export is not
+	/// that: scanning a 284 MB tar starts at 31 672 832 *bytes*, and the tile writing that follows
+	/// reports 442 of 5 239 *tiles*. Measured from the bytes, nothing ever moved again, and the status
+	/// bar showed 3.9 GB/s and "a few seconds left" beside a progress bar that was visibly still
+	/// moving.
 	///
 	/// A new series says nothing until it has two points of its own. Carrying the old rate across
 	/// would be reporting one thing's speed as another's, which is exactly what went wrong.
 	///
-	/// Silent until there is something to say: no anchor yet, no time elapsed, or nothing done
-	/// since the anchor all leave the rate `None` rather than reporting zero or infinity.
+	/// Silent until there is something to say: no time elapsed, or nothing done within the window,
+	/// leave the rate `None` rather than reporting zero or infinity.
 	fn rate_and_eta(&mut self, now: Instant) {
+		self.job.rate = None;
+		self.job.eta_seconds = None;
 		let (Some(done), Some(total)) = (self.job.done, self.job.total) else {
-			self.job.rate = None;
-			self.job.eta_seconds = None;
 			return;
 		};
 
-		// A different denominator, or a count that has gone backwards: either way this is not the
-		// series the anchor belongs to, so the average starts again rather than spanning both.
-		let anchor = match self.anchor {
-			Some(anchor) if anchor.total == total && done >= anchor.from => anchor,
+		// A different denominator, or a count that has gone backwards: either way this is another
+		// series, so the average starts again rather than spanning both.
+		let series = match &mut self.series {
+			Some(series) if series.total == total && done >= series.latest => series,
 			_ => {
-				self.anchor = Some(Anchor {
-					since: now,
-					from: done,
-					total,
-				});
-				self.job.rate = None;
-				self.job.eta_seconds = None;
+				self.series = Some(Series::new(now, done, total));
 				return;
 			}
 		};
 
-		let elapsed = now.duration_since(anchor.since).as_secs_f64();
-		let moved = done - anchor.from;
-
-		if elapsed <= 0.0 || moved == 0 {
+		let Some(rate) = series.record(now, done) else {
 			return;
-		}
-
-		#[allow(clippy::cast_precision_loss)]
-		let rate = moved as f64 / elapsed;
+		};
 		self.job.rate = Some(rate);
 		#[allow(clippy::cast_precision_loss)]
 		let remaining = total.saturating_sub(done) as f64;
@@ -560,7 +591,7 @@ impl Jobs {
 				log: VecDeque::new(),
 				cancel: CancelToken::new(),
 				task: None,
-				anchor: None,
+				series: None,
 			});
 			let start_now = if waiting {
 				registry.pending.push_back((id, work));
@@ -782,7 +813,7 @@ impl Jobs {
 					entry.job.message.clone_from(message);
 					entry.rate_and_eta(Instant::now());
 					// Out again on the same event. The listener is not expected to keep a history of
-					// its own - and the one that tried would have to keep the runner's anchor rule
+					// its own - and the one that tried would have to keep the runner's rule
 					// with it, which is the whole reason that rule lives in one place.
 					*rate = entry.job.rate;
 					*eta_seconds = entry.job.eta_seconds;
@@ -995,10 +1026,53 @@ mod tests {
 			log: VecDeque::new(),
 			cancel: CancelToken::new(),
 			task: None,
-			anchor: None,
+			series: None,
 		};
 		entry.rate_and_eta(Instant::now());
 		entry
+	}
+
+	/// When the first count of the entry's series came in.
+	fn started(entry: &Entry) -> Instant {
+		entry.series.as_ref().expect("a count starts a series").samples[0].0
+	}
+
+	/// **What an average since the start hid**: an hour at 400 a second, then 1 a second. Five minutes
+	/// into the slow part, the speed is the slow one, and so is the time left.
+	#[test]
+	fn a_slowdown_shows_within_minutes() {
+		let mut entry = counting(0, 2_000_000);
+		let start = started(&entry);
+		for second in 1..=3600 {
+			entry.job.done = Some(400 * second);
+			entry.rate_and_eta(start + Duration::from_secs(second));
+		}
+		assert!((entry.job.rate.unwrap() - 400.0).abs() < 0.001);
+
+		for second in 1..=310 {
+			entry.job.done = Some(1_440_000 + second);
+			entry.rate_and_eta(start + Duration::from_secs(3600 + second));
+		}
+		assert!((entry.job.rate.unwrap() - 1.0).abs() < 0.001, "{:?}", entry.job.rate);
+		assert!((entry.job.eta_seconds.unwrap() - 559_690.0).abs() < 1.0);
+		assert!(
+			entry.series.unwrap().samples.len() < 70,
+			"and it keeps no more than it needs"
+		);
+	}
+
+	/// A burst or a pause does not swing it, which is why it is not the last two counts.
+	#[test]
+	fn one_slow_second_hardly_changes_the_speed() {
+		let mut entry = counting(0, 1_000_000);
+		let start = started(&entry);
+		for second in 1..=200 {
+			entry.job.done = Some(100 * second);
+			entry.rate_and_eta(start + Duration::from_secs(second));
+		}
+		entry.job.done = Some(20_001);
+		entry.rate_and_eta(start + Duration::from_secs(201));
+		assert!(entry.job.rate.unwrap() > 99.0, "{:?}", entry.job.rate);
 	}
 
 	#[test]
@@ -1011,7 +1085,7 @@ mod tests {
 	#[test]
 	fn the_speed_is_measured_from_the_first_count_it_saw() {
 		let mut entry = counting(100, 1100);
-		let start = entry.anchor.expect("the first update anchors the average").since;
+		let start = started(&entry);
 
 		// Two seconds later, 300 units further on: 150 per second, 800 left, so about 5.3 seconds.
 		entry.job.done = Some(400);
@@ -1023,12 +1097,12 @@ mod tests {
 		assert!((eta - 700.0 / 150.0).abs() < 0.001, "{eta}");
 	}
 
-	/// The anchor is the first *count*, not the submission: a job that spent a minute opening
+	/// The average starts at the first *count*, not the submission: a job that spent a minute opening
 	/// sources before writing a tile is not writing tiles at one a minute.
 	#[test]
 	fn time_before_the_first_count_is_not_averaged_in() {
 		let mut entry = counting(0, 100);
-		let start = entry.anchor.expect("anchored").since;
+		let start = started(&entry);
 
 		entry.job.done = Some(50);
 		entry.rate_and_eta(start + Duration::from_secs(1));
@@ -1039,7 +1113,7 @@ mod tests {
 	#[test]
 	fn a_job_that_has_not_moved_reports_no_speed_rather_than_zero() {
 		let mut entry = counting(10, 100);
-		let start = entry.anchor.expect("anchored").since;
+		let start = started(&entry);
 
 		entry.rate_and_eta(start + Duration::from_secs(5));
 
@@ -1050,17 +1124,17 @@ mod tests {
 	/// **The bug this file had**, replayed from the console log that found it.
 	///
 	/// An export of a `.tar` reports two counts in succession, and they are not the same count: the
-	/// tar is scanned by byte, then the tiles are written by tile. One anchor for the whole job
+	/// tar is scanned by byte, then the tiles are written by tile. One start for the whole job
 	/// carried the byte rate into the tile phase, where `442 - 31_672_832` saturated to zero, "nothing
 	/// moved" returned early, and the stale rate stood for the rest of the export - 3.9 GB/s and
 	/// "a few seconds left" next to a bar that was plainly still filling.
 	///
-	/// The numbers are the real ones from that log, so this fails against the old anchor.
+	/// The numbers are the real ones from that log, so this fails against the old average.
 	#[test]
 	fn a_second_count_does_not_inherit_the_first_ones_speed() {
-		// Scanning the tar: 284 MB, anchored partway through as the first counted update.
+		// Scanning the tar: 284 MB, started partway through as the first counted update.
 		let mut entry = counting(31_672_832, 284_364_800);
-		let start = entry.anchor.expect("anchored").since;
+		let start = started(&entry);
 
 		entry.job.done = Some(284_364_800);
 		entry.rate_and_eta(start + Duration::from_millis(50));
@@ -1099,7 +1173,7 @@ mod tests {
 	#[test]
 	fn a_count_that_starts_again_restarts_the_average() {
 		let mut entry = counting(400, 1_000);
-		let start = entry.anchor.expect("anchored").since;
+		let start = started(&entry);
 
 		entry.job.done = Some(800);
 		entry.rate_and_eta(start + Duration::from_secs(2));
@@ -1196,7 +1270,7 @@ mod tests {
 
 		let id = jobs.submit("writing", Lane::Queued, WINDOW, |handle| async move {
 			handle.counted(0, 100, "processing tiles");
-			// Far enough apart that the anchor has elapsed time to divide by.
+			// Far enough apart that the average has elapsed time to divide by.
 			tokio::time::sleep(Duration::from_millis(20)).await;
 			handle.counted(50, 100, "processing tiles");
 			Ok(())
