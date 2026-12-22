@@ -102,8 +102,12 @@ export async function openProject(source = FIXTURE): Promise<void> {
  *
  * The limit is honest: this cannot tell that a control is reachable or enabled. Assert that
  * separately, which is why the stories check the select is displayed before using it.
+ *
+ * **It waits for the select**, which may be the answer to the last one: the themes appear once the
+ * core has recorded what the tiles are read as, and on a slow runner that is not yet.
  */
 export async function choose(select: ChainablePromiseElement, value: string): Promise<void> {
+	await select.waitForExist({ timeout: 10_000, timeoutMsg: `no select to choose ${value} in` });
 	await browser.execute(
 		(element: HTMLElement, next: string) => {
 			(element as HTMLSelectElement).value = next;
