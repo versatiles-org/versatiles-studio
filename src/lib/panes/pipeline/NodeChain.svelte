@@ -13,7 +13,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Icon from '../../common/Icon.svelte';
 	import NodeCard from './NodeCard.svelte';
-	import { carryIds, type SourceIds } from './source-ids';
+	import { carryNodes, type NodeIds } from './source-ids';
 	import NodeChain from './NodeChain.svelte';
 	import Picker from '../../common/Picker.svelte';
 
@@ -218,9 +218,12 @@
 	/// every source, so there is no top to speak of.
 	const STACKS = new Set(['from_stacked', 'from_stacked_raster']);
 
-	/// The sources' own keys, by the node's index, carried over from one document to the next.
-	let carried: (SourceIds | undefined)[] = [];
-	const keys = $derived((carried = pipeline.nodes.map((node, index) => carryIds(carried[index], node))));
+	/// The nodes' own keys and their sources', carried over from one document to the next.
+	let carried: NodeIds | undefined;
+	const keys = $derived.by(() => {
+		carried = carryNodes(carried, pipeline);
+		return carried;
+	});
 
 	/**
 	 * The slots a node is drawn with.
@@ -460,16 +463,18 @@
 		</div>
 	{/if}
 
-	{#each placed as { node, here, on }, index (index)}
+	{#each placed as { node, here, on }, index (keys.ids[index])}
 		{const field = $derived(sourcesOf.get(node.name))}
-		{const slots = $derived(node.sources.length > 0 || field ? slotsOf(node, field, keys[index].ids) : [])}
+		{const slots = $derived(
+			node.sources.length > 0 || field ? slotsOf(node, field, keys.sources.get(keys.ids[index])?.ids ?? []) : []
+		)}
 		<!-- What its sources end in: what it needs, or, where it takes any, what comes out of it. -->
 		{const ends = $derived(needs.get(node.name) ?? tilesAt[index + 1])}
 
 		{#snippet box()}
 			<div class="slots">
 				{#each slots as slot (slot.key)}
-					{const key = $derived(`${index}:${slot.key}`)}
+					{const key = $derived(`${keys.ids[index]}:${slot.key}`)}
 					{const shut = $derived(folded.has(key))}
 					{const id = $derived(`${uid}-${index}-${slot.index}`)}
 					<section class="input" aria-label={slot.name || 'another source'}>

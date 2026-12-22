@@ -275,32 +275,35 @@
 		{:else if !pipeline || pipeline.pipeline.nodes.length === 0}
 			<Note tone="empty">No source selected.</Note>
 		{:else}
-			<NodeChain
-				pipeline={pipeline.pipeline}
-				disabled={current?.disabled ?? []}
-				enabled={current?.enabled ?? true}
-				{operations}
-				{properties}
-				{fits}
-				{branchFits}
-				{tiles}
-				{suggestions}
-				{problems}
-				onToggle={nodeActions.setEnabled}
-				onCommit={nodeActions.commitValue}
-				onRemove={nodeActions.removeProperty}
-				onSet={(span, key, values) => nodeActions.setProperty(span, key, values)}
-				onRemoveNode={nodeActions.remove}
-				onAddOperation={nodeActions.addOperation}
-				onAddOperationBefore={nodeActions.addOperationBefore}
-				onAddSource={nodeActions.addSource}
-				onMoveSource={nodeActions.moveSource}
-				onRemoveSource={nodeActions.removeSource}
-				onCombine={nodeActions.combine}
-				onKeepSource={nodeActions.keepSource}
-				{others}
-				onInsertPipeline={nodeActions.insertPipeline}
-			/>
+			<!-- Another graph's nodes are other nodes, so what a card holds half done stays behind. -->
+			{#key pipeline.graph}
+				<NodeChain
+					pipeline={pipeline.pipeline}
+					disabled={current?.disabled ?? []}
+					enabled={current?.enabled ?? true}
+					{operations}
+					{properties}
+					{fits}
+					{branchFits}
+					{tiles}
+					{suggestions}
+					{problems}
+					onToggle={nodeActions.setEnabled}
+					onCommit={nodeActions.commitValue}
+					onRemove={nodeActions.removeProperty}
+					onSet={(span, key, values) => nodeActions.setProperty(span, key, values)}
+					onRemoveNode={nodeActions.remove}
+					onAddOperation={nodeActions.addOperation}
+					onAddOperationBefore={nodeActions.addOperationBefore}
+					onAddSource={nodeActions.addSource}
+					onMoveSource={nodeActions.moveSource}
+					onRemoveSource={nodeActions.removeSource}
+					onCombine={nodeActions.combine}
+					onKeepSource={nodeActions.keepSource}
+					{others}
+					onInsertPipeline={nodeActions.insertPipeline}
+				/>
+			{/key}
 		{/if}
 	</div>
 

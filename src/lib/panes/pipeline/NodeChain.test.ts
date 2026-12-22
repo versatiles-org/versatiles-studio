@@ -695,3 +695,25 @@ describe('what fits where the tiles change', () => {
 		expect(await refused()).toEqual([ELEVATION, ELEVATION]);
 	});
 });
+
+describe('a source that is folded', () => {
+	it('stays folded when an operation is added before its node, or taken out again', async () => {
+		const branch = node('from_stacked', [pipeline([node('from_debug')]), pipeline([node('from_color')])]);
+		const props = { disabled: [], enabled: true, onToggle: noop, onCommit: noop, onRemove: noop, onSet: noop };
+		const { rerender } = render(NodeChain, {
+			pipeline: pipeline([node('filter'), branch]),
+			...props,
+			onRemoveNode: noop,
+			onAddOperation: noop
+		});
+		const folds = () =>
+			screen.getAllByRole('button', { expanded: false }).filter((button) => button.querySelector('.chevron')).length;
+		const [first] = screen.getAllByRole('button', { expanded: true });
+		await fireEvent.click(first);
+		const folded = folds();
+		await rerender({ pipeline: pipeline([node('filter'), node('raster_flatten'), branch]) });
+		expect(folds()).toBe(folded);
+		await rerender({ pipeline: pipeline([branch]) });
+		expect(folds()).toBe(folded);
+	});
+});

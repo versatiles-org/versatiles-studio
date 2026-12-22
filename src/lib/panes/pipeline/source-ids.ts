@@ -25,8 +25,25 @@ const contentOf = (chain: VplPipeline): string =>
 	JSON.stringify(chain.nodes, (key, value) => (/span$/i.test(key) ? undefined : value));
 
 /** Keys for `node`'s sources, kept from `before` where the source was there before. */
-export function carryIds(before: SourceIds | undefined, node: VplNode): SourceIds {
-	const contents = node.sources.map(contentOf);
+export const carryIds = (before: SourceIds | undefined, node: VplNode): SourceIds =>
+	carry(before, node.sources.map(contentOf));
+
+/** The nodes of a chain: a key for each, and the keys of its sources under it. */
+export interface NodeIds extends SourceIds {
+	sources: Map<number, SourceIds>;
+}
+
+/** Keys for the nodes of `chain`, so an operation added before one leaves it what it was. */
+export function carryNodes(before: NodeIds | undefined, chain: VplPipeline): NodeIds {
+	const nodes = carry(
+		before,
+		chain.nodes.map((node) => contentOf({ ...chain, nodes: [node] }))
+	);
+	const sources = nodes.ids.map((id, index) => [id, carryIds(before?.sources.get(id), chain.nodes[index])] as const);
+	return { ...nodes, sources: new Map(sources) };
+}
+
+function carry(before: SourceIds | undefined, contents: string[]): SourceIds {
 	const left = new Map((before?.ids ?? []).map((id, index) => [index, id]));
 	const ids: (number | undefined)[] = contents.map(() => undefined);
 	const take = (index: number, from: number) => {

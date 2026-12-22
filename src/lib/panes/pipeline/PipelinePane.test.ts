@@ -155,3 +155,21 @@ describe('a draft that belongs to another document', () => {
 		expect(screen.queryByLabelText('1 problems')).toBeNull();
 	});
 });
+
+// The nodes of another graph sat in the first one's cards, so its folds and half-added parameters came along.
+it('does not carry a fold over to the graph selected next', async () => {
+	const chain = (...nodes: VplNode[]): VplPipeline => ({ nodes, span: { start: 0, end: 1 } });
+	const stacked = (graph: number): DocumentView => ({
+		...document('stacked'),
+		graph,
+		pipeline: chain({ ...node('from_stacked'), sources: [chain(node('from_debug')), chain(node('from_color'))] })
+	});
+	const folds = () => screen.getAllByRole('button', { expanded: true }).filter((one) => one.querySelector('.chevron'));
+	const { rerender } = pane(stacked(1), 1);
+	await open(/Graph/);
+	const all = folds().length;
+	await fireEvent.click(folds()[0]);
+	expect(folds().length).toBe(all - 1);
+	await rerender({ pipeline: stacked(2), pipelineRevision: 2 });
+	expect(folds().length).toBe(all);
+});
