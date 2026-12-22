@@ -91,6 +91,23 @@ fn is_compressed(path: &str) -> bool {
 /// an archive's own table of contents - and `../` in one of those is how a bundle writes outside
 /// the folder someone chose.
 pub fn write_directory(dir: &Path, entries: &[Entry]) -> Result<()> {
+	// The destination is a directory someone chose, and it could be the one a source is already in:
+	// copying a file onto itself truncates it, and copying another one onto it before its turn loses
+	// it just the same. So all of them are checked, and before the first is written.
+	for entry in entries {
+		let path = paths::within(dir, &entry.path)?;
+		for other in entries {
+			if let Content::File(from) = &other.content {
+				anyhow::ensure!(
+					!same_file(from, &path),
+					"{} is already where the bundle would put {}",
+					from.display(),
+					entry.path
+				);
+			}
+		}
+	}
+
 	for entry in entries {
 		let path = paths::within(dir, &entry.path)?;
 		let parent = path.parent().context("a bundle entry with no directory")?;
@@ -101,13 +118,6 @@ pub fn write_directory(dir: &Path, entries: &[Entry]) -> Result<()> {
 				std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
 			}
 			Content::File(from) => {
-				// The destination is a directory someone chose, and it could be the one the source
-				// is already in - copying a file onto itself truncates it.
-				anyhow::ensure!(
-					!same_file(from, &path),
-					"{} is already where the bundle would put it",
-					from.display()
-				);
 				std::fs::copy(from, &path).with_context(|| format!("copying {} to {}", from.display(), path.display()))?;
 			}
 		}
@@ -119,7 +129,23 @@ pub fn write_directory(dir: &Path, entries: &[Entry]) -> Result<()> {
 ///
 /// A `Content::File` is streamed rather than read: the whole point of carrying a tile container is
 /// that it does not fit in memory twice.
+///
+/// Written beside `path` and moved there once it is whole, so a disk that fills up or a source that
+/// is gone does not leave half an archive, or half of one where a whole one was.
 pub fn write_zip(path: &Path, entries: &[Entry]) -> Result<()> {
+	let mut scratch = path.as_os_str().to_os_string();
+	scratch.push(".writing");
+	let scratch = PathBuf::from(scratch);
+	let written = zip_into(&scratch, entries).and_then(|()| {
+		std::fs::rename(&scratch, path).with_context(|| format!("moving the archive to {}", path.display()))
+	});
+	if written.is_err() {
+		let _ = std::fs::remove_file(&scratch);
+	}
+	written
+}
+
+fn zip_into(path: &Path, entries: &[Entry]) -> Result<()> {
 	use zip::write::SimpleFileOptions;
 
 	let file = std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?;
@@ -134,6 +160,9 @@ pub fn write_zip(path: &Path, entries: &[Entry]) -> Result<()> {
 		paths::within(Path::new(""), &entry.path)?;
 
 		let options = if is_compressed(&entry.path) { stored } else { deflated };
+		// Without this the writer refuses a file once 4 GiB of it are written. A few bytes in each
+		// header, so for everything that comes from a file rather than by its size.
+		let options = options.large_file(matches!(entry.content, Content::File(_)));
 		zip.start_file(&entry.path, options)
 			.with_context(|| format!("adding {}", entry.path))?;
 
@@ -273,6 +302,37 @@ mod tests {
 	}
 
 	/// The rule the two bundles used to disagree about.
+	/// The file in the way belongs to another entry, which would have been read after it was gone.
+	#[test]
+	fn a_file_is_not_copied_over_one_that_is_still_to_be_read() {
+		let dir = crate::testing::dir("written");
+		let first = dir.join("first.csv");
+		let second = dir.join("data").join("cities.csv");
+		std::fs::create_dir_all(second.parent().unwrap()).unwrap();
+		std::fs::write(&first, "first").unwrap();
+		std::fs::write(&second, "second").unwrap();
+
+		let entries = [
+			Entry::file("data/cities.csv", &first),
+			Entry::file("data/cities-2.csv", &second),
+		];
+		assert!(write_directory(&dir, &entries).is_err());
+		assert_eq!(std::fs::read_to_string(&second).unwrap(), "second");
+		assert!(!dir.join("data/cities-2.csv").exists(), "and nothing is written");
+	}
+
+	#[test]
+	fn a_zip_that_fails_leaves_the_one_that_was_there() {
+		let dir = crate::testing::dir("written");
+		let path = dir.join("project.zip");
+		std::fs::write(&path, "old").unwrap();
+
+		let entries = [Entry::file("data/gone.csv", dir.join("gone.csv"))];
+		assert!(write_zip(&path, &entries).is_err());
+		assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+		assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "and nothing beside it");
+	}
+
 	#[test]
 	fn what_is_already_compressed_is_stored_rather_than_deflated() {
 		for name in ["a.versatiles", "a.mbtiles", "a.png", "a.JPEG", "fonts/x.gz"] {

@@ -28,7 +28,7 @@
 use crate::vpl::{Document, Node, Pipeline, Span, registry};
 use anyhow::{Context, Result};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// The subdirectory carried files land in.
@@ -184,7 +184,7 @@ pub fn plan(sources: &[Source]) -> Result<Plan> {
 	let mut carry: Vec<Carried> = Vec::new();
 	// Keyed by the file's own path, so two pipelines naming one file carry it once.
 	let mut destination: HashMap<PathBuf, String> = HashMap::new();
-	let mut taken: HashMap<String, u32> = HashMap::new();
+	let mut taken: HashSet<String> = HashSet::new();
 	let mut references = Vec::new();
 	let mut graphs = Vec::with_capacity(sources.len());
 
@@ -204,13 +204,20 @@ pub fn plan(sources: &[Source]) -> Result<Plan> {
 				continue;
 			};
 			let to = destination.entry(path.clone()).or_insert_with(|| {
-				let name = unique(path, &mut taken);
-				carry.push(Carried {
-					from: path.clone(),
-					to: name.clone(),
-					bytes: *bytes,
-				});
-				name
+				let beside = companions(path);
+				let names = unique(path, &beside, &mut taken);
+				let sizes = beside
+					.iter()
+					.map(|path| std::fs::metadata(path).map_or(0, |meta| meta.len()));
+				let files = std::iter::once((path, *bytes)).chain(beside.iter().zip(sizes));
+				for ((from, bytes), to) in files.zip(&names) {
+					carry.push(Carried {
+						from: from.clone(),
+						to: to.clone(),
+						bytes,
+					});
+				}
+				names[0].clone()
 			});
 			rewrites.push((index, to.clone()));
 		}
@@ -231,29 +238,97 @@ pub fn plan(sources: &[Source]) -> Result<Plan> {
 	})
 }
 
-/// A path inside the bundle for `path`, distinct from every one handed out before it.
+/// The files beside `path` that it is read with, of those that are there.
+///
+/// A pipeline names one file where the format has several. A shapefile without its `.dbf` does not
+/// open, and an image without its world file is not anywhere. Named after the file in every case -
+/// `roads.dbf`, `plan.jgw`, `plan.jpg.aux.xml` - which is what lets them be renamed together.
+fn companions(path: &Path) -> Vec<PathBuf> {
+	let (Some(name), Some(stem), Some(extension)) = (path.file_name(), path.file_stem(), path.extension()) else {
+		return Vec::new();
+	};
+	let extension = extension.to_string_lossy().to_lowercase();
+	let replaced: Vec<String> = match extension.as_str() {
+		"shp" => ["dbf", "shx", "prj", "cpg"].map(String::from).to_vec(),
+		"tif" | "tiff" | "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "jp2" => {
+			// A world file is `.wld`, the extension with a `w` after it, or its first and last letter
+			// with one: `tifw`, `tfw`.
+			let ends: String = extension.chars().take(1).chain(extension.chars().last()).collect();
+			vec!["wld".to_string(), format!("{extension}w"), format!("{ends}w")]
+		}
+		_ => return Vec::new(),
+	};
+	let appended = if extension == "shp" {
+		&[][..]
+	} else {
+		&[".aux.xml", ".ovr", ".msk"][..]
+	};
+
+	let mut names = Vec::new();
+	for extension in replaced {
+		for extension in [extension.clone(), extension.to_uppercase()] {
+			let mut name = stem.to_os_string();
+			name.push(".");
+			name.push(extension);
+			names.push(name);
+		}
+	}
+	for suffix in appended {
+		let mut whole = name.to_os_string();
+		whole.push(suffix);
+		names.push(whole);
+	}
+
+	let mut found: Vec<PathBuf> = Vec::new();
+	for beside in names.into_iter().map(|name| path.with_file_name(name)) {
+		// `ROADS.DBF` and `roads.dbf` are one file where names have no case.
+		let known = found
+			.iter()
+			.any(|other| other.to_string_lossy().to_lowercase() == beside.to_string_lossy().to_lowercase());
+		if beside.is_file() && !known {
+			found.push(beside);
+		}
+	}
+	found
+}
+
+/// Paths inside the bundle for `path` and what is read with it, distinct from every one handed out
+/// before them.
 ///
 /// Two sources called `cities.csv` in different directories would otherwise become one file, and
 /// the second pipeline would silently read the first's data. Numbered rather than hashed so that
 /// what lands in `data/` still reads as the file it came from.
-fn unique(path: &Path, taken: &mut HashMap<String, u32>) -> String {
-	let name = path
-		.file_name()
-		.map_or_else(|| "source".to_string(), |name| name.to_string_lossy().into_owned());
-
-	let count = taken.entry(name.clone()).or_insert(0);
-	*count += 1;
-	if *count == 1 {
-		return format!("{DATA_DIR}/{name}");
-	}
-
+///
+/// Compared without case, because `Cities.csv` and `cities.csv` are one file on macOS and Windows.
+fn unique(path: &Path, beside: &[PathBuf], taken: &mut HashSet<String>) -> Vec<String> {
+	let name_of = |path: &Path| {
+		path
+			.file_name()
+			.map_or_else(|| "source".to_string(), |name| name.to_string_lossy().into_owned())
+	};
+	let name = name_of(path);
 	let stem = Path::new(&name)
 		.file_stem()
 		.map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-	let extension = Path::new(&name)
-		.extension()
-		.map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
-	format!("{DATA_DIR}/{stem}-{count}{extension}")
+	let files: Vec<String> = std::iter::once(name)
+		.chain(beside.iter().map(|path| name_of(path)))
+		.collect();
+
+	let mut count = 1;
+	loop {
+		let names: Vec<String> = files
+			.iter()
+			.map(|name| match (count, name.strip_prefix(stem.as_str())) {
+				(1, _) | (_, None) => name.clone(),
+				(_, Some(rest)) => format!("{stem}-{count}{rest}"),
+			})
+			.collect();
+		if names.iter().all(|name| !taken.contains(&name.to_lowercase())) {
+			taken.extend(names.iter().map(|name| name.to_lowercase()));
+			return names.into_iter().map(|name| format!("{DATA_DIR}/{name}")).collect();
+		}
+		count += 1;
+	}
 }
 
 /// Every file reference in one graph, in the order a walk of the pipeline meets them.
@@ -500,6 +575,56 @@ pub fn write_zip(path: &Path, plan: &Plan, recipe: &crate::style::Recipe, style:
 	entries.extend(carried(plan));
 
 	crate::archive::write_zip(path, &entries)
+}
+
+#[cfg(test)]
+mod naming_tests {
+	use super::*;
+
+	fn named(taken: &mut HashSet<String>, path: &str) -> String {
+		unique(Path::new(path), &[], taken).remove(0)
+	}
+
+	/// A numbered name can be one a source already has: a copy of a project holds `cities-2.csv`.
+	#[test]
+	fn no_two_files_get_one_name() {
+		let mut taken = HashSet::new();
+		assert_eq!(named(&mut taken, "/x/cities.csv"), "data/cities.csv");
+		assert_eq!(named(&mut taken, "/x/cities-2.csv"), "data/cities-2.csv");
+		assert_eq!(named(&mut taken, "/y/cities.csv"), "data/cities-3.csv");
+		assert_eq!(named(&mut taken, "/z/Cities.csv"), "data/Cities-4.csv");
+	}
+
+	#[test]
+	fn a_shapefile_brings_the_files_it_is_read_with() {
+		let dir = crate::testing::dir("written");
+		for name in ["roads.shp", "roads.dbf", "roads.prj", "roads.txt", "other.dbf"] {
+			std::fs::write(dir.join(name), name).unwrap();
+		}
+		let path = dir.join("roads.shp");
+		let beside = companions(&path);
+		assert_eq!(beside.len(), 2, "{beside:?}");
+
+		// And they are renamed together, or the shapefile would not find them.
+		let mut taken = HashSet::from(["roads.dbf".to_string()]);
+		assert_eq!(
+			unique(&path, &beside, &mut taken)
+				.iter()
+				.map(|name| name.to_lowercase())
+				.collect::<Vec<_>>(),
+			["data/roads-2.shp", "data/roads-2.dbf", "data/roads-2.prj"]
+		);
+	}
+
+	#[test]
+	fn an_image_brings_what_says_where_it_is() {
+		let dir = crate::testing::dir("written");
+		for name in ["plan.jpg", "plan.jgw", "plan.jpg.aux.xml", "plan.vpl"] {
+			std::fs::write(dir.join(name), name).unwrap();
+		}
+		assert_eq!(companions(&dir.join("plan.jpg")).len(), 2);
+		assert!(companions(&dir.join("plan.vpl")).is_empty());
+	}
 }
 
 #[cfg(test)]
