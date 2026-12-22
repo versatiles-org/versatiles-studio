@@ -131,6 +131,14 @@ describe('places', () => {
 		await fireEvent.keyDown(field, { key: 'Enter' });
 		await new Promise((resolve) => setTimeout(resolve, 400));
 		expect(search).toHaveBeenCalledTimes(1);
+
+		// Back in the field: there is nothing to list, which is not the same as nothing found.
+		await fireEvent.keyDown(field, { key: 'ArrowDown' });
+		expect(screen.queryByText('Nothing found')).toBeNull();
+
+		// Typed again, the same name is a question again.
+		await type(field, 'Berlin');
+		await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2));
 	});
 
 	// Offline is a state Studio works in, and "nothing found" would be a lie about it.

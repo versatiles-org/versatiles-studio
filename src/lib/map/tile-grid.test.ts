@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { LngLatBounds } from 'maplibre-gl';
 import {
 	coveringLevels,
+	gridFeatures,
 	pixelPosition,
 	requestedZoom,
 	tileCenter,
@@ -146,5 +148,28 @@ describe('coveringLevels', () => {
 
 	it('is nothing above a source’s shallowest level, where nothing is asked for', () => {
 		expect(coveringLevels(3, [{ type: 'vector', minzoom: 5 }])).toEqual([]);
+	});
+});
+
+describe('where the map repeats the world', () => {
+	it('finds the tile a click past the edge is on', () => {
+		expect(tileForLngLat(190, 0.1, 3)).toEqual(tileForLngLat(-170, 0.1, 3));
+		expect(tileForLngLat(-190, 0.1, 3)).toEqual(tileForLngLat(170, 0.1, 3));
+		expect(tileForLngLat(180, 0.1, 3).x).toBe(7);
+	});
+
+	const view = (west: number, east: number) =>
+		({ getWest: () => west, getEast: () => east, getNorth: () => 10, getSouth: () => 1 }) as LngLatBounds;
+	const columns = (west: number, east: number, z: number) => [
+		...new Set(gridFeatures(view(west, east), z).map((feature) => Number(feature.properties.label.split('/')[1])))
+	];
+
+	it('draws the grid on both sides of the antimeridian', () => {
+		expect(columns(170, 190, 3)).toEqual([7, 0]);
+	});
+
+	it('draws every tile once, however many worlds are in view', () => {
+		expect(columns(-500, 500, 2).sort()).toEqual([0, 1, 2, 3]);
+		expect(columns(-180, 180, 1)).toEqual([0, 1]);
 	});
 });

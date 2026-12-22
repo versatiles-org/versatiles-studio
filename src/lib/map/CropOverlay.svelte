@@ -4,7 +4,7 @@
 	import { token } from '../styles/tokens';
 	import { role } from './theme';
 	import { mapOverlay, NOTHING, type Overlay } from './overlay';
-	import { boxBetween, isRectangle, outside, rectangle, type BBox } from './crop-shape';
+	import { boxBetween, isRectangle, onTheGlobe, outside, rectangle, type BBox } from './crop-shape';
 
 	// The crop, on the map (F2, S5.2, S5.4).
 	//
@@ -160,7 +160,7 @@
 			from = null;
 			dragged = null;
 			if (!isRectangle(finished)) return;
-			onDrawn(finished);
+			onDrawn(onTheGlobe(finished));
 		};
 
 		// **Released off the map, the drag is abandoned rather than left hanging.** MapLibre's own

@@ -13,13 +13,19 @@ export interface GridFeature {
 	properties: { label: string };
 }
 
-/** Web Mercator tile x/y for a lon/lat at zoom `z`. */
+/**
+ * Web Mercator tile x/y for a lon/lat at zoom `z`.
+ *
+ * Past ±180° is the world again, where the map repeats it: MapLibre reports a click there as 190°, and
+ * the tile under it is the one at -170°.
+ */
 export function tileForLngLat(lng: number, lat: number, z: number): { x: number; y: number } {
 	const n = 2 ** z;
 	const x = Math.floor(((lng + 180) / 360) * n);
 	const rad = (lat * Math.PI) / 180;
 	const y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
-	return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1) };
+	const beyond = lng < -180 || lng > 180;
+	return { x: beyond ? wrap(x, n) : clamp(x, 0, n - 1), y: clamp(y, 0, n - 1) };
 }
 
 /** West/north corner of a tile, in degrees. */
@@ -140,11 +146,18 @@ export function tileRing(x: number, y: number, z: number): [number, number][][] 
 export function gridFeatures(bounds: LngLatBounds, z: number): GridFeature[] {
 	const nw = tileForLngLat(bounds.getWest(), bounds.getNorth(), z);
 	const se = tileForLngLat(bounds.getEast(), bounds.getSouth(), z);
+	// Columns are counted across the edge of the world, and each is drawn where its tile is: MapLibre
+	// repeats what it draws in every copy, so none is needed twice.
+	const n = 2 ** z;
+	const first = Math.floor(((bounds.getWest() + 180) / 360) * n);
+	const last = Math.max(first, Math.ceil(((bounds.getEast() + 180) / 360) * n) - 1);
+	const columns = Math.min(n, last - first + 1);
 
 	const features: GridFeature[] = [];
 	const limit = 2048;
 
-	for (let x = nw.x; x <= se.x && features.length < limit; x++) {
+	for (let column = 0; column < columns && features.length < limit; column++) {
+		const x = wrap(first + column, n);
 		for (let y = nw.y; y <= se.y && features.length < limit; y++) {
 			features.push({
 				type: 'Feature',
@@ -154,6 +167,11 @@ export function gridFeatures(bounds: LngLatBounds, z: number): GridFeature[] {
 		}
 	}
 	return features;
+}
+
+/** `x` as a column of a world `n` wide, however often it went round. */
+function wrap(x: number, n: number): number {
+	return ((x % n) + n) % n;
 }
 
 function clamp(v: number, lo: number, hi: number): number {

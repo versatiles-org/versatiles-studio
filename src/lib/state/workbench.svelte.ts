@@ -24,6 +24,7 @@ import type { Map as MaplibreMap } from 'maplibre-gl';
 import { save } from '@tauri-apps/plugin-dialog';
 import { anyExtension, askForPath, askForSource } from '../common/import';
 import { fitToBounds } from '../map/add-source';
+import { onTheGlobe } from '../map/crop-shape';
 import { tileForLngLat, tileToLngLat } from '../map/tile-grid';
 import { analysis } from './analysis.svelte';
 import { scans } from './contents.svelte';
@@ -490,7 +491,7 @@ export const workbench = {
 		if (!map) return;
 		const bounds = map.getBounds();
 		void this.setCrop({
-			bbox: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
+			bbox: onTheGlobe([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]),
 			minZoom: this.crop.minZoom,
 			maxZoom: this.crop.maxZoom
 		});

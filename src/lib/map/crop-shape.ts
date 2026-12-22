@@ -9,6 +9,19 @@
 /** West, south, east, north. */
 export type BBox = [number, number, number, number];
 
+/**
+ * A box as degrees a pipeline takes: from -180 to 180.
+ *
+ * The map repeats the world and counts on past its edge, so a box drawn there is shifted back to where
+ * it is, and one wider than the world is the world. What still crosses the edge is cut at it: a
+ * pipeline's box cannot.
+ */
+export function onTheGlobe([west, south, east, north]: BBox): BBox {
+	if (east - west >= 360) return [-180, south, 180, north];
+	const turns = Math.round((west + east) / 2 / 360) * 360;
+	return [Math.max(-180, west - turns), south, Math.min(180, east - turns), north];
+}
+
 /** A point on the map, in the shape MapLibre hands one over. */
 export interface LngLatish {
 	lng: number;

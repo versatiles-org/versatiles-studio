@@ -163,7 +163,7 @@
 
 	/// What to say when there is nothing to list - and nothing, while there is nothing to say.
 	const message = $derived.by(() => {
-		if (results.length > 0 || !text.trim()) return null;
+		if (results.length > 0 || !text.trim() || text === chosen) return null;
 		if (status === 'searching') return 'Searching…';
 		if (status === 'failed') return 'Place search is unavailable - Studio may be offline.';
 		// Too short to search: the hint is still up and says what to type.
@@ -220,6 +220,8 @@
 		oninput={() => {
 			open = true;
 			dismissed = false;
+			// Typed now, so it is searched for, even if it says what was chosen before.
+			chosen = null;
 		}}
 		onfocus={() => {
 			open = text.trim().length > 0;
