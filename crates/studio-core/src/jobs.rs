@@ -36,6 +36,7 @@ use std::sync::{
 	Arc, Mutex,
 	atomic::{AtomicBool, Ordering},
 };
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 /// Identifies a job for the lifetime of the process.
@@ -439,6 +440,26 @@ impl Series {
 	}
 }
 
+/// Runs a job's work, with a panic in it as an error.
+///
+/// versatiles-rs panics on a tile it cannot decode or recompress. A panic ended the task without
+/// [`Jobs::complete`], so the job stayed running for good and every export after it waited.
+async fn caught(work: impl Future<Output = Result<()>>) -> Result<()> {
+	let mut work = std::pin::pin!(work);
+	std::future::poll_fn(|context| {
+		let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work.as_mut().poll(context)));
+		polled.unwrap_or_else(|panic| {
+			let said = panic
+				.downcast_ref::<String>()
+				.map(String::as_str)
+				.or_else(|| panic.downcast_ref::<&str>().copied())
+				.unwrap_or("no reason given");
+			Poll::Ready(Err(anyhow::anyhow!("this stopped unexpectedly: {said}")))
+		})
+	})
+	.await
+}
+
 impl Entry {
 	/// Works out how fast the job is going and how long is left, from the counts it has reported.
 	///
@@ -713,7 +734,7 @@ impl Jobs {
 		let handle = JobHandle::new(id, self.sink_for_handle(), cancel);
 		let jobs = self.clone();
 		let task = tokio::spawn(async move {
-			let outcome = work(handle).await;
+			let outcome = caught(work(handle)).await;
 			jobs.complete(id, outcome);
 		});
 		// Between the spawn and here the job may already have been cancelled, in which case the
@@ -972,6 +993,25 @@ mod tests {
 				error: "no such file".into()
 			}
 		);
+	}
+
+	/// And the lane is free again, or every export after it would wait for good.
+	#[tokio::test]
+	async fn a_job_that_panics_fails_and_lets_the_next_one_run() {
+		let jobs = Jobs::new();
+		jobs.set_sink(WINDOW, Arc::new(|_| {}));
+
+		let broken = jobs.submit("broken", Lane::Queued, WINDOW, |_| async move {
+			tokio::task::yield_now().await;
+			panic!("tile {} is not gzip", 7);
+		});
+		let next = jobs.submit("next", Lane::Queued, WINDOW, |_| async move { Ok(()) });
+
+		until(|| !jobs.job(next).unwrap().state.is_active()).await;
+		assert!(
+			matches!(jobs.job(broken).unwrap().state, JobState::Failed { error } if error.contains("tile 7 is not gzip"))
+		);
+		assert_eq!(jobs.job(next).unwrap().state, JobState::Finished);
 	}
 
 	/// Progress that cannot be measured is reported as unmeasured, not as a made-up number.
