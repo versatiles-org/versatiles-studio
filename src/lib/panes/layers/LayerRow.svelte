@@ -132,6 +132,12 @@
 		return () => clearTimeout(timer);
 	});
 
+	/// Leaving the editor applies what is in it at once: the row can be gone before the pause is over, with
+	/// its group folded or another source selected, and the edit went with it.
+	function leaving(event: FocusEvent & { currentTarget: HTMLElement }) {
+		if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) commit();
+	}
+
 	function clearFilter() {
 		draft = loaded = '';
 		settled = true;
@@ -207,7 +213,7 @@
 {#if editing}
 	<!-- Under the row it belongs to, not in a modal: a filter is guesswork about data you cannot see,
 	     so the map has to stay visible while it is typed. -->
-	<div class="editor">
+	<div class="editor" onfocusout={leaving}>
 		<!-- The one expression editor, the same a property's panel has (#55): a filter is an expression
 		     that gives true or false. -->
 		<ExpressionEditor

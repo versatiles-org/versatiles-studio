@@ -318,4 +318,53 @@ describe('the filter of a layer', () => {
 		await new Promise((resolve) => setTimeout(resolve, 450));
 		expect(actions.setOverride).toHaveBeenCalledWith(3, 'grid', { filter: ['==', ['get', 'n'], 5] });
 	});
+
+	it('is applied at once when the editor is left', async () => {
+		const actions = draw({
+			rows: [{ id: 'cells/grid', ownId: 'grid', source: 'cells', type: 'fill', hidden: null }],
+			sources: { cells: { graph: 3, hidden: [], overrides: {}, style: grid } }
+		} as never);
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Filter layers' }), { target: { value: 'grid' } });
+		await fireEvent.click(screen.getByRole('button', { name: /^Filter for grid/ }));
+		const box = screen.getByLabelText('Filter expression for grid');
+		await fireEvent.input(box, { target: { value: '["has", "n"]' } });
+		await fireEvent.focusOut(box);
+		cleanup();
+		expect(actions.setOverride.mock.calls).toEqual([[3, 'grid', { filter: ['has', 'n'] }]]);
+	});
+});
+
+describe('a group that is open', () => {
+	const sources = {
+		osm: { graph: 1, hidden: [], overrides: {}, style: own },
+		data: { graph: 2, hidden: [], overrides: {}, style: null }
+	};
+	const data = { id: 'data/cases', ownId: 'cases', source: 'data', type: 'fill', hidden: null };
+	const nothing = vi.fn();
+	const actions = {
+		setHidden: nothing,
+		setOverride: nothing,
+		previewPaint: nothing,
+		commitPaint: nothing,
+		colour: nothing,
+		select: nothing,
+		reorder: nothing
+	};
+
+	it('stays open, and keeps the focus on its button, when it is moved', async () => {
+		const { rerender } = render(LayersPane, { rows: [...rowsOf('osm'), data], sources, actions });
+		await fireEvent.click(screen.getByRole('button', { name: 'Expand osm' }));
+		const up = screen.getByRole('button', { name: 'Move osm up' });
+		up.focus();
+		await rerender({ rows: [data, ...rowsOf('osm')] });
+		expect(screen.queryByRole('button', { name: 'Collapse osm' })).not.toBeNull();
+		expect(document.activeElement).toBe(up);
+	});
+
+	it('stays open when a source is added over it', async () => {
+		const { rerender } = render(LayersPane, { rows: rowsOf('osm'), sources, actions });
+		await fireEvent.click(screen.getByRole('button', { name: 'Expand osm' }));
+		await rerender({ rows: [...rowsOf('osm'), data] });
+		expect(screen.queryByRole('button', { name: 'Collapse osm' })).not.toBeNull();
+	});
 });

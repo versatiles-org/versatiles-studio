@@ -89,7 +89,21 @@
 	/// Which groups are open, by the identity of the node in the stack rather than by its path: two
 	/// runs of one category are two rows, and opening one must not open the other.
 	let open = $state<Record<string, boolean>>({});
-	const keyOf = (node: Group, at: string) => `${at}/${node.source}:${node.path}`;
+
+	/// The rows of one level, top first, each with a key that goes where the row goes.
+	///
+	/// **Which of its name it is, and not which row it is**: moving an open group, or adding a source over
+	/// it, gave it a new place, and it closed.
+	function keyed(list: Node[], at: string): { node: Node; key: string }[] {
+		const met: Record<string, number> = {};
+		const found = list.map((node) => {
+			if (node.kind === 'layer') return { node, key: node.id };
+			const name = `${at}/${node.source}:${node.path}`;
+			met[name] = (met[name] ?? 0) + 1;
+			return { node, key: `${name}#${met[name]}` };
+		});
+		return found.reverse();
+	}
 
 	/// **A filter opens what it found.** A match nobody can see is not a match, and the rows are
 	/// collapsed by default - so while a query is running, a branch is open if the thing that matched
@@ -158,7 +172,7 @@
 
 {#snippet nodes(list: Node[], at: string, depth: number)}
 	<!-- Reversed at every depth: the last layer painted is the first row read. -->
-	{#each [...list].reverse() as node, index (node.kind === 'layer' ? node.id : `${node.path}:${index}`)}
+	{#each keyed(list, at) as { node, key } (key)}
 		{#if matches(node)}
 			{#if node.kind === 'layer'}
 				<div class="row" style="--depth: {depth}">
@@ -191,7 +205,6 @@
 					/>
 				</div>
 			{:else}
-				{const key = $derived(keyOf(node, `${at}/${index}`))}
 				{const closed = $derived(closedOn(node))}
 				{const shown = $derived(isOpen(node, key))}
 				{const up = $derived(stepOf(node, 1))}
