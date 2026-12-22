@@ -17,6 +17,8 @@ const ipc = vi.hoisted(() => ({
 	openProject: vi.fn(),
 	projectPath: vi.fn(),
 	saveProject: vi.fn(),
+	listGraphs: vi.fn(() => Promise.resolve([])),
+	getGraph: vi.fn(),
 	saveProjectCopy: vi.fn()
 }));
 vi.mock('../ipc/commands', () => ipc);
@@ -101,6 +103,7 @@ describe('saving where it already lives', () => {
 
 		expect(dialog.open, 'nothing to ask about').not.toHaveBeenCalled();
 		expect(ipc.saveProject).toHaveBeenCalledWith('/tmp/berlin', '{"version":8}');
+		expect(ipc.listGraphs, 'which is where the unsaved dots come from').toHaveBeenCalled();
 	});
 
 	// A project that has never been saved has nowhere to be written back to, so the first ⌘S is a

@@ -34,19 +34,27 @@ pub async fn save_project(
 	// Read under one lock and released before the write: what goes to disk is one project as it
 	// stood at one instant, and holding the lock across the write would block this window's own
 	// edits for as long as the disk takes.
+	let mut ids = Vec::new();
 	let (graphs, recipe) = {
 		let project = held.lock().await;
 		let graphs: Vec<studio_core::project::SavedGraph> = project
 			.graphs
 			.iter()
-			.map(|graph| studio_core::project::SavedGraph {
-				name: graph.name.clone(),
-				vpl: graph.document.text().to_string(),
-				crop: graph.crop,
-				enabled: graph.enabled,
-				disabled: graph.info().disabled,
+			.map(|graph| {
+				// For where it is going, as `save_vpl` writes one: a name relative to the old directory
+				// means nothing in the new one.
+				let vpl = studio_core::bundle::reanchor(graph.document.text(), Some(&project.dir), &dir)
+					.map_err(|error| format!("{}: {error:#}", graph.name))?;
+				ids.push(graph.id);
+				Ok(studio_core::project::SavedGraph {
+					name: graph.name.clone(),
+					vpl,
+					crop: graph.crop,
+					enabled: graph.enabled,
+					disabled: graph.info().disabled,
+				})
 			})
-			.collect();
+			.collect::<Result<_, String>>()?;
 		(graphs, project.style.clone())
 	};
 	if graphs.is_empty() {
@@ -56,7 +64,11 @@ pub async fn save_project(
 	studio_core::project::save(&dir, &graphs, &recipe, style.as_deref()).map_err(|error| format!("{error:#}"))?;
 
 	let mut project = held.lock().await;
-	project.dir = dir.clone();
+	project.move_to(dir.clone());
+	// Each graph now has a file, and is as saved as the project is.
+	for (id, graph) in ids.into_iter().zip(graphs) {
+		project.saved(id, dir.join(format!("{}.vpl", graph.name)), graph.vpl);
+	}
 	project.root = Some(dir);
 	Ok(())
 }
@@ -112,6 +124,16 @@ pub async fn open_project(
 	// difference S7.1 makes: opening a project used to replace the one the entire application had.
 	let held = state.project(&window).await;
 	let mut project = held.lock().await;
+	// What was open goes, and so does what was built and served for it: ids start again at one, and a
+	// graph of the same name would find the old project's tiles under it.
+	for graph in project.graphs.iter() {
+		state.jobs.supersede(window.label(), Some(graph.id));
+	}
+	state.previews.forget(window.label());
+	state.heads.forget(window.label());
+	if let Err(error) = state.server.lock().await.unmount_prefix(&project.mounts()) {
+		eprintln!("could not unmount the last project: {error:#}");
+	}
 	project.graphs = studio_core::graphs::Graphs::new();
 	project.history.clear();
 

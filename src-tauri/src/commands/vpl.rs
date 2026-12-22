@@ -164,6 +164,7 @@ pub async fn remove_graph(window: tauri::Window, state: State<'_, AppState>, id:
 		name.map(|name| project.mount(&name))
 	};
 
+	state.jobs.supersede(window.label(), Some(id));
 	// The mount goes with it, or the style would keep resolving a source that no longer exists.
 	// The server is the application's, so it is taken after the project lock is released.
 	if let Some(mount) = mount {
@@ -203,6 +204,16 @@ pub async fn rename_graph(
 		let renamed = project.graphs.rename(id, &name).map_err(|error| format!("{error:#}"))?;
 		let stale = old.filter(|old| old != &renamed).map(|old| {
 			project.style.rename_source(&old, &renamed);
+			// In the history too, or undoing an older style edit would bring the style back under a name
+			// nothing has any more.
+			project.history.rewrite(|target, text| {
+				let mut recipe = match target {
+					Target::Style => studio_core::style::Recipe::parse(text).ok()?,
+					Target::Graph(_) => return None,
+				};
+				recipe.rename_source(&old, &renamed);
+				Some(recipe.text())
+			});
 			project.mount(&old)
 		});
 		(stale, renamed)
@@ -211,6 +222,7 @@ pub async fn rename_graph(
 	// The mount the old name was served from. The new one is built on the next refresh, which the
 	// webview asks for as soon as this returns.
 	if let Some(stale) = stale {
+		state.jobs.supersede(window.label(), Some(id));
 		let mut server = state.server.lock().await;
 		if let Err(error) = server.unmount(&stale) {
 			eprintln!("could not unmount {stale}: {error:#}");
@@ -600,7 +612,7 @@ pub struct Preview {
 
 /// What a build of one graph came to.
 ///
-/// **Three outcomes, because two of them used to be one.** `mount_graph` answered `Option<Preview>`,
+/// **Several outcomes, because two of them used to be one.** `mount_graph` answered `Option<Preview>`,
 /// and `None` meant either *this graph has nothing to serve* or *a newer build took the lane* - two
 /// situations that want opposite things from the map. The first says the tiles on screen are stale
 /// and have to come off; the second says a build that is still running owns them and nothing here
@@ -622,6 +634,9 @@ pub enum Mounted {
 	/// A newer build of the same graph superseded this one. Its answer is the current one, and this
 	/// call must not act on the map on its way out.
 	Superseded,
+	/// Someone stopped the build. Nothing newer is running, so what is on the map stays and nothing
+	/// else will say that it is over.
+	Stopped,
 }
 
 /// The last preview built for a graph, so an edit that changes nothing rebuilds nothing ([Q61]).
@@ -798,7 +813,7 @@ pub async fn open_vpl(
 	let view = {
 		let mut project = held.lock().await;
 		if let Some(parent) = std::path::Path::new(&path).parent() {
-			project.dir = parent.to_path_buf();
+			project.move_to(parent.to_path_buf());
 		}
 		let id = project.graphs.add(&stem, document, Some(saved));
 		let text = project.graphs.get(id).expect("just added").document.text().to_string();
@@ -878,25 +893,16 @@ pub async fn save_vpl(
 	// does - otherwise a pipeline saved beside its inputs would stop finding them.
 	let mut project = held.lock().await;
 	if let Some(parent) = file.parent() {
-		project.dir = parent.to_path_buf();
+		project.move_to(parent.to_path_buf());
 	}
-	let Some(entry) = project.graphs.get_mut(graph) else {
+	project.saved(graph, file, anchored);
+
+	let Some(entry) = project.graphs.get(graph) else {
 		return Err(VplError {
 			message: "no such graph".to_string(),
 			span: Span::new(0, 0),
 		});
 	};
-	// **The document becomes what was written**, or the editor would show absolute paths while the
-	// file on disk holds relative ones - and `dirty` is a comparison against the saved text, so a
-	// document left as it was would read as unsaved the moment it was saved.
-	let written = studio_core::vpl::Document::parse(&anchored).map_err(|error| VplError {
-		message: error.message,
-		span: error.span,
-	})?;
-	entry.edit(written);
-	entry.file = Some((file, anchored));
-
-	let entry = project.graphs.get(graph).expect("just saved");
 	Ok(DocumentView::of(entry, &project.history))
 }
 
@@ -971,14 +977,20 @@ pub async fn mount_graph(
 	let held = state.project(&window).await;
 	let (name, mount, pipeline, dir) = {
 		let project = held.lock().await;
+		// Not drawn, and a build from before it was switched off is not wanted either: it would finish
+		// and put the tiles back.
+		let not_drawn = || {
+			state.jobs.supersede(window.label(), Some(graph));
+			Ok(Mounted::NotDrawn)
+		};
 		let Some(found) = project.graphs.get(graph) else {
-			return Ok(Mounted::NotDrawn);
+			return not_drawn();
 		};
 		let name = found.name.clone();
 		// Switched off, or switched off down to nothing: there are no tiles to serve, and saying so
 		// is what keeps an off graph out of the stack and out of the style.
 		let Some(pipeline) = found.drawn() else {
-			return Ok(Mounted::NotDrawn);
+			return not_drawn();
 		};
 		let mount = project.mount(&name);
 		(name, mount, pipeline, project.dir.clone())
@@ -991,9 +1003,12 @@ pub async fn mount_graph(
 	// pipeline may still be in flight - skipping the submit would leave it to finish and mount
 	// something nobody asked for ([Q61]).
 	let label_window = window.label().to_string();
-	state
-		.jobs
-		.submit(label, Lane::Latest, window.label(), move |handle| async move {
+	let id = state.jobs.submit_about(
+		label,
+		Lane::Latest,
+		window.label(),
+		Some(graph),
+		move |handle| async move {
 			let at = Building {
 				name,
 				mount,
@@ -1001,10 +1016,12 @@ pub async fn mount_graph(
 				window: label_window,
 				graph,
 			};
-			let outcome = build_into(&app, &handle, pipeline, at).await;
+			// Caught here as well as in the runner: a panic would drop `tx`, which reads as superseded.
+			let outcome = studio_core::jobs::caught(build_into(&app, &handle, pipeline, at)).await;
 			let _ = tx.send(outcome.as_ref().map_err(|e| format!("{e:#}")).cloned());
 			outcome.map(|_| ())
-		});
+		},
+	);
 
 	match rx.await {
 		Ok(Ok(preview)) => Ok(Mounted::Tiles {
@@ -1013,6 +1030,7 @@ pub async fn mount_graph(
 		Ok(Err(error)) => Err(error),
 		// The sender was dropped, which happens when `Lane::Latest` cancelled this build for a newer
 		// one of the same graph. Told apart from `NotDrawn` because the map is that build's now.
+		Err(_) if state.jobs.was_stopped(id) => Ok(Mounted::Stopped),
 		Err(_) => Ok(Mounted::Superseded),
 	}
 }
@@ -1085,11 +1103,13 @@ async fn build_into(app: &AppHandle, handle: &JobHandle, wanted: VPLPipeline, at
 
 	handle.working("building the pipeline");
 	let indexed = studio_core::measure::reads_a_container(&wanted);
-	let mut server = state.server.lock().await;
+	// **The server is locked for the mount and not for the build.** It is the application's, and a large
+	// CSV takes seconds to load: every other window waited for it, even one that was only starting.
+	let runtime = state.server.lock().await.runtime().clone();
 	// Reusing the read node when the edit was after it: a transform costs a parameter parse, while a
 	// read node costs whatever the source costs to load - seconds for a large CSV ([vt#259]).
 	let reusable = state.heads.reusable(&window, graph, &wanted, &dir);
-	let (source, head) = studio_core::preview::build_reusing(server.runtime(), wanted, &dir, reusable.as_ref()).await?;
+	let (source, head) = studio_core::preview::build_reusing(&runtime, wanted, &dir, reusable.as_ref()).await?;
 	state.heads.put(&window, graph, head);
 
 	handle.working("reading what it produces");
@@ -1100,6 +1120,7 @@ async fn build_into(app: &AppHandle, handle: &JobHandle, wanted: VPLPipeline, at
 	let fits = studio_core::analysis::fitting(&source).await;
 	let branch_fits = studio_core::analysis::fitting_in_branch(&source).await;
 
+	let mut server = state.server.lock().await;
 	server.mount(&mount, source.clone()).await?;
 	let preview = Preview {
 		name: name.clone(),

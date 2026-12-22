@@ -368,6 +368,10 @@ struct Entry {
 	/// Whose job this is - a window label. Not on [`Job`]: it decides who is *shown* the job and
 	/// what it can supersede, and a listener that is only ever sent its own has no use for it.
 	scope: String,
+	/// Which of the scope's things it is about, if there are several. See [`Jobs::submit_about`].
+	about: Option<u32>,
+	/// Cancelled because its result is not wanted any more, rather than by a person.
+	superseded: bool,
 	log: VecDeque<String>,
 	cancel: CancelToken,
 	/// Present while running, so cancelling can drop the work at its next await point rather than
@@ -444,7 +448,7 @@ impl Series {
 ///
 /// versatiles-rs panics on a tile it cannot decode or recompress. A panic ended the task without
 /// [`Jobs::complete`], so the job stayed running for good and every export after it waited.
-async fn caught(work: impl Future<Output = Result<()>>) -> Result<()> {
+pub async fn caught<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
 	let mut work = std::pin::pin!(work);
 	std::future::poll_fn(|context| {
 		let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work.as_mut().poll(context)));
@@ -572,6 +576,26 @@ impl Jobs {
 		F: FnOnce(JobHandle) -> Fut + Send + 'static,
 		Fut: Future<Output = Result<()>> + Send + 'static,
 	{
+		self.submit_about(label, lane, scope, None, work)
+	}
+
+	/// [`submit`](Self::submit) for work about one thing of several, such as one graph's preview: in
+	/// [`Lane::Latest`] it supersedes only what was about the same one.
+	///
+	/// **A scope alone is a whole window.** Opening a project builds every graph at once, and each build
+	/// cancelled the one before it, so of three graphs the second was never drawn.
+	pub fn submit_about<F, Fut>(
+		&self,
+		label: impl Into<String>,
+		lane: Lane,
+		scope: impl Into<String>,
+		about: Option<u32>,
+		work: F,
+	) -> JobId
+	where
+		F: FnOnce(JobHandle) -> Fut + Send + 'static,
+		Fut: Future<Output = Result<()>> + Send + 'static,
+	{
 		let work: Work = Box::new(move |handle| Box::pin(work(handle)));
 		let label = label.into();
 		let scope = scope.into();
@@ -583,9 +607,7 @@ impl Jobs {
 		// window cancelling another window's preview build, which is the same rule applied to two
 		// answers to two different questions.
 		if lane == Lane::Latest {
-			for id in self.active_in(lane, &scope) {
-				self.cancel(id);
-			}
+			self.supersede(&scope, about);
 		}
 
 		let (id, job, start_now) = {
@@ -609,6 +631,8 @@ impl Jobs {
 					log_lines: 0,
 				},
 				scope: scope.clone(),
+				about,
+				superseded: false,
 				log: VecDeque::new(),
 				cancel: CancelToken::new(),
 				task: None,
@@ -705,8 +729,29 @@ impl Jobs {
 			.unwrap_or_default()
 	}
 
-	/// Ids of the jobs in `lane` and `scope` that could still do something.
-	fn active_in(&self, lane: Lane, scope: &str) -> Vec<JobId> {
+	/// Cancels the [`Lane::Latest`] work about one thing, because its result is not wanted any more: a
+	/// newer one is on its way, or what it was about is gone.
+	pub fn supersede(&self, scope: &str, about: Option<u32>) {
+		for id in self.active_in(Lane::Latest, scope, about) {
+			if let Some(entry) = self.inner.registry.lock().unwrap().entry(id) {
+				entry.superseded = true;
+			}
+			self.cancel(id);
+		}
+	}
+
+	/// Whether a person cancelled this job, rather than newer work. The first leaves nothing running that
+	/// would say how it ended.
+	#[must_use]
+	pub fn was_stopped(&self, id: JobId) -> bool {
+		let mut registry = self.inner.registry.lock().unwrap();
+		registry
+			.entry(id)
+			.is_some_and(|entry| entry.job.state == JobState::Cancelled && !entry.superseded)
+	}
+
+	/// Ids of the jobs in `lane` and `scope`, about the same thing, that could still do something.
+	fn active_in(&self, lane: Lane, scope: &str, about: Option<u32>) -> Vec<JobId> {
 		self
 			.inner
 			.registry
@@ -714,7 +759,9 @@ impl Jobs {
 			.unwrap()
 			.entries
 			.iter()
-			.filter(|entry| entry.job.lane == lane && entry.scope == scope && entry.job.state.is_active())
+			.filter(|entry| {
+				entry.job.lane == lane && entry.scope == scope && entry.about == about && entry.job.state.is_active()
+			})
 			.map(|entry| entry.job.id)
 			.collect()
 	}
@@ -995,6 +1042,30 @@ mod tests {
 		);
 	}
 
+	/// Opening a project builds all its graphs at once, and none of them is a newer version of another.
+	#[tokio::test]
+	async fn latest_supersedes_only_what_is_about_the_same_thing() {
+		let jobs = Jobs::new();
+		jobs.set_sink(WINDOW, Arc::new(|_| {}));
+		let slow = |_| async move {
+			tokio::time::sleep(Duration::from_secs(30)).await;
+			Ok(())
+		};
+		let first = jobs.submit_about("a", Lane::Latest, WINDOW, Some(1), slow);
+		let second = jobs.submit_about("b", Lane::Latest, WINDOW, Some(2), slow);
+		assert!(jobs.job(first).unwrap().state.is_active());
+
+		let again = jobs.submit_about("a", Lane::Latest, WINDOW, Some(1), slow);
+		assert_eq!(jobs.job(first).unwrap().state, JobState::Cancelled);
+		assert!(!jobs.was_stopped(first), "newer work took its place");
+		assert!(jobs.job(second).unwrap().state.is_active());
+
+		jobs.cancel(again);
+		assert!(jobs.was_stopped(again));
+		jobs.supersede(WINDOW, Some(2));
+		assert!(!jobs.job(second).unwrap().state.is_active());
+	}
+
 	/// And the lane is free again, or every export after it would wait for good.
 	#[tokio::test]
 	async fn a_job_that_panics_fails_and_lets_the_next_one_run() {
@@ -1063,6 +1134,8 @@ mod tests {
 				log_lines: 0,
 			},
 			scope: WINDOW.to_string(),
+			about: None,
+			superseded: false,
 			log: VecDeque::new(),
 			cancel: CancelToken::new(),
 			task: None,

@@ -74,6 +74,17 @@ describe('the map a bbox field borrows', () => {
 		expect(bboxField.holds('a')).toBe(true);
 	});
 
+	// The button that ends the drawing goes with the field, and the map cannot be dragged until it ends.
+	it('is given back when the field goes away while drawing', () => {
+		bboxField.focus('a', null, () => {});
+		bboxField.toggleDraw('a');
+		bboxField.drop('b');
+		expect(bboxField.drawing, 'another field going is not this one').toBe(true);
+		bboxField.drop('a');
+		expect(bboxField.drawing).toBe(false);
+		expect(bboxField.holds('a')).toBe(false);
+	});
+
 	it('hands a finished rectangle to the field and stops drawing', () => {
 		const commit = vi.fn();
 		bboxField.focus('a', null, commit);

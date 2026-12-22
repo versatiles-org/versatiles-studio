@@ -330,14 +330,15 @@ export const workbench = {
 		text: string,
 		kind: EditKind = 'structured',
 		source: string | null = null,
-		into: Into = 'current'
+		into: Into = 'current',
+		graph: number | null = document.graph
 	): Promise<DocumentView> {
-		if (into === 'new' || document.graph === null) {
+		if (into === 'new' || graph === null) {
 			const created = await addGraph(source, text);
 			await graphs.refresh();
 			return created;
 		}
-		return await setGraph(document.graph, text, kind);
+		return await setGraph(graph, text, kind);
 	},
 
 	// -- the graphs ------------------------------------------------------------------------------
@@ -690,6 +691,8 @@ export const workbench = {
 	 * inspect until the pipeline has built them, which the preview does.
 	 */
 	async open(source: string, into: Into = 'current'): Promise<void> {
+		// Decided now: opening can take minutes, and another graph may be selected by the time it is done.
+		const graph = document.graph;
 		// A remote container reads its index over the network, so this is not always instant.
 		status.waiting(`Opening ${filename(source)}…`);
 		try {
@@ -713,10 +716,10 @@ export const workbench = {
 				await this.applyDocument(opened);
 			} else if (kind.id === 'container') {
 				const result = await preview.mount(source, ({ step, fraction }) => status.advance(step, fraction));
-				document.show(await this.setText(result.vpl, 'replaced', source, into));
+				document.show(await this.setText(result.vpl, 'replaced', source, into, graph));
 				preview.frameNext();
 			} else {
-				const opened = await this.setText(await importReadNode(kind.id, source), 'replaced', source, into);
+				const opened = await this.setText(await importReadNode(kind.id, source), 'replaced', source, into, graph);
 				document.show(opened);
 				// Asked before the fields are complete: the data is framed when it first draws, which for
 				// a node still missing a field is once it has been filled in.
@@ -750,6 +753,8 @@ export const workbench = {
 			const found = await read();
 			if (!found) return;
 			colouring.cancel();
+			// The last project's tiles, or they stay on the map and end up in this one's style.
+			preview.forgetAll(mapOf());
 			recipe.restored(found);
 			// Measured figures belong to the project they were measured in, and graph ids start again.
 			analysis.clear();
@@ -774,8 +779,8 @@ export const workbench = {
 	 * a double-clicked container arrives on, and everything here used to go to `open`, which asks the
 	 * catalogue for a read node and gets none for a directory.
 	 */
-	async openPath(path: string): Promise<void> {
+	async openPath(path: string, into: Into = 'current'): Promise<void> {
 		if (await isProject(path).catch(() => false)) await this.adopt(() => project.at(path));
-		else await this.open(path);
+		else await this.open(path, into);
 	}
 };

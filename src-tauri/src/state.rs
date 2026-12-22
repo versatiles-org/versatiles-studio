@@ -21,16 +21,17 @@
 //! [Q32]: ../../docs/decisions.md
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use studio_core::{
 	diagnostics::Diagnostics,
-	graphs::Graphs,
-	history::History,
+	graphs::{GraphId, Graphs},
+	history::{History, Target},
 	jobs::Jobs,
 	server::ServerManager,
 	store::{Browsing, Layout, Recents, Views},
 	style::Recipe,
+	vpl::Document,
 };
 use tauri::Window;
 
@@ -110,6 +111,52 @@ impl Project {
 	#[must_use]
 	pub fn mount(&self, name: &str) -> String {
 		format!("{}.{name}", self.prefix)
+	}
+
+	/// Makes `dir` what relative paths resolve against, without changing which files they mean.
+	///
+	/// **Every graph's, not only the one being opened or saved.** There is one directory for the whole
+	/// project, so moving it for one `.vpl` had the others look for their data in the new place. The
+	/// history goes with them, or undo would bring the old paths back.
+	pub fn move_to(&mut self, dir: PathBuf) {
+		if dir == self.dir {
+			return;
+		}
+		let from = std::mem::replace(&mut self.dir, dir);
+		let ids: Vec<GraphId> = self.graphs.iter().map(|graph| graph.id).collect();
+		for id in ids {
+			self.reanchor(id, &from);
+		}
+		let to = &self.dir;
+		self.history.rewrite(|target, text| match target {
+			Target::Graph(_) => studio_core::bundle::reanchor(text, Some(&from), to).ok(),
+			Target::Style => None,
+		});
+	}
+
+	/// Notes that a graph was written to `path` as `written`, in the directory paths now resolve against.
+	///
+	/// The document becomes what was written, or the editor would show absolute paths where the file has
+	/// relative ones - and `dirty` compares the two, so it would read as unsaved right after saving.
+	pub fn saved(&mut self, id: GraphId, path: PathBuf, written: String) {
+		let dir = self.dir.clone();
+		self.reanchor(id, &dir);
+		if let Some(graph) = self.graphs.get_mut(id) {
+			graph.file = Some((path, written));
+		}
+	}
+
+	/// Rewrites one graph's paths, relative to `from` until now, as they are written beside `dir`.
+	fn reanchor(&mut self, id: GraphId, from: &Path) {
+		let Some(graph) = self.graphs.get_mut(id) else { return };
+		let text = graph.document.text();
+		let anchored = studio_core::bundle::reanchor(text, Some(from), &self.dir).ok();
+		if let Some(document) = anchored
+			.filter(|anchored| anchored != text)
+			.and_then(|anchored| Document::parse(anchored).ok())
+		{
+			graph.edit(document);
+		}
 	}
 
 	/// Everything this project has mounted, for taking it all down at once.
@@ -245,7 +292,39 @@ impl AppState {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use std::path::Path;
+
+	/// Saving one `.vpl` elsewhere moved the directory under every other graph of the window, which then
+	/// looked for its data in the new one.
+	#[test]
+	fn moving_the_directory_leaves_every_path_on_the_same_file() {
+		let mut project = Project::new("window-1", Layout::default());
+		project.dir = PathBuf::from("/maps");
+		let text = "from_container filename=berlin.mbtiles";
+		let id = project.graphs.add("berlin", Document::parse(text).unwrap(), None);
+		project
+			.history
+			.push(Target::Graph(id), text, studio_core::history::EditKind::Replaced);
+
+		project.move_to(PathBuf::from("/elsewhere"));
+		let moved = project.graphs.get(id).unwrap().document.text().to_string();
+		assert!(moved.contains("/maps/berlin.mbtiles"), "{moved}");
+		assert_eq!(project.history.current_of(Target::Graph(id)), Some(moved.as_str()));
+	}
+
+	/// What is on screen after a save is what is in the file, so there is nothing left to save.
+	#[test]
+	fn a_saved_graph_is_not_dirty() {
+		let mut project = Project::new("window-1", Layout::default());
+		project.dir = PathBuf::from("/maps");
+		let text = "from_container filename='/maps/data/berlin.mbtiles'";
+		let id = project.graphs.add("berlin", Document::parse(text).unwrap(), None);
+		let written = studio_core::bundle::reanchor(text, None, Path::new("/maps")).unwrap();
+
+		project.saved(id, PathBuf::from("/maps/berlin.vpl"), written.clone());
+		let graph = project.graphs.get(id).unwrap();
+		assert_eq!(graph.document.text(), written);
+		assert!(!graph.info().dirty);
+	}
 
 	/// The rule S7.1 exists for: what one window is editing is not what another is editing.
 	#[tokio::test]

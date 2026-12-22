@@ -79,6 +79,16 @@ export const bboxField = {
 		holder = null;
 		shown = null;
 		commit = null;
+	},
+
+	/**
+	 * Gives the map back for good, drawing or not - for a field that is gone from the screen. Left to
+	 * `release`, the map stayed in the drawing mode, with the button that ends it gone as well.
+	 */
+	drop(id: string): void {
+		if (holder !== id) return;
+		drawing = false;
+		this.release(id);
 	}
 };
 

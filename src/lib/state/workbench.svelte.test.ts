@@ -113,6 +113,7 @@ vi.mock('./preview.svelte', () => ({
 		syncContainers: note('preview.syncContainers', Promise.resolve()),
 		mount: note('preview.mount', Promise.resolve({ vpl: 'from_container filename=x' })),
 		clear: note('preview.clear'),
+		forgetAll: note('preview.forgetAll'),
 		rereadContainers: note('preview.rereadContainers'),
 		frameNext: note('preview.frameNext')
 	}
@@ -421,6 +422,20 @@ describe('starting a coloured relief', () => {
 	});
 });
 
+describe('opening something slow', () => {
+	it('writes it into the graph that was on screen when it was asked for', async () => {
+		state.graph = 1;
+		ipc.setGraph.mockResolvedValue(doc(1));
+		ipc.importOpening.mockImplementationOnce(() => {
+			state.graph = 2;
+			return Promise.resolve({ refused: null, kind: { id: 'container', operation: 'from_container' } });
+		});
+
+		await workbench.open('/a/planet.versatiles');
+		expect(ipc.setGraph).toHaveBeenCalledWith(1, 'from_container filename=x', 'replaced');
+	});
+});
+
 describe('adopting a project', () => {
 	/**
 	 * Every graph is mounted, not just the one that opens - a style names them all (S6.5), and this is
@@ -432,6 +447,7 @@ describe('adopting a project', () => {
 
 		expect(calls).toEqual([
 			'colouring.cancel',
+			'preview.forgetAll',
 			'style.restored',
 			'graphs.refresh',
 			'graphs.mountAll',

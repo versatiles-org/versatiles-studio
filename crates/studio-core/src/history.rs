@@ -219,6 +219,16 @@ impl History {
 		})
 	}
 
+	/// Rewrites every state held, for a change that is not an edit and holds for all of them: a source
+	/// renamed, or the folder its paths are relative to. `None` leaves a state as it is.
+	pub fn rewrite(&mut self, mut change: impl FnMut(Target, &str) -> Option<String>) {
+		for entry in &mut self.entries {
+			if let Some(text) = change(entry.target, &entry.text) {
+				entry.text = text;
+			}
+		}
+	}
+
 	/// Forgets everything. For a document that is no longer the same document.
 	pub fn clear(&mut self) {
 		self.entries.clear();

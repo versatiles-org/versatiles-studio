@@ -20,6 +20,7 @@
 
 import { listGraphs, removeGraph, renameGraph, setGraphEnabled, setNodeEnabled, type GraphInfo } from '../ipc/commands';
 import { preview } from './preview.svelte';
+import { style } from './style.svelte';
 
 let list = $state<GraphInfo[]>([]);
 
@@ -97,6 +98,8 @@ export const graphs = {
 		const before = this.nameOf(id);
 		await renameGraph(id, name);
 		if (before) preview.forget(before);
+		// The core moved the source's style to its new name, and this window's copy has the old one.
+		await style.load();
 		await this.refresh();
 		await this.mountAll();
 	},

@@ -20,6 +20,7 @@
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import {
 	copyPlan,
+	getGraph,
 	isProject,
 	openProject,
 	projectPath,
@@ -29,10 +30,18 @@ import {
 	type Recipe
 } from '../ipc/commands';
 import { colouring } from './colouring.svelte';
+import { document } from './document.svelte';
+import { graphs } from './graphs.svelte';
 import { status } from './status.svelte';
 
 /** The copy dialog's plan, or `null` when it is closed. */
 let plan = $state<CopyPlan | null>(null);
+
+/** Saving gave every graph a file and wrote its paths for the folder: the dots go, and the text follows. */
+async function afterSaving(): Promise<void> {
+	await graphs.refresh();
+	if (document.graph !== null) document.update((await getGraph(document.graph)) ?? document.current);
+}
 
 export const project = {
 	get copying(): CopyPlan | null {
@@ -71,6 +80,7 @@ export const project = {
 			status.busy('Saving the project…');
 			await colouring.done();
 			await saveProject(dir, styleText());
+			await afterSaving();
 			status.settle();
 		} catch (error) {
 			status.fail(error);
@@ -85,6 +95,7 @@ export const project = {
 			status.busy('Saving the project…');
 			await colouring.done();
 			await saveProject(dir, styleText());
+			await afterSaving();
 			status.settle();
 		} catch (error) {
 			status.fail(error);

@@ -2227,7 +2227,7 @@ export type LowerLevels = {
 /**
  *  What a build of one graph came to.
  * 
- *  **Three outcomes, because two of them used to be one.** `mount_graph` answered `Option<Preview>`,
+ *  **Several outcomes, because two of them used to be one.** `mount_graph` answered `Option<Preview>`,
  *  and `None` meant either *this graph has nothing to serve* or *a newer build took the lane* - two
  *  situations that want opposite things from the map. The first says the tiles on screen are stale
  *  and have to come off; the second says a build that is still running owns them and nothing here
@@ -2252,7 +2252,12 @@ export type Mounted =
  *  A newer build of the same graph superseded this one. Its answer is the current one, and this
  *  call must not act on the map on its way out.
  */
-{ type: "superseded" };
+{ type: "superseded" } | 
+/**
+ *  Someone stopped the build. Nothing newer is running, so what is on the map stays and nothing
+ *  else will say that it is over.
+ */
+{ type: "stopped" };
 
 /**  A ramp upstream knows by name, and the stops it stands for - what `ramp=default` means. */
 export type NamedRamp = {

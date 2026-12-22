@@ -225,18 +225,15 @@ export const preview = {
 	async mountAll(ids: number[]): Promise<void> {
 		// Only the tiles matter here: a graph switched off and a build that was superseded both leave
 		// this with nothing to file, and neither is news to a stack that is not on screen.
-		const results = await Promise.all(
-			ids.map((id) =>
-				mountGraph(id)
-					.then((mounted) => (mounted.type === 'tiles' ? mounted.preview : null))
-					.catch(() => null)
-			)
+		//
+		// Each is filed as it arrives, not all of them once the slowest is there: a graph removed or
+		// renamed meanwhile would come back with the rest.
+		await Promise.all(
+			ids.map(async (id) => {
+				const mounted = await mountGraph(id).catch(() => null);
+				if (mounted?.type === 'tiles') held.built = { ...held.built, [mounted.preview.name]: mounted.preview };
+			})
 		);
-		const next = { ...held.built };
-		for (const result of results) {
-			if (result) next[result.name] = result;
-		}
-		held.built = next;
 	},
 
 	/**
@@ -316,6 +313,9 @@ export const preview = {
 		// anything here would be a cancelled build undoing what the build that replaced it has
 		// already done. The bar is that build's to set too, which is what tells this from `nothing`.
 		if (mounted.type === 'superseded') return { kind: 'superseded' };
+
+		// Stopped from the status bar: the map keeps what it has, and nothing else will clear the bar.
+		if (mounted.type === 'stopped') return { kind: 'nothing' };
 
 		// **The graph serves nothing, so what it drew is stale.** Switched off, switched off down to
 		// nothing, or gone. This used to be indistinguishable from the case above and therefore had
@@ -474,6 +474,12 @@ export const preview = {
 		takeOff(map);
 		held.hairlines = null;
 		held.framed = false;
+	},
+
+	/** Takes everything off and forgets every graph's tiles - for a project replaced by another. */
+	forgetAll(map: MaplibreMap | undefined): void {
+		this.clear(map);
+		held.built = {};
 	},
 
 	/**

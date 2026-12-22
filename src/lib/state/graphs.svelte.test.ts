@@ -33,6 +33,9 @@ vi.mock('./preview.svelte', () => ({
 	}
 }));
 
+const loaded = vi.hoisted(() => vi.fn());
+vi.mock('./style.svelte', () => ({ style: { load: loaded } }));
+
 const { graphs } = await import('./graphs.svelte');
 
 const info = (id: number, name: string, enabled = true): GraphInfo =>
@@ -93,6 +96,7 @@ describe('renaming a graph', () => {
 		await graphs.rename(1, 'streets');
 		expect(forgotten).toEqual(['basemap']);
 		expect(mounted.flat()).toContain(1);
+		expect(loaded, 'its style is under the new name in the core only').toHaveBeenCalled();
 	});
 });
 

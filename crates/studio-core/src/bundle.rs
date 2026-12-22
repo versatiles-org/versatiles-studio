@@ -375,6 +375,10 @@ pub fn reanchor(text: &str, from: Option<&Path>, to: &Path) -> Result<String> {
 			return Ok(document.text().to_string());
 		};
 		index += 1;
+		// Not filled in yet, so it names nothing - not the directory it would be joined to.
+		if reference.value.is_empty() {
+			continue;
+		}
 
 		let path = match &reference.kind {
 			ReferenceKind::Remote => continue,
@@ -677,6 +681,13 @@ mod reanchor_tests {
 		let text = "from_container filename=berlin.mbtiles";
 		let out = reanchor(text, Some(&at("/home/anna/maps")), &at("/tmp/elsewhere")).unwrap();
 		assert_eq!(written(&out), ["/home/anna/maps/berlin.mbtiles"]);
+	}
+
+	#[test]
+	fn a_name_that_is_not_filled_in_stays_empty() {
+		let text = "from_container filename=''";
+		let out = reanchor(text, Some(&at("/home/anna/maps")), &at("/tmp/elsewhere")).unwrap();
+		assert_eq!(written(&out), [""]);
 	}
 
 	#[test]

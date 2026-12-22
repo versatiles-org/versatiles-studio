@@ -502,6 +502,26 @@ describe('the stack of built graphs', () => {
 		expect(Object.keys(preview.built)).toEqual(['places']);
 	});
 
+	// Filed with the others once all were there, a graph removed meanwhile came back.
+	it('does not bring back a graph removed while a slower one is still building', async () => {
+		let finish: (value: unknown) => void = () => {};
+		ipc.mountGraph.mockImplementation((id: number) =>
+			id === 1 ? Promise.resolve(mounted('places')) : new Promise((resolve) => (finish = resolve))
+		);
+		const all = preview.mountAll([1, 2]);
+		await vi.waitFor(() => expect(Object.keys(preview.built)).toEqual(['places']));
+		preview.forget('places');
+		finish(mounted('slow'));
+		await all;
+		expect(Object.keys(preview.built)).toEqual(['slow']);
+	});
+
+	it('quiets the bar when the build was stopped by hand', async () => {
+		ipc.mountGraph.mockResolvedValueOnce({ type: 'stopped' });
+		const outcome = await preview.refresh({ map, pipeline: document(), styled: unstyled, restored: false });
+		expect(outcome).toEqual({ kind: 'nothing' });
+	});
+
 	it('forgets a graph that has been removed', async () => {
 		ipc.mountGraph.mockResolvedValue(mounted('places'));
 		await preview.mountAll([1]);
