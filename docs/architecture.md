@@ -92,6 +92,7 @@ versatiles-studio/
 │           ├── dissect.rs      one drawn tile, taken apart               (A4, Q72)
 │           ├── assets.rs       install, pin, verify                      (G7)
 │           ├── glyphs.rs       someone's own fonts, converted            (D9)
+│           ├── font_export.rs  installed fonts, written out to host      (G7)
 │           ├── paths.rs        the guard on a path assembled from data
 │           ├── browse.rs       folders for the file dialog, local and SFTP (Q73)
 │           ├── webdav.rs       WebDAV folders, and the passwords for them (Q73)

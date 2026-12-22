@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { addFonts, fontFamilies, installFont, removeFont, type Family } from '../ipc/commands';
+	import { save } from '@tauri-apps/plugin-dialog';
+	import { addFonts, exportFonts, fontFamilies, installFont, removeFont, type Family } from '../ipc/commands';
 	import { megabytes } from '../common/format';
 	import { askForFonts } from '../common/import';
 	import { jobs } from '../state/jobs.svelte';
+	import Menu, { type MenuItem } from '../common/Menu.svelte';
 	import Modal from '../common/Modal.svelte';
 	import Note from '../common/Note.svelte';
 
@@ -75,10 +77,46 @@
 			const paths = await askForFonts();
 			if (paths.length === 0) return;
 			variable = [];
+			exported = null;
 			variable = await addFonts(paths);
 			problem = null;
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	/// The fonts converted here. Exported together, because side by side their lists would hide each other.
+	const own = $derived(families.filter((family) => family.own));
+
+	/// The file being written, and then the one that was (#61).
+	let exporting = $state<string | null>(null);
+	let exported = $state<string | null>(null);
+
+	const forms: MenuItem[] = [
+		{ id: 'tar.gz', label: 'For versatiles serve', description: 'One .tar.gz, served as it is' },
+		{ id: 'zip', label: 'For any web server', description: 'A .zip to unpack, one folder per font' }
+	];
+
+	async function write(ids: string[], name: string, form: string) {
+		if (exporting !== null) return;
+		exported = null;
+		problem = null;
+		try {
+			const target = await save({
+				title: 'Export Fonts',
+				defaultPath: `${name}.${form}`,
+				// The last part only, which is all a system dialog takes for an extension.
+				filters: [{ name: 'Glyphs', extensions: [form.split('.').at(-1)!] }]
+			});
+			if (!target) return;
+			const file = target.split(/[\\/]/).at(-1)!;
+			exporting = file;
+			await exportFonts(ids, target);
+			exported = file;
+		} catch (error) {
+			problem = error instanceof Error ? error.message : String(error);
+		} finally {
+			exporting = null;
 		}
 	}
 
@@ -114,7 +152,7 @@
 	<Note tone="lead">
 		Studio ships Latin glyphs and the sprite set. A family here covers everything its script has - install one when a
 		map needs text Studio cannot draw yet. Or add TTF or OTF files of your own, if their licence allows them to be
-		converted and used in a map.
+		converted and used in a map. Hosting an exported font publishes it, which its licence has to allow as well.
 	</Note>
 
 	<ul class="list slot">
@@ -124,23 +162,57 @@
 				<span class="size">{megabytes(family.bytes)}</span>
 				{#if family.installed}
 					<span class="state">{family.own ? 'your own' : 'installed'}</span>
+					<Menu
+						label="Export…"
+						title="Export {family.name}"
+						items={forms}
+						onPick={(form) => void write([family.id], family.name, form)}
+					/>
 					<button type="button" class="button" onclick={() => void remove(family.id)}>Remove</button>
 				{:else if installing(family.id)}
 					<span class="state">installing…</span>
 					<span></span>
+					<span></span>
 				{:else}
 					<span class="state"></span>
+					<span></span>
 					<button type="button" class="button" onclick={() => void install(family.id)}>Install</button>
 				{/if}
 			</li>
 		{:else}
 			{#if loaded}<li><Note tone="empty">No families in this build's manifest.</Note></li>{/if}
 		{/each}
+		{#if own.length > 1}
+			<li class="family">
+				<span class="all">All your own fonts</span>
+				<span class="size">{megabytes(own.reduce((total, family) => total + family.bytes, 0))}</span>
+				<span></span>
+				<Menu
+					label="Export…"
+					title="Export all your own fonts"
+					items={forms}
+					onPick={(form) =>
+						void write(
+							own.map((family) => family.id),
+							'fonts',
+							form
+						)}
+				/>
+				<span></span>
+			</li>
+		{/if}
 	</ul>
 
 	<div class="slot" style:--lines={2}>
 		{#if problem ?? failure}
 			<Note tone="problem">{problem ?? failure}</Note>
+		{:else if exporting}
+			<Note>Writing {exporting}…</Note>
+		{:else if exported}
+			<Note tone="aside">
+				{exported} is written. A style has one address for all its glyphs, so host it together with the other fonts the style
+				uses.
+			</Note>
 		{:else if variable.length > 0}
 			<Note tone="aside">
 				{variable.join(', ')}: a variable font, so only its default weight is converted. For others, add a file per
@@ -175,7 +247,7 @@
 		display: grid;
 		/* Every row the same four tracks, and the sizes given a track of their own - each `li` is its
 		   own grid, so a column only lines up if its width does not depend on the row. */
-		grid-template-columns: 1fr 5rem 5rem 5.5rem;
+		grid-template-columns: 1fr 5rem 4.5rem 3.5rem 5.5rem;
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-2) 0;
@@ -183,6 +255,10 @@
 
 		.name {
 			font-family: var(--font-mono);
+			font-size: var(--text-sm);
+		}
+
+		.all {
 			font-size: var(--text-sm);
 		}
 

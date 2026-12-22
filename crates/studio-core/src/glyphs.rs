@@ -9,6 +9,7 @@
 //!
 //! [#59]: https://github.com/versatiles-org/versatiles-studio/issues/59
 
+use crate::archive::append_bytes;
 use crate::assets;
 use crate::jobs::JobHandle;
 use anyhow::{Context, Result, bail, ensure};
@@ -129,25 +130,17 @@ fn write_face(
 
 	// First, because listing the faces reads an archive only as far as this.
 	let list = build_font_families_json(std::iter::once((&id.to_string(), font)))?;
-	append(&mut tar, "font_families.json", &list)?;
+	append_bytes(&mut tar, "font_families.json", &list)?;
 	for block in font.get_blocks() {
 		let glyphs = block.render(renderer, true)?;
 		rendered(block.len() as u64)?;
-		append(&mut tar, &format!("{id}/{}", block.filename()), &glyphs)?;
+		append_bytes(&mut tar, &format!("{id}/{}", block.filename()), &glyphs)?;
 	}
 
 	tar.into_inner()
 		.and_then(flate2::write::GzEncoder::finish)
 		.and_then(|mut file| file.flush())
 		.with_context(|| format!("writing {}", path.display()))
-}
-
-fn append(tar: &mut tar::Builder<impl Write>, name: &str, bytes: &[u8]) -> Result<()> {
-	let mut header = tar::Header::new_gnu();
-	header.set_size(bytes.len() as u64);
-	header.set_mode(0o644);
-	tar.append_data(&mut header, name, bytes)
-		.with_context(|| format!("writing {name}"))
 }
 
 /// A family's name as `versatiles_glyphs` spells it in an id: `Noto Sans` is `noto_sans`.

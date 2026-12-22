@@ -210,6 +210,69 @@ test('keeps the fonts dialog in place while fonts are added', async ({ page }) =
 	await expect.poll(() => core.argsOf('removeFont')).toEqual([{ id: 'own-acme_bold' }]);
 });
 
+// #61: one font, and then all of one's own as one file.
+test('keeps the fonts dialog in place while fonts are exported', async ({ page }) => {
+	const written = gate();
+	let refused = false;
+	const row = { bytes: 24e6, installed: true };
+	const core = await openWorkbench(page, {
+		fontFamilies: () => [
+			{ ...row, id: 'noto_sans', name: 'noto_sans', own: false },
+			{ ...row, id: 'own-acme_bold', name: 'acme_bold', own: true },
+			{ ...row, id: 'own-acme_regular', name: 'acme_regular', own: true }
+		],
+		exportFonts: async () => {
+			await written.opened;
+			return refused ? refuse('cannot write fonts.gz: fonts are written as .tar.gz or .zip') : null;
+		}
+	});
+	let target: string | null = null;
+	core.plugins['plugin:dialog|save'] = () => target;
+	await menu(page, 'fonts');
+	const dialog = page.getByRole('dialog', { name: 'Fonts' });
+	const choose = async (font: string, form: string) => {
+		await dialog.getByTitle(`Export ${font}`, { exact: true }).click();
+		await page.screenshot({ path: `${SHOTS}/fonts-export.png` });
+		await dialog.getByRole('menuitem', { name: form }).click();
+	};
+
+	// Escape is the menu's first, and the dialog's only after that.
+	await dialog.getByTitle('Export acme_bold').click();
+	await page.keyboard.press('Escape');
+	await expect(dialog.getByRole('menu')).toHaveCount(0);
+	await expect(dialog).toBeVisible();
+
+	await choose('acme_bold', 'For versatiles serve');
+	await expect(dialog.getByRole('menu')).toHaveCount(0);
+	expect(core.argsOf('exportFonts'), 'no place was chosen').toEqual([]);
+
+	target = '/home/anna/acme_bold.tar.gz';
+	await still(page, 'a font being written', async () => {
+		await choose('acme_bold', 'For versatiles serve');
+		await expect(dialog.getByText('Writing acme_bold.tar.gz…')).toBeVisible();
+	});
+	await still(page, 'a font written', async () => {
+		await written.open();
+		await expect(dialog.getByText(/acme_bold.tar.gz is written/)).toBeVisible();
+	});
+	await page.screenshot({ path: `${SHOTS}/fonts-exported.png` });
+
+	target = 'C:\\Users\\Anna\\fonts.zip';
+	await choose('all your own fonts', 'For any web server');
+	await expect(dialog.getByText(/^fonts.zip is written/)).toBeVisible();
+	expect(core.argsOf('exportFonts')).toEqual([
+		{ ids: ['own-acme_bold'], target: '/home/anna/acme_bold.tar.gz' },
+		{ ids: ['own-acme_bold', 'own-acme_regular'], target }
+	]);
+
+	refused = true;
+	await still(page, 'a refused export', async () => {
+		await choose('noto_sans', 'For any web server');
+		await expect(dialog.getByRole('alert')).toContainText('.tar.gz or .zip');
+	});
+	expectAllAnswered(core);
+});
+
 test('keeps the update dialog in place, whatever the answer', async ({ page }) => {
 	const core = await openWorkbench(page);
 	const dialog = page.getByRole('dialog', { name: 'Software update' });

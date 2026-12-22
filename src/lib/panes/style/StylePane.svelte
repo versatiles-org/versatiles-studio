@@ -602,7 +602,7 @@
 					<Note tone="aside">
 						{ownFonts.join(', ')}
 						{ownFonts.length === 1 ? 'is a font' : 'are fonts'} of your own and not on versatiles.org, where this style looks.
-						Host the glyphs yourself, or export a bundle, which has them.
+						Export the glyphs under Fonts… to host them yourself, or export a bundle, which has them.
 					</Note>
 				{/if}
 

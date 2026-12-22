@@ -541,6 +541,13 @@ export const commands = {
 	 *  refused in the dialog it was chosen in.
 	 */
 	addFonts: (paths: string[]) => typedError<string[], string>(__TAURI_INVOKE("add_fonts", { paths })),
+	/**
+	 *  Writes installed fonts as one file, to be hosted elsewhere (#61): a `.tar.gz` or a `.zip`, whichever
+	 *  `target` is named.
+	 * 
+	 *  **On a blocking thread**: a family is up to 77 MB of glyphs to pack.
+	 */
+	exportFonts: (ids: string[], target: string) => typedError<null, string>(__TAURI_INVOKE("export_fonts", { ids, target })),
 	/**  Removes a family, and stops serving it. Reports whether one was there. */
 	removeFont: (id: string) => typedError<boolean, string>(__TAURI_INVOKE("remove_font", { id })),
 	/**

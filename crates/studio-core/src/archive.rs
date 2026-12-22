@@ -153,6 +153,35 @@ pub fn write_zip(path: &Path, entries: &[Entry]) -> Result<()> {
 	Ok(())
 }
 
+/// Writes the entries as one `.tar.gz`, which is what `versatiles serve` reads files from.
+pub fn write_tar_gz(path: &Path, entries: &[Entry]) -> Result<()> {
+	let file = std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?;
+	let gzip = flate2::write::GzEncoder::new(std::io::BufWriter::new(file), flate2::Compression::default());
+	let mut tar = tar::Builder::new(gzip);
+	for entry in entries {
+		paths::within(Path::new(""), &entry.path)?;
+		match &entry.content {
+			Content::Bytes(bytes) => append_bytes(&mut tar, &entry.path, bytes)?,
+			Content::File(from) => tar
+				.append_path_with_name(from, &entry.path)
+				.with_context(|| format!("adding {}", from.display()))?,
+		}
+	}
+	tar.into_inner()
+		.and_then(flate2::write::GzEncoder::finish)
+		.and_then(|mut file| file.flush())
+		.with_context(|| format!("writing {}", path.display()))
+}
+
+/// Adds one file to a tar from memory, readable by everyone.
+pub(crate) fn append_bytes(tar: &mut tar::Builder<impl Write>, name: &str, bytes: &[u8]) -> Result<()> {
+	let mut header = tar::Header::new_gnu();
+	header.set_size(bytes.len() as u64);
+	header.set_mode(0o644);
+	tar.append_data(&mut header, name, bytes)
+		.with_context(|| format!("writing {name}"))
+}
+
 /// Whether two paths are the same file, as far as can be told without opening them.
 ///
 /// `canonicalize` fails on a path that does not exist yet, which is the ordinary case for a
@@ -211,7 +240,7 @@ mod tests {
 		);
 	}
 
-	/// Both writers refuse it, because both are reachable with a name that came from data.
+	/// Every writer refuses it, because each is reachable with a name that came from data.
 	#[test]
 	fn an_entry_cannot_escape_the_target() {
 		let dir = crate::testing::dir("archive-escape");
@@ -223,6 +252,7 @@ mod tests {
 			"written outside the target"
 		);
 		assert!(write_zip(&crate::testing::path("escape.zip"), &escaping).is_err());
+		assert!(write_tar_gz(&crate::testing::path("escape.tar.gz"), &escaping).is_err());
 	}
 
 	/// The destination can be where the source already lives; copying a file onto itself empties it.

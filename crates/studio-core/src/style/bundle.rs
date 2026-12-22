@@ -95,7 +95,7 @@ fn dedup(fonts: &[String]) -> Vec<String> {
 /// asking per file. But a glyph archive stores a range two faces share once, and the other as a link to
 /// it - an italic's Arabic is the upright's - and that target may be under another prefix, already
 /// passed by. The bundle gets a copy of it: a link would mean nothing to a web server or a `.zip`.
-fn take(archive: &Path, prefix: &str, into: &str) -> Result<Vec<Entry>> {
+pub(crate) fn take(archive: &Path, prefix: &str, into: &str) -> Result<Vec<Entry>> {
 	let mut out = Vec::new();
 	// Every link in the archive, since one may lead to another; and those wanted, by where they go.
 	let mut links = HashMap::new();

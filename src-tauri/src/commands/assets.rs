@@ -89,6 +89,24 @@ pub async fn add_fonts(
 	Ok(variable)
 }
 
+/// Writes installed fonts as one file, to be hosted elsewhere (#61): a `.tar.gz` or a `.zip`, whichever
+/// `target` is named.
+///
+/// **On a blocking thread**: a family is up to 77 MB of glyphs to pack.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_fonts(
+	state: State<'_, AppState>,
+	ids: Vec<String>,
+	target: std::path::PathBuf,
+) -> Result<(), String> {
+	let dir = state.asset_dir.clone();
+	tauri::async_runtime::spawn_blocking(move || studio_core::font_export::export(&dir, &ids, &target))
+		.await
+		.map_err(|error| format!("{error}"))?
+		.map_err(|error| format!("{error:#}"))
+}
+
 /// Removes a family, and stops serving it. Reports whether one was there.
 #[tauri::command]
 #[specta::specta]

@@ -312,6 +312,9 @@ export const installFont = (id: string) => unwrap(commands.installFont(id));
  */
 export const addFonts = (paths: string[]) => unwrap(commands.addFonts(paths));
 
+/** Writes installed fonts as one `.tar.gz` or `.zip`, whichever `target` is named (#61). */
+export const exportFonts = (ids: string[], target: string) => unwrap(commands.exportFonts(ids, target));
+
 /** Removes a family. Reports whether one was there. */
 export const removeFont = (id: string) => unwrap(commands.removeFont(id));
 

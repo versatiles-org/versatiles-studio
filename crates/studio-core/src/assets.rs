@@ -136,7 +136,7 @@ pub fn own_id(face: &str) -> String {
 	format!("{OWN}{face}")
 }
 
-fn is_own(archive: &Path) -> bool {
+pub(crate) fn is_own(archive: &Path) -> bool {
 	archive
 		.file_name()
 		.is_some_and(|name| name.to_string_lossy().starts_with(OWN))
