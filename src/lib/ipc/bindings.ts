@@ -548,6 +548,8 @@ export const commands = {
 	 *  **On a blocking thread**: a family is up to 77 MB of glyphs to pack.
 	 */
 	exportFonts: (ids: string[], target: string) => typedError<null, string>(__TAURI_INVOKE("export_fonts", { ids, target })),
+	/**  The faces of one installed font and the characters each has, for a closer look at it (#62). */
+	fontCoverage: (id: string) => typedError<Coverage[], string>(__TAURI_INVOKE("font_coverage", { id })),
 	/**  Removes a family, and stops serving it. Reports whether one was there. */
 	removeFont: (id: string) => typedError<boolean, string>(__TAURI_INVOKE("remove_font", { id })),
 	/**
@@ -1295,6 +1297,13 @@ export type CopyPlan = {
 	 *  still worth making and the person making it should know.
 	 */
 	missing: Reference[],
+};
+
+/**  A face, and which characters it has. */
+export type Coverage = {
+	face: Face,
+	/**  The blocks of 16 code points it has something in, in hexadecimal: `0,2-7,A-51`. */
+	blocks: string,
 };
 
 /**

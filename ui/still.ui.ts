@@ -273,6 +273,106 @@ test('keeps the fonts dialog in place while fonts are exported', async ({ page }
 	expectAllAnswered(core);
 });
 
+// #62: drawn from the bundled Noto Sans, over the suite's own server, as the map's labels are.
+test('keeps a font’s details in place while it is looked at', async ({ page }) => {
+	const face = { family: 'Noto Sans', width: 'normal', italic: false, own: false };
+	const core = await openLauncher(
+		page,
+		new FakeCore({
+			fontFamilies: () => [
+				{ id: 'noto_sans', name: 'noto_sans', bytes: 48e6, installed: true, own: false },
+				{ id: 'lato', name: 'lato', bytes: 5e6, installed: false, own: false }
+			],
+			fontCoverage: () => [
+				{ face: { ...face, id: 'noto_sans_bold', weight: 700 }, blocks: '2-7,A-3F' },
+				{ face: { ...face, id: 'noto_sans_regular', weight: 400 }, blocks: '2-7,A-3F,2000' }
+			]
+		})
+	);
+	// A file that is no glyph file, as a server that answers everything with its front page has.
+	await page.route('**/noto_sans_*/131072-131327.pbf', (route) => route.fulfill({ body: '<!doctype html>' }));
+	const asked: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().includes('.pbf')) asked.push(request.url().split('/').slice(-2).join('/'));
+	});
+
+	await menu(page, 'fonts');
+	const fonts = page.getByRole('dialog', { name: 'Fonts' });
+	await expect(fonts.getByTitle('Inspect lato')).toHaveCount(0);
+	await fonts.getByTitle('Inspect noto_sans').click();
+	const dialog = page.getByRole('dialog', { name: 'Font noto_sans' });
+	const cells = dialog.getByRole('list', { name: 'Characters' }).getByRole('listitem');
+	await expect(dialog.getByText('noto_sans_regular')).toBeVisible();
+	await expect(cells.filter({ hasText: '0041' })).toHaveAttribute('title', 'A U+0041');
+	expect(asked, 'only what is shown is loaded').toEqual(['noto_sans_regular/0-255.pbf']);
+
+	/** How much ink the sample has. */
+	const ink = () =>
+		dialog.locator('.sample canvas').evaluate((canvas: HTMLCanvasElement) =>
+			canvas
+				.getContext('2d')!
+				.getImageData(0, 0, canvas.width, canvas.height)
+				.data.reduce((sum, value, index) => sum + (index % 4 === 3 ? value : 0), 0)
+		);
+	const regular = await ink();
+	expect(regular).toBeGreaterThan(10_000);
+	await page.screenshot({ path: `${SHOTS}/font-details.png` });
+
+	// The launcher at its smallest: the characters are further down, and not squeezed to nothing.
+	await page.setViewportSize({ width: 720, height: 480 });
+	await cells.filter({ hasText: '0041' }).scrollIntoViewIfNeeded();
+	await expect(cells.filter({ hasText: '0041' })).toBeInViewport({ ratio: 1 });
+	await page.screenshot({ path: `${SHOTS}/font-details-small.png` });
+	await page.setViewportSize({ width: 1280, height: 800 });
+
+	await still(page, 'another face', async () => {
+		await dialog.getByLabel('Face').selectOption('noto_sans_bold');
+		await expect.poll(ink).toBeGreaterThan(regular * 1.1);
+	});
+	await dialog.getByLabel('Face').selectOption('noto_sans_regular');
+
+	const sample = dialog.getByLabel('Sample text');
+	await still(page, 'a character it lacks', async () => {
+		await sample.fill('Größe 漢字 '.repeat(20));
+		await expect(dialog.getByText('Not in this font: 漢 (U+6F22), 字 (U+5B57)')).toBeVisible();
+	});
+	await page.emulateMedia({ colorScheme: 'dark' });
+	const brightest = () =>
+		dialog.locator('.sample canvas').evaluate((canvas: HTMLCanvasElement) =>
+			canvas
+				.getContext('2d')!
+				.getImageData(0, 0, canvas.width, canvas.height)
+				.data.reduce((most, value, index) => (index % 4 === 1 ? Math.max(most, value) : most), 0)
+		);
+	await expect.poll(brightest, 'light on dark').toBeGreaterThan(200);
+	await page.screenshot({ path: `${SHOTS}/font-details-dark.png` });
+	await page.emulateMedia({ colorScheme: 'light' });
+	await still(page, 'no text', () => sample.fill(''));
+
+	const range = dialog.getByLabel('Unicode range');
+	await still(
+		page,
+		'another range',
+		async () => {
+			await range.selectOption({ label: 'U+0100 - U+01FF: Latin' });
+			await expect(cells.filter({ hasText: '0100' })).toHaveCount(1);
+		},
+		{ except: '.characters' }
+	);
+	await still(page, 'a file that cannot be read', async () => {
+		await range.selectOption(String(0x20000));
+		await expect(dialog.getByRole('alert')).toContainText('noto_sans_regular/131072-131327.pbf cannot be read');
+	});
+	await expect(cells).toHaveCount(0);
+	await page.screenshot({ path: `${SHOTS}/font-details-broken.png` });
+
+	// Back to the list, which is still there.
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await expect(fonts).toBeVisible();
+	expectAllAnswered(core);
+});
+
 test('keeps the update dialog in place, whatever the answer', async ({ page }) => {
 	const core = await openWorkbench(page);
 	const dialog = page.getByRole('dialog', { name: 'Software update' });

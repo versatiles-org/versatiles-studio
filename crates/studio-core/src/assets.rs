@@ -292,6 +292,48 @@ struct ListedFace {
 	style: String,
 	weight: u16,
 	width: String,
+	#[serde(default)]
+	codeblocks: String,
+}
+
+/// A face, and which characters it has.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+pub struct Coverage {
+	pub face: Face,
+	/// The blocks of 16 code points it has something in, in hexadecimal: `0,2-7,A-51`.
+	pub blocks: String,
+}
+
+/// The faces of one installed font, for a closer look at it (#62). Unlike [`faces`], this says what is
+/// wrong with an archive that cannot be read: it is the one somebody asked about.
+pub fn coverage(dir: &Path, id: &str) -> Result<Vec<Coverage>> {
+	let archive = archive_path(dir, id)?;
+	let own = is_own(&archive);
+	Ok(listed(&archive)?
+		.into_iter()
+		.flat_map(|family| {
+			let name = family.name;
+			family.faces.into_iter().map(move |mut listed| Coverage {
+				blocks: std::mem::take(&mut listed.codeblocks),
+				face: listed.face(&name, own),
+			})
+		})
+		.collect())
+}
+
+impl ListedFace {
+	fn face(self, family: &str, own: bool) -> Face {
+		Face {
+			id: self.id,
+			family: family.to_string(),
+			weight: self.weight,
+			width: self.width,
+			italic: self.style != "normal",
+			own,
+		}
+	}
 }
 
 /// Every face in `archives`, each once ([#58]).
@@ -312,14 +354,7 @@ pub fn faces(archives: &[PathBuf]) -> Vec<Face> {
 		.flat_map(|(own, families)| families.into_iter().map(move |family| (own, family)))
 		.flat_map(|(own, family)| {
 			let name = family.name;
-			family.faces.into_iter().map(move |face| Face {
-				id: face.id,
-				family: name.clone(),
-				weight: face.weight,
-				width: face.width,
-				italic: face.style != "normal",
-				own,
-			})
+			family.faces.into_iter().map(move |face| face.face(&name, own))
 		})
 		.filter(|face| seen.insert(face.id.clone()))
 		.collect()
@@ -519,6 +554,32 @@ mod tests {
 				}
 			]
 		);
+	}
+
+	#[test]
+	fn one_font_is_described_with_the_characters_it_has() {
+		let dir = crate::testing::dir("assets-coverage");
+		let archive = listing(
+			"acme.tar.gz",
+			"font_families.json",
+			"Acme",
+			&[("acme_bold", 700, "italic")],
+		);
+		std::fs::copy(archive, archive_path(&dir, &own_id("acme_bold")).unwrap()).unwrap();
+		std::fs::write(archive_path(&dir, "broken").unwrap(), b"not an archive").unwrap();
+
+		let found = coverage(&dir, "own-acme_bold").unwrap();
+		assert_eq!(found.len(), 1);
+		assert_eq!(found[0].blocks, "0-7");
+		let face = &found[0].face;
+		assert_eq!(
+			(face.family.as_str(), face.weight, face.italic, face.own),
+			("Acme", 700, true, true)
+		);
+
+		for id in ["broken", "lato", "../acme"] {
+			assert!(coverage(&dir, id).is_err(), "{id}");
+		}
 	}
 
 	/// The archive as it ships, so a change of the list's format upstream is noticed here.

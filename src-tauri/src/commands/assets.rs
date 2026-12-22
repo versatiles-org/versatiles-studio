@@ -4,7 +4,7 @@
 //! most projects never need, so it is fetched when someone asks for it and can be removed again.
 
 use crate::state::AppState;
-use studio_core::assets::{Face, Family};
+use studio_core::assets::{Coverage, Face, Family};
 use studio_core::jobs::{JobId, Lane};
 use tauri::{AppHandle, State};
 
@@ -87,6 +87,17 @@ pub async fn add_fonts(
 		},
 	);
 	Ok(variable)
+}
+
+/// The faces of one installed font and the characters each has, for a closer look at it (#62).
+#[tauri::command]
+#[specta::specta]
+pub async fn font_coverage(state: State<'_, AppState>, id: String) -> Result<Vec<Coverage>, String> {
+	let dir = state.asset_dir.clone();
+	tauri::async_runtime::spawn_blocking(move || studio_core::assets::coverage(&dir, &id))
+		.await
+		.map_err(|error| format!("{error}"))?
+		.map_err(|error| format!("{error:#}"))
 }
 
 /// Writes installed fonts as one file, to be hosted elsewhere (#61): a `.tar.gz` or a `.zip`, whichever

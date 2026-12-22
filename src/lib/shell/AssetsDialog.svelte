@@ -8,6 +8,7 @@
 	import Menu, { type MenuItem } from '../common/Menu.svelte';
 	import Modal from '../common/Modal.svelte';
 	import Note from '../common/Note.svelte';
+	import FontDialog from './FontDialog.svelte';
 
 	// Font families, installed on demand (G7, S4.1, [Q9]).
 	//
@@ -27,6 +28,8 @@
 
 	let families = $state<Family[]>([]);
 	let problem = $state<string | null>(null);
+	/// The font being looked at closely (#62).
+	let inspected = $state<Family | null>(null);
 	/// The variable fonts among the files last added, of which only one weight is converted (#59).
 	let variable = $state<string[]>([]);
 	/// Whether the manifest has been read, so "none" is an answer and not the moment before one.
@@ -159,7 +162,18 @@
 	<ul class="list slot">
 		{#each families as family (family.id)}
 			<li class="family">
-				<span class="name truncate" title={family.name}>{family.name}</span>
+				{#if family.installed}
+					<button
+						type="button"
+						class="link name truncate"
+						title="Inspect {family.name}"
+						onclick={() => (inspected = family)}
+					>
+						{family.name}
+					</button>
+				{:else}
+					<span class="name truncate" title={family.name}>{family.name}</span>
+				{/if}
 				<span class="size">{megabytes(family.bytes)}</span>
 				{#if family.installed}
 					<span class="state">{family.own ? 'your own' : 'installed'}</span>
@@ -235,6 +249,10 @@
 	{/snippet}
 </Modal>
 
+{#if inspected}
+	<FontDialog family={inspected} onClose={() => (inspected = null)} />
+{/if}
+
 <style>
 	.list {
 		margin: 0;
@@ -255,6 +273,8 @@
 		border-bottom: 1px solid var(--rule);
 
 		.name {
+			justify-self: start;
+			max-width: 100%;
 			font-family: var(--font-mono);
 			font-size: var(--text-sm);
 		}

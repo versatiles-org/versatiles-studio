@@ -89,7 +89,8 @@
 		"@tauri-apps/plugin-process": "^2.4.0",
 		"@tauri-apps/plugin-updater": "^2.14.1",
 		"@versatiles/style": "^9.1.3",
-		"maplibre-gl": "6.22.0"
+		"maplibre-gl": "6.22.0",
+		"pbf": "^5.2.1"
 	},
 	"allowScripts": {
 		"esbuild": true,

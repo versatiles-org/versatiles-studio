@@ -62,6 +62,7 @@ export type {
 	Carried,
 	Compression,
 	CopyPlan,
+	Coverage,
 	Face,
 	Family,
 	Fit,
@@ -292,6 +293,9 @@ export const projectPath = () => unwrap(commands.projectPath());
 
 /** Every face a label can be drawn in, from every installed family and the bundled one (#58). */
 export const fontFaces = () => unwrap(commands.fontFaces());
+
+/** One installed font's faces, and the characters each has (#62). */
+export const fontCoverage = (id: string) => unwrap(commands.fontCoverage(id));
 
 /** Every font family this build offers, and whether it is installed (G7, S4.1). */
 export const fontFamilies = () => unwrap(commands.fontFamilies());
