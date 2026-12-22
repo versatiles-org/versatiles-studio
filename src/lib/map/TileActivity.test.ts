@@ -95,6 +95,7 @@ function fakeMap(zoom = 2) {
 			source = { setData: (next) => (data = next) };
 		},
 		removeSource: () => (source = undefined),
+		getLayersOrder: () => [],
 		getLayer: (id: string) => (layers.has(id) ? { id } : undefined),
 		addLayer: (layer: { id: string }) => layers.add(layer.id),
 		moveLayer: () => {},

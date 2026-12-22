@@ -10,7 +10,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Map as MaplibreMap, LayerSpecification } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
-import { mapOverlay, NOTHING } from './overlay';
+import { mapOverlay, NOTHING, type OverlaySpec } from './overlay';
 
 /** One point, so a `setData` can be told from the empty collection it starts at. */
 const SOMETHING: FeatureCollection = {
@@ -32,6 +32,8 @@ const LAYERS: LayerSpecification[] = [
 function fakeMap(options: { refuse?: string[] } = {}) {
 	const sources = new Map<string, { data: FeatureCollection }>();
 	const layers: string[] = [];
+	/** Every layer that was moved. On the real map each one is a style change, and a repaint. */
+	const moves: string[] = [];
 	const handlers = new Map<string, Set<() => void>>();
 	const refuse = new Set(options.refuse ?? []);
 
@@ -47,7 +49,9 @@ function fakeMap(options: { refuse?: string[] } = {}) {
 			if (refuse.has(layer.id)) throw new Error(`refused ${layer.id}`);
 			layers.push(layer.id);
 		},
+		getLayersOrder: () => [...layers],
 		moveLayer: (id: string) => {
+			moves.push(id);
 			layers.splice(layers.indexOf(id), 1);
 			layers.push(id);
 		},
@@ -65,6 +69,7 @@ function fakeMap(options: { refuse?: string[] } = {}) {
 	return {
 		map: map as unknown as MaplibreMap,
 		layers,
+		moves,
 		allow,
 		/** What is on the source now - the thing a layer would actually draw. */
 		data: (id = 'x') => sources.get(id)?.data,
@@ -210,5 +215,35 @@ describe('mapOverlay', () => {
 		const overlay = mapOverlay(fake.map, spec());
 		expect(() => overlay.dispose()).not.toThrow();
 		expect(fake.has()).toBe(false);
+	});
+});
+
+describe('staying on top without moving for nothing', () => {
+	const spec = (id: string): OverlaySpec => ({
+		source: id,
+		layers: () => [{ id: `${id}:line`, type: 'line', source: id }],
+		data: () => NOTHING
+	});
+
+	// A move fires `styledata`, which asks for the next one: two overlays that each want the top would
+	// repaint the map for as long as it is open.
+	it('leaves layers alone that only have other overlays above them', () => {
+		const { map, moves, fire } = fakeMap();
+		mapOverlay(map, spec('a'));
+		mapOverlay(map, spec('b'));
+		fire('styledata');
+		fire('styledata');
+		expect(moves).toEqual([]);
+	});
+
+	it('lifts all of them over a layer that was added since, once', () => {
+		const { map, moves, layers, fire } = fakeMap();
+		mapOverlay(map, spec('a'));
+		mapOverlay(map, spec('b'));
+		map.addLayer({ id: 'tiles', type: 'background' });
+		fire('styledata');
+		fire('styledata');
+		expect(layers).toEqual(['tiles', 'a:line', 'b:line']);
+		expect(moves).toEqual(['a:line', 'b:line']);
 	});
 });

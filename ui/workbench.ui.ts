@@ -423,3 +423,25 @@ test('scrolls the map popup only when there is more than fits, and keeps its × 
 	await close.click();
 	await expect(popup).toHaveCount(0);
 });
+
+// A map that repaints for ever looks the same and empties a battery. MapLibre asks for one animation
+// frame per repaint, so a still map asks for none.
+test('stops drawing the map when nothing on it changes', async ({ page }) => {
+	await page.addInitScript(() => {
+		const counted = window as unknown as { frames: number };
+		counted.frames = 0;
+		const request = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (callback) => {
+			counted.frames += 1;
+			return request(callback);
+		};
+	});
+	await openWorkbench(page, OSM_PROJECT);
+	const during = async (ms: number) => {
+		const count = () => page.evaluate(() => (window as unknown as { frames: number }).frames);
+		const before = await count();
+		await page.waitForTimeout(ms);
+		return (await count()) - before;
+	};
+	await expect.poll(() => during(500), { timeout: 15_000 }).toBeLessThan(3);
+});

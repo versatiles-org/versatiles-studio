@@ -59,6 +59,23 @@ export interface Overlay {
 	dispose(): void;
 }
 
+/** The layers of every overlay on a map, so one overlay does not lift itself over another. */
+const overlays = new WeakMap<MaplibreMap, Set<string>>();
+
+/**
+ * Whether something that is no overlay lies above one of these layers.
+ *
+ * **Asked before moving anything, because a move is a style change even when nothing moves.** Lifting
+ * the layers on every `styledata` fired the next `styledata`, so the map repainted at full speed for as
+ * long as Studio was open. Overlays do not count as being above each other, or two would take turns.
+ */
+function buried(map: MaplibreMap, ids: string[]): boolean {
+	const order = map.getLayersOrder();
+	const own = overlays.get(map);
+	const lowest = Math.min(...ids.map((id) => order.indexOf(id)).filter((at) => at >= 0));
+	return order.some((id, at) => at > lowest && !own?.has(id));
+}
+
 /**
  * Mounts an overlay and keeps it mounted.
  *
@@ -83,9 +100,13 @@ export function mapOverlay(map: MaplibreMap, spec: OverlaySpec): Overlay {
 			return false;
 		}
 
-		for (const layer of spec.layers()) {
+		const layers = spec.layers();
+		const ids = layers.map((layer) => layer.id);
+		overlays.set(map, new Set([...(overlays.get(map) ?? []), ...ids]));
+		const lift = buried(map, ids);
+		for (const layer of layers) {
 			if (map.getLayer(layer.id)) {
-				map.moveLayer(layer.id);
+				if (lift) map.moveLayer(layer.id);
 				continue;
 			}
 			try {
