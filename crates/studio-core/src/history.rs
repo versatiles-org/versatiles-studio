@@ -126,9 +126,25 @@ impl History {
 
 		self.entries.push(Entry { target, text, kind, at });
 		if self.entries.len() > LIMIT {
-			self.entries.remove(0);
+			self.forget_oldest_edit();
 		}
 		self.cursor = self.entries.len() - 1;
+	}
+
+	/// Forgets the oldest edit, by dropping the state it was made from.
+	///
+	/// Not the oldest entry: that is some document's baseline, and without it the first edit of that
+	/// document could not be undone, nor any older edit of another one. The state after the edit is
+	/// the baseline from here on. With nothing but baselines there is nothing to forget.
+	fn forget_oldest_edit(&mut self) {
+		let baseline = self.entries.iter().enumerate().find_map(|(at, entry)| {
+			self.entries[..at]
+				.iter()
+				.position(|earlier| earlier.target == entry.target)
+		});
+		if let Some(baseline) = baseline {
+			self.entries.remove(baseline);
+		}
 	}
 
 	/// A run of typing merges; anything else stands alone.
@@ -228,6 +244,32 @@ mod tests {
 
 	fn later(base: Instant, ms: u64) -> Instant {
 		base + Duration::from_millis(ms)
+	}
+
+	/// The only edit of one graph, far back in a long session about another: undo has to get past it.
+	#[test]
+	fn undo_passes_a_graph_that_was_edited_once_long_ago() {
+		let mut history = History::new();
+		let other = Target::Graph(2);
+		history.push(G, "a", EditKind::Replaced);
+		history.push(other, "b", EditKind::Replaced);
+		for step in 0..100 {
+			history.push(G, format!("a{step}"), EditKind::Structured);
+		}
+		history.push(other, "b edited", EditKind::Structured);
+		for step in 100..220 {
+			history.push(G, format!("a{step}"), EditKind::Structured);
+		}
+		assert_eq!(history.entries.len(), LIMIT);
+
+		let mut steps = 0;
+		let mut other_undone = false;
+		while let Some(step) = history.undo() {
+			steps += 1;
+			other_undone |= step.target == other && step.text == "b";
+		}
+		assert!(other_undone);
+		assert_eq!(steps, LIMIT - 2, "everything but the two baselines");
 	}
 
 	#[test]
