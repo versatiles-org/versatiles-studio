@@ -148,7 +148,8 @@
 	});
 </script>
 
-<Modal title="Fonts" width="34rem" height="36rem" {onClose}>
+<!-- Wide enough for a long name in full, and tall enough for the whole manifest and a few of one's own. -->
+<Modal title="Fonts" width="42rem" height="44rem" {onClose}>
 	<Note tone="lead">
 		Studio ships Latin glyphs and the sprite set. A family here covers everything its script has - install one when a
 		map needs text Studio cannot draw yet. Or add TTF or OTF files of your own, if their licence allows them to be
@@ -158,7 +159,7 @@
 	<ul class="list slot">
 		{#each families as family (family.id)}
 			<li class="family">
-				<span class="name truncate">{family.name}</span>
+				<span class="name truncate" title={family.name}>{family.name}</span>
 				<span class="size">{megabytes(family.bytes)}</span>
 				{#if family.installed}
 					<span class="state">{family.own ? 'your own' : 'installed'}</span>
