@@ -513,6 +513,8 @@ samp {
 .facts {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
+	/* A value can be a box as well as text, and its label belongs on the line of the words in it. */
+	align-items: baseline;
 	gap: var(--space-1) var(--space-3);
 	margin: 0;
 	font-size: var(--text-sm);
