@@ -35,6 +35,9 @@ sha2 = "0.11"
 # A raster tile's pixels as a data URL, for the tile dialog to draw and read. Already in the tree
 # through versatiles' own dependencies; named here because this crate calls it directly.
 base64 = "0.23"
+# A folder's real path as Windows itself writes it. Already in the tree through Tauri; named here because
+# this crate calls it directly.
+dunce = "1"
 # Writing that digest out. `sha2` 0.11 returns a `hybrid_array::Array`, which - unlike the
 # `GenericArray` it replaced - implements no `LowerHex`, so `{:x}` no longer spells a digest.
 hex = "0.4"

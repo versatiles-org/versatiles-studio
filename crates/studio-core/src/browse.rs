@@ -166,7 +166,9 @@ pub fn identity_for<'a>(location: &str, servers: impl IntoIterator<Item = &'a Se
 pub fn list_local(dir: &Path) -> Result<Listing> {
 	// Canonical, so "up" from a folder reached through a link goes where the folder is, and the path
 	// shown is one the system would recognise.
-	let dir = std::fs::canonicalize(dir).with_context(|| format!("{} cannot be found", dir.display()))?;
+	// `dunce`, because on Windows the standard library answers with `\\?\C:\…`, which other programs
+	// refuse and which no path beside it starts with.
+	let dir = dunce::canonicalize(dir).with_context(|| format!("{} cannot be found", dir.display()))?;
 	let read = std::fs::read_dir(&dir).with_context(|| format!("{} cannot be read", dir.display()))?;
 	let mut entries = Vec::new();
 	for entry in read.flatten() {
