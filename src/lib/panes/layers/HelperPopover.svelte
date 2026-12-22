@@ -40,6 +40,8 @@
 			event.preventDefault();
 			onCancel();
 		} else if (event.key === 'Enter' && !event.shiftKey) {
+			// On a button in the panel, Enter presses that button.
+			if (event.target instanceof Element && panel?.contains(event.target) && event.target.closest('button')) return;
 			event.preventDefault();
 			onClose();
 		}

@@ -61,6 +61,8 @@
 
 	/// What the rows currently encode to - shown, so the text this will write is never a surprise.
 	const encoded = $derived(fromSteps(steps));
+	/// The curve that is, in its order rather than the rows'.
+	const written = $derived(parseSteps(encoded, { integer, min, max, maxZoom }) ?? []);
 
 	/// A value the parser refuses cannot be drawn as rows, and opening on an empty editor would look
 	/// like the parameter was empty. Said instead, with the text left alone until Use is pressed.
@@ -117,6 +119,8 @@
 					onblur={(event) => {
 						const next = clamp(event.currentTarget.value, integer, min ?? -Infinity, max ?? Infinity);
 						if (next !== null) change(index, { value: next });
+						// What is held, if what was typed was refused or brought into range.
+						event.currentTarget.value = String(next ?? step.value);
 					}}
 				/>
 				<span class="from">from zoom</span>
@@ -131,6 +135,7 @@
 					onblur={(event) => {
 						const next = clamp(event.currentTarget.value, true, 0, maxZoom);
 						if (next !== null) change(index, { zoom: next });
+						event.currentTarget.value = String(next ?? step.zoom);
 					}}
 				/>
 				<button
@@ -152,7 +157,7 @@
 	     written. Both read-only, so neither can come to disagree with the rows. -->
 	<dl class="facts reading">
 		<dt>Resolves to</dt>
-		<dd class="slot">{describeSteps(steps)}</dd>
+		<dd class="slot">{describeSteps(written)}</dd>
 		<dt>Writes</dt>
 		<dd class="slot"><code>{encoded || '(nothing - clears the parameter)'}</code></dd>
 	</dl>

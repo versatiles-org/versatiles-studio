@@ -202,7 +202,7 @@
 								const next = event.currentTarget.valueAsNumber;
 								if (Number.isFinite(next) && next !== stop.value) {
 									replace(stops.map((other, i) => (i === index ? { ...other, value: next } : other)));
-								}
+								} else event.currentTarget.value = String(stop.value);
 							}}
 						/>
 						<span class="unit">{shown.symbol}</span>

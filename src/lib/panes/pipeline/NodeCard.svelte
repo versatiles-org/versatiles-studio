@@ -179,6 +179,16 @@
 	}
 
 	const control = (key: string) => field(key)?.control;
+
+	/// What a parameter's row is told from the others by: its name, and which of that name it is.
+	///
+	/// **Not where it is in the text.** A longer value moves everything after it, and each of those rows
+	/// was then a new one: the field someone had just tabbed to went, with what they had typed in it.
+	function rowKey(index: number): string {
+		const { key } = node.properties[index];
+		const before = node.properties.slice(0, index).filter((other) => other.key === key).length;
+		return `${key}#${before}`;
+	}
 </script>
 
 <div class="node" class:faulty={problems.length > 0}>
@@ -246,7 +256,7 @@
 	<dl class="args">
 		<!-- Set parameters. A required one has no ×: you cannot remove what must exist, which is
 			     how that rule is said ([Q33]) - the same way the head node has no ×. -->
-		{#each node.properties as property (property.keySpan.start)}
+		{#each node.properties as property, index (rowKey(index))}
 			{@const field = fieldOf(meta?.fields ?? [], property.key)}
 			<NodeArgument
 				name={property.key}

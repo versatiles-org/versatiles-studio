@@ -41,11 +41,15 @@
 			suggestions = {};
 			return;
 		}
+		// A slow file's answer must not end up in the fields of the graph selected since.
+		let current = true;
 		void fieldSuggestions(graph).then((found) => {
+			if (!current) return;
 			suggestions = Object.fromEntries(
 				found.map((node) => [node.path, Object.fromEntries(node.fields.map((f) => [f.field, f.values]))])
 			);
 		});
+		return () => (current = false);
 	});
 
 	/// Property names the pipeline is producing, for the form's list fields (S3.3, E1).

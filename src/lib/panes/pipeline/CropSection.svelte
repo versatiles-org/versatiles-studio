@@ -16,12 +16,15 @@
 	// second copy to keep in step.
 
 	let {
+		graph,
 		crop,
 		drawing,
 		onChange,
 		onDraw,
 		onUseView
 	}: {
+		/** Whose crop this is. What is half typed belongs to it, and not to the next one selected. */
+		graph: number | null;
 		crop: Bounds;
 		/** Whether a drag on the map is currently drawing a rectangle. */
 		drawing: boolean;
@@ -78,11 +81,25 @@
 		['north', 'N']
 	] as const;
 
-	/// Sends the form up as bounds, once it is a whole answer.
-	function commit(key: keyof typeof text, value: string) {
-		const next = { ...shown, [key]: value };
-		edited = next;
+	// **The form is the crop's again once the crop is a different one**, not once it was sent: the core
+	// refuses a box whose edges are the wrong way round, and what was typed has to stay to be corrected.
+	const held = $derived(JSON.stringify([graph, text]));
+	$effect(() => {
+		void held;
+		edited = null;
+	});
 
+	function type(key: keyof typeof text, value: string) {
+		edited = { ...shown, [key]: value };
+	}
+
+	/// Sends the form up as bounds, once it is a whole answer.
+	///
+	/// **When a field is left, not on every key.** On the way to 53 there is a 5, and a box from 52° to
+	/// 5° north is refused.
+	function commit(event: Event & { currentTarget: HTMLInputElement }) {
+		if (!edited || event.currentTarget.validity.badInput) return;
+		const next = edited;
 		const corners = [next.west, next.south, next.east, next.north];
 		const complete = corners.filter((v) => v.trim() !== '').length;
 		if (complete !== 0 && complete !== 4) return;
@@ -93,7 +110,6 @@
 			minZoom: number(next.minZoom),
 			maxZoom: number(next.maxZoom)
 		});
-		edited = null;
 	}
 
 	const cropped = $derived(crop.bbox != null || crop.minZoom != null || crop.maxZoom != null);
@@ -127,7 +143,8 @@
 		<label class="bound">
 			from <input
 				value={shown.minZoom}
-				oninput={(e) => commit('minZoom', e.currentTarget.value)}
+				oninput={(e) => type('minZoom', e.currentTarget.value)}
+				onchange={commit}
 				type="number"
 				min="0"
 				max="30"
@@ -137,7 +154,8 @@
 		<label class="bound">
 			to <input
 				value={shown.maxZoom}
-				oninput={(e) => commit('maxZoom', e.currentTarget.value)}
+				oninput={(e) => type('maxZoom', e.currentTarget.value)}
+				onchange={commit}
 				type="number"
 				min="0"
 				max="30"
@@ -152,7 +170,8 @@
 				{label}
 				<input
 					value={shown[key]}
-					oninput={(e) => commit(key, e.currentTarget.value)}
+					oninput={(e) => type(key, e.currentTarget.value)}
+					onchange={commit}
 					type="number"
 					step="any"
 					inputmode="decimal"

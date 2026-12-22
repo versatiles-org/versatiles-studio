@@ -1222,3 +1222,27 @@ test('shows every background without scrolling', async ({ page }) => {
 	expect(await panel.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 	await page.screenshot({ path: `${SHOTS}/backgrounds.png` });
 });
+
+// Only in a browser: which element a click moves the focus to, and what a number box holds that is no
+// number, are the browser's to say.
+test('keeps a new parameter while its own helper is used', async ({ page }) => {
+	await openNode(page, 'raster_mask', 'geojson', 'land.geojson');
+	const node = page.locator('.node');
+	await node.getByRole('button', { name: '+ parameter…' }).click();
+	await page.getByRole('option', { name: /^buffer/ }).click();
+	const line = node.locator('.arg', { hasText: 'buffer' });
+	await line.getByRole('textbox').focus();
+	await line.getByRole('button', { name: 'Set buffer per zoom' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+	await expect(line).toBeVisible();
+});
+
+test('puts the old number back when what was typed is none', async ({ page }) => {
+	await openNode(page, 'raster_levels', 'gamma', '1.5');
+	const box = page.locator('.node').getByRole('spinbutton');
+	await box.fill('');
+	await box.pressSequentially('-');
+	await box.blur();
+	await expect(box).toHaveValue('1.5');
+});

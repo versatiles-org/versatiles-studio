@@ -80,3 +80,32 @@ describe('the unit of a slope ramp', () => {
 		expect(screen.getByLabelText('Slope of stop 2, in degrees')).toBeTruthy();
 	});
 });
+
+describe('the rows of a node', () => {
+	// Leaving one field commits it, and the next one already has the focus when the document comes back.
+	it('stay the same rows when a value before them gets longer', async () => {
+		const node = slope({ unit: 'percent', ramp: 'default' });
+		const nothing = () => {};
+		const { rerender } = render(NodeCard, {
+			node,
+			path: [1],
+			on: true,
+			isHead: false,
+			operations: [DEM_SLOPE],
+			onToggle: nothing,
+			onCommit: nothing,
+			onRemove: nothing,
+			onSet: nothing,
+			onRemoveNode: nothing
+		});
+		const ramp = screen.getByDisplayValue('default') as HTMLInputElement;
+		ramp.focus();
+		ramp.value = 'def';
+
+		const [unit, moved] = node.properties;
+		const span = { start: 14, end: 19 };
+		await rerender({ node: { ...node, properties: [unit, { ...moved, keySpan: span, span }] } });
+		expect(document.activeElement).toBe(ramp);
+		expect(ramp.value).toBe('def');
+	});
+});

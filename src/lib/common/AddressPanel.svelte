@@ -57,6 +57,8 @@
 	let asked = 0;
 	$effect(() => {
 		const address = url.trim();
+		// Every change, or the answer for an address since deleted would still come in.
+		const mine = ++asked;
 		if (!address) {
 			verdict = { state: 'empty' };
 			return;
@@ -66,7 +68,6 @@
 			return;
 		}
 		verdict = { state: 'checking' };
-		const mine = ++asked;
 		const timer = setTimeout(async () => {
 			const opening = await check(address).catch(() => null);
 			if (mine !== asked) return;

@@ -199,6 +199,23 @@
 		if (picked !== null) onCommit(picked);
 	}
 
+	let line = $state<HTMLElement>();
+	/// Whether the pointer went down on the button beside the field. Not every webview focuses a button
+	/// that is clicked, so the blur alone does not say where the focus went.
+	let toHelper = false;
+	function pointed(event: PointerEvent) {
+		toHelper = event.target instanceof Element && event.target.closest('button') !== null;
+	}
+
+	/// Whether an empty new row is left for its own helper, or for another window. Leaving it empty drops
+	/// it, and the button that was to fill it went with it.
+	function stays(event: FocusEvent & { currentTarget: HTMLInputElement }): boolean {
+		if (!tentative || event.currentTarget.value !== '') return false;
+		return (
+			toHelper || !document.hasFocus() || (event.relatedTarget instanceof Node && !!line?.contains(event.relatedTarget))
+		);
+	}
+
 	/** A datalist needs an id of its own. */
 	const listId = rowId;
 
@@ -251,16 +268,25 @@
 				step={control.step ?? (control.integer ? 1 : 'any')}
 				min={control.min ?? undefined}
 				max={control.max ?? undefined}
-				onblur={(event) => onCommit(event.currentTarget.value)}
+				onblur={(event) => {
+					// `1e` or `-` is no number, which the browser reports as an empty field - and empty
+					// removes the parameter.
+					if (event.currentTarget.validity.badInput) event.currentTarget.value = value;
+					else onCommit(event.currentTarget.value);
+				}}
 				onkeydown={(event) => {
 					if (event.key === 'Enter') event.currentTarget.blur();
+					if (event.key === 'Escape') {
+						event.currentTarget.value = value;
+						event.currentTarget.blur();
+					}
 				}}
 			/>
 		{:else if textual}
 			<!-- The box and its browse button are one control, so they sit in one box: a `…` that
 			     wrapped to the next line would read as something the field does rather than as its
 			     other half. -->
-			<div class="line">
+			<div class="line" role="presentation" bind:this={line} onpointerdown={pointed}>
 				<input
 					type="text"
 					class:path={isPath || isBbox}
@@ -277,12 +303,15 @@
 								: control?.kind === 'numbers'
 									? `${control.count} numbers`
 									: '')}
-					onfocus={isBbox ? claim : undefined}
+					onfocus={() => {
+						toHelper = false;
+						if (isBbox) claim();
+					}}
 					list={suggestions.length > 0 ? listId : undefined}
 					spellcheck="false"
 					autocomplete="off"
 					onblur={(event) => {
-						onCommit(event.currentTarget.value);
+						if (!stays(event)) onCommit(event.currentTarget.value);
 						// Gives the map back - unless a drag is in progress, which is what starts by
 						// blurring this very field.
 						if (isBbox) bboxField.release(rowId);

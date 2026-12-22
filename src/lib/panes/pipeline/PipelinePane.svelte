@@ -308,6 +308,7 @@
 	     what the graph will be narrowed to, between what it is and what to do with it. -->
 	{#if crop && pipeline}
 		<CropSection
+			graph={graph?.id ?? null}
 			crop={crop.bounds}
 			drawing={crop.drawing}
 			onChange={cropActions.set}

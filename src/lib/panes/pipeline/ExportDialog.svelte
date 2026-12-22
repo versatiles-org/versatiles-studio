@@ -115,17 +115,26 @@
 		void format;
 		void compression;
 		asked = null;
+		failed = null;
+		// One still running is about the file from before, so its answer is not waited for.
+		ticket += 1;
+		running = false;
 	});
 
+	/// Which run the dialog is waiting for. Not `$state`: nothing renders from it.
+	let ticket = 0;
+
 	async function estimate() {
+		const mine = ++ticket;
 		running = true;
 		failed = null;
 		try {
-			asked = await onEstimate(wanted);
+			const estimated = await onEstimate(wanted);
+			if (mine === ticket) asked = estimated;
 		} catch (error) {
-			failed = error instanceof Error ? error.message : String(error);
+			if (mine === ticket) failed = error instanceof Error ? error.message : String(error);
 		} finally {
-			running = false;
+			if (mine === ticket) running = false;
 		}
 	}
 
