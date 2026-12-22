@@ -591,17 +591,23 @@ test('keeps a layer row in place when it is changed, and when its filter does no
 	await openPanes(page, ['Layers']);
 	await page.getByRole('button', { name: 'Expand osm' }).click();
 	await page.getByRole('textbox', { name: 'Filter layers' }).fill('water');
-	const zoom = page.getByRole('spinbutton', { name: /^Lowest zoom for/ }).first();
-	await zoom.scrollIntoViewIfNeeded();
-	await still(page, 'a lowest zoom', async () => {
-		await zoom.fill('4');
-		await zoom.blur();
-	});
-	await expect(page.getByRole('button', { name: /^Reset .*water/ }).first()).toBeVisible();
 	await page
 		.getByRole('button', { name: /^Filter for/ })
 		.first()
 		.click();
+	const zooms = page.getByRole('group', { name: /^Zoom properties of/ });
+	await page.getByRole('combobox', { name: /^Add a zoom property to/ }).selectOption('maxzoom');
+	const zoom = zooms.getByRole('textbox', { name: /^maxzoom of/ });
+	await zoom.scrollIntoViewIfNeeded();
+	await still(page, 'a highest zoom, refused and then set', async () => {
+		await zoom.fill('9.5');
+		await expect(page.getByText('maxzoom: a whole number is expected')).toBeVisible();
+		await zoom.fill('9');
+		await zoom.blur();
+	});
+	await expect.poll(() => JSON.stringify(core.argsOf('setLayerOverride'))).toContain('"maxZoom":9');
+	await expect(page.getByRole('button', { name: /^Reset .*water/ }).first()).toBeVisible();
+	await page.screenshot({ path: `${SHOTS}/layer-zooms.png` });
 	const filter = page.getByRole('textbox', { name: /^Filter expression for/ });
 	await filter.scrollIntoViewIfNeeded();
 	await still(page, 'a filter that does not parse', () => filter.fill('["==", ["get", "kind"], "a very long value'));

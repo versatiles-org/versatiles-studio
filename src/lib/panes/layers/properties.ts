@@ -47,14 +47,20 @@ export interface Row {
 
 type Paint = Record<string, unknown>;
 
-/** A change to a layer's own paint, its own layout, or both: each, when given, is all of that part. */
+/** A change to a layer's own paint, layout or zoom range: each, when given, is all of that part. */
 export interface Change {
 	paint?: Paint;
 	layout?: Paint;
+	zoom?: Paint;
 }
 
-/** Which of a layer's two sets of properties: how it is painted, or how it is laid out (Q76). */
-export type Part = 'paint' | 'layout';
+/**
+ * Which of a layer's sets of properties: how it is painted, how it is laid out (Q76), or the zooms it is
+ * drawn at - `minzoom` and `maxzoom`, which the spec has on the layer itself.
+ */
+export type Part = 'paint' | 'layout' | 'zoom';
+
+const ZOOMS = ['minzoom', 'maxzoom'];
 
 /**
  * `visibility` is a layout property, and the eye's ([Q64](../../../../docs/decisions.md)): a second
@@ -64,6 +70,10 @@ const EYE = 'visibility';
 
 /** Every property of this part a layer of this type has, in the spec's own order. */
 export function definitions(type: string, part: Part = 'paint'): Record<string, Definition> {
+	if (part === 'zoom') {
+		const layer = latest.layer as unknown as Record<string, Definition>;
+		return Object.fromEntries(ZOOMS.map((key) => [key, layer[key]!]));
+	}
 	const all = ((latest as unknown as Record<string, unknown>)[`${part}_${type}`] ?? {}) as Record<string, Definition>;
 	if (part === 'paint') return all;
 	return Object.fromEntries(Object.entries(all).filter(([key]) => key !== EYE));
@@ -86,7 +96,12 @@ export function rowsOf(
 	filled: Filled[] = [],
 	part: Part = 'paint'
 ): Row[] {
-	const theme = ((spec as Record<string, unknown> | undefined)?.[part] ?? {}) as Paint;
+	const layer = (spec ?? {}) as Record<string, unknown>;
+	const theme = (
+		part === 'zoom'
+			? Object.fromEntries(ZOOMS.filter((key) => key in layer).map((key) => [key, layer[key]]))
+			: (layer[part] ?? {})
+	) as Paint;
 	const mine = own ?? {};
 	const known = Object.keys(definitions(type, part));
 	const keys = [...known, ...Object.keys({ ...theme, ...mine }).filter((key) => !known.includes(key) && key !== EYE)];
@@ -238,7 +253,9 @@ function sourceFor(type: string): Record<string, unknown> | null {
  */
 export function check(type: string, key: string, value: unknown, part: Part = 'paint'): string | null {
 	const source = sourceFor(type);
-	const layer: Record<string, unknown> = { id: 'checked', type, [part]: { [key]: value } };
+	const layer: Record<string, unknown> = { id: 'checked', type };
+	if (part === 'zoom') layer[key] = value;
+	else layer[part] = { [key]: value };
 	if (source) layer.source = 's';
 	if (source?.type === 'vector') layer['source-layer'] = 'l';
 	const errors = validateStyleMin({
@@ -248,6 +265,7 @@ export function check(type: string, key: string, value: unknown, part: Part = 'p
 		sources: source ? { s: source } : {},
 		layers: [layer]
 	} as never);
-	if (errors.length === 0) return null;
-	return errors[0]!.message.replace(/^layers\[0\]\.(paint|layout)\.[^:]*:\s*/, '');
+	// MapLibre would take 8.5; a project keeps whole levels.
+	if (errors.length === 0) return part === 'zoom' && !Number.isInteger(value) ? 'a whole number is expected' : null;
+	return errors[0]!.message.replace(/^layers\[0\]\.[^:]*:\s*/, '');
 }

@@ -72,18 +72,23 @@ interface PendingPaint {
 	paint?: Record<string, unknown>;
 	/** All of the layer's own layout, the same way. */
 	layout?: Record<string, unknown>;
+	/** The layer's own `minzoom` and `maxzoom`, the same way. */
+	zoom?: Record<string, unknown>;
 }
 let pendingPaint = $state.raw<PendingPaint | null>(null);
 
-/** The committed changes to one layer, with other paint or layout. */
-function repainted(source: SourceStyle | undefined, { layer, paint, layout }: PendingPaint): LayerOverride {
+/** The committed changes to one layer, with other paint, layout or zooms. */
+function repainted(source: SourceStyle | undefined, { layer, paint, layout, zoom }: PendingPaint): LayerOverride {
 	const appearance = source?.appearance;
 	const held = appearance && 'overrides' in appearance ? appearance.overrides?.[layer] : undefined;
 	const some = (part: Record<string, unknown>) => (Object.keys(part).length > 0 ? part : undefined);
 	return {
 		...held,
 		...(paint === undefined ? {} : { paint: some(paint) }),
-		...(layout === undefined ? {} : { layout: some(layout) })
+		...(layout === undefined ? {} : { layout: some(layout) }),
+		...(zoom === undefined
+			? {}
+			: { minZoom: zoom.minzoom as number | undefined, maxZoom: zoom.maxzoom as number | undefined })
 	};
 }
 

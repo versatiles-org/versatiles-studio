@@ -215,6 +215,24 @@ describe('the number helper (#51)', () => {
 	});
 });
 
+describe('the zoom range', () => {
+	it('is the two zooms on the layer itself, the layer’s own first', () => {
+		expect(Object.keys(definitions('line', 'zoom'))).toEqual(['minzoom', 'maxzoom']);
+		const spec = { id: 'l', type: 'line', minzoom: 5, paint: { 'line-width': 1 } } as never;
+		expect(rowsOf('line', spec, {}, [], 'zoom')).toEqual([{ key: 'minzoom', value: 5, from: 'theme' }]);
+		expect(rowsOf('line', spec, { minzoom: 8 }, [], 'zoom')).toEqual([{ key: 'minzoom', value: 8, from: 'own' }]);
+		expect(addable('line', spec, {}, 'zoom')).toEqual(['maxzoom']);
+	});
+
+	it('takes the whole levels a project keeps, and says why not for the rest', () => {
+		expect(check('line', 'minzoom', 0, 'zoom')).toBeNull();
+		expect(check('background', 'maxzoom', 24, 'zoom')).toBeNull();
+		expect(check('line', 'minzoom', 8.5, 'zoom')).toBe('a whole number is expected');
+		expect(check('line', 'maxzoom', 99, 'zoom')).toMatch(/^99 is greater than/);
+		expect(check('line', 'minzoom', ['zoom'], 'zoom')).toMatch(/^number expected/);
+	});
+});
+
 describe('layout properties (Q76, #54)', () => {
 	it('lists a layer’s layout, without the eye’s visibility', () => {
 		expect(Object.keys(definitions('line', 'layout'))).toEqual(expect.arrayContaining(['line-cap', 'line-join']));

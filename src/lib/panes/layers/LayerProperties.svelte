@@ -11,7 +11,7 @@
 	import { addable, check, definitions, helperOf, read, rowsOf, write, type Definition, type Part } from './properties';
 
 	// A layer's paint properties, as a table of written values (#49, Q75) - or its layout, the same way
-	// in a table of its own (Q76): `part` says which.
+	// in a table of its own (Q76), or the zooms it is drawn at: `part` says which.
 	//
 	// **Every property the spec has, not the ones we thought of.** The rows are what has a value - the
 	// theme's, or one set here - and `+ property…` offers the rest of the spec for this layer type. The
@@ -43,7 +43,7 @@
 		spec?: LayerSpecification;
 		/** The paint set on this layer, over the theme's. */
 		own?: Paint;
-		/** Which of the layer's properties: paint, or layout. */
+		/** Which of the layer's properties: paint, layout, or its zoom range. */
 		part?: Part;
 		/** The values Studio fills in on this layer (Q78). */
 		filled?: Filled[];
@@ -183,11 +183,12 @@
 	class="properties"
 	bind:this={table}
 	role="group"
-	aria-label="{part === 'paint' ? 'Paint' : 'Layout'} properties of {id}"
+	aria-label="{{ paint: 'Paint', layout: 'Layout', zoom: 'Zoom' }[part]} properties of {id}"
 >
 	{#each rows as row (row.key)}
 		{@const def = defs[row.key]}
-		{@const helper = helperOf(def)}
+		<!-- None for a zoom: two digits are typed sooner than picked, and no expression may compute them. -->
+		{@const helper = part === 'zoom' ? null : helperOf(def)}
 		{@const missing = helper?.kind === 'font' ? missingFonts(row.value, faces) : []}
 		<span class="key" class:unknown={!def} title={about(def)}>
 			{row.key}{#if row.from === 'rule'}<span class="follows">
@@ -215,7 +216,7 @@
 		/>
 		<PropertyHelper
 			{helper}
-			{def}
+			def={part === 'zoom' ? undefined : def}
 			key={row.key}
 			{words}
 			{faces}
@@ -229,7 +230,7 @@
 		<!-- Always rendered, hidden where there is nothing to undo, as the row's own reset is. -->
 		<button
 			type="button"
-			class="icon"
+			class="icon back"
 			class:idle={row.from !== 'own'}
 			tabindex={row.from === 'own' ? 0 : -1}
 			aria-hidden={row.from !== 'own'}
@@ -311,6 +312,11 @@
 		&[aria-invalid='true'] {
 			border-color: var(--error);
 		}
+	}
+
+	/* In its own column where a row has no helper beside its value. */
+	.back {
+		grid-column: 3;
 	}
 
 	.idle {
