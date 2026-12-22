@@ -21,6 +21,9 @@ export interface Scan {
 
 let byGraph = $state<Record<number, Scan>>({});
 
+/** Counts the projects, so an answer about the last one is not filed under this one's graph of the same id. */
+let project = 0;
+
 const blank = (): Scan => ({ contents: null, error: null, running: false, build: null });
 
 /**
@@ -65,11 +68,14 @@ export const scans = {
 
 	/** Reads a graph's layers - a sample, unless `full`. */
 	async scan(graph: number, build: string | null, full: boolean): Promise<void> {
+		const asked = project;
 		byGraph[graph] = { ...this.of(graph), running: true, error: null };
 		try {
 			const contents = await scanContents(graph, full);
+			if (asked !== project) return;
 			byGraph[graph] = { contents, error: null, running: false, build };
 		} catch (error) {
+			if (asked !== project) return;
 			byGraph[graph] = {
 				...this.of(graph),
 				running: false,
@@ -80,6 +86,7 @@ export const scans = {
 
 	/** Forgets everything - a different project's graphs reuse the same ids. */
 	clear(): void {
+		project += 1;
 		byGraph = {};
 	}
 };

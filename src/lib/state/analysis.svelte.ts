@@ -29,6 +29,9 @@ export interface Measurement {
 
 let byGraph = $state<Record<number, Measurement>>({});
 
+/** Counts the projects, so an answer about the last one is not filed under this one's graph of the same id. */
+let project = 0;
+
 const blank = (): Measurement => ({ sizes: null, error: null, running: false, build: null });
 
 export const analysis = {
@@ -52,11 +55,14 @@ export const analysis = {
 	 * answer still applies.
 	 */
 	async measure(graph: number, build: string | null): Promise<void> {
+		const asked = project;
 		byGraph[graph] = { ...this.of(graph), running: true, error: null };
 		try {
 			const sizes = await measureSizes(graph);
+			if (asked !== project) return;
 			byGraph[graph] = { sizes, error: null, running: false, build };
 		} catch (error) {
+			if (asked !== project) return;
 			byGraph[graph] = {
 				...this.of(graph),
 				running: false,
@@ -67,6 +73,7 @@ export const analysis = {
 
 	/** Forgets everything - a different project's graphs reuse the same ids. */
 	clear(): void {
+		project += 1;
 		byGraph = {};
 	}
 };

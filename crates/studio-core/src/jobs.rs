@@ -740,6 +740,20 @@ impl Jobs {
 		}
 	}
 
+	/// Cancels all work about one thing, in every lane, because the thing is gone: a graph that was taken
+	/// out, or whose project was closed.
+	///
+	/// Unlike [`supersede`](Self::supersede), which an edit calls: a scan of what was there before an edit
+	/// is still worth its answer, and one of a graph nobody can see only keeps the exports waiting. Those are
+	/// about nothing in particular, so they run on.
+	pub fn gone(&self, scope: &str, about: u32) {
+		for lane in [Lane::Latest, Lane::Queued] {
+			for id in self.active_in(lane, scope, Some(about)) {
+				self.cancel(id);
+			}
+		}
+	}
+
 	/// Whether a person cancelled this job, rather than newer work. The first leaves nothing running that
 	/// would say how it ended.
 	#[must_use]
@@ -1067,6 +1081,29 @@ mod tests {
 	}
 
 	/// And the lane is free again, or every export after it would wait for good.
+	/// A scan of a closed project ran on for minutes, and the next project's exports waited behind it.
+	#[tokio::test]
+	async fn what_is_about_something_gone_stops_and_an_export_runs_on() {
+		let jobs = Jobs::new();
+		jobs.set_sink(WINDOW, Arc::new(|_| {}));
+		let slow = |_: JobHandle| async move {
+			tokio::time::sleep(Duration::from_secs(30)).await;
+			Ok(())
+		};
+		let scan = jobs.submit_about("scan", Lane::Queued, WINDOW, Some(1), slow);
+		let export = jobs.submit("export", Lane::Queued, WINDOW, slow);
+		let other = jobs.submit_about("scan", Lane::Queued, "other window", Some(1), slow);
+
+		// An edit supersedes builds, and leaves a scan to finish.
+		jobs.supersede(WINDOW, Some(1));
+		assert!(jobs.job(scan).unwrap().state.is_active());
+
+		jobs.gone(WINDOW, 1);
+		assert_eq!(jobs.job(scan).unwrap().state, JobState::Cancelled);
+		assert_eq!(jobs.job(export).unwrap().state, JobState::Running);
+		assert!(jobs.job(other).unwrap().state.is_active());
+	}
+
 	#[tokio::test]
 	async fn a_job_that_panics_fails_and_lets_the_next_one_run() {
 		let jobs = Jobs::new();

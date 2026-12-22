@@ -62,4 +62,15 @@ describe('a measurement', () => {
 		await analysis.measure(1, 'a');
 		expect(analysis.of(2).sizes).toBeNull();
 	});
+
+	// The next project's graphs have the same ids.
+	it('drops a measurement that ends after another project was opened', async () => {
+		let answer: (value: Sizes) => void = () => {};
+		ipc.measureSizes.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+		const done = analysis.measure(1, 'old');
+		analysis.clear();
+		answer(sizes);
+		await done;
+		expect(analysis.of(1)).toEqual({ sizes: null, error: null, running: false, build: null });
+	});
 });

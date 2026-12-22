@@ -66,10 +66,11 @@ pub async fn measure_sizes(window: tauri::Window, state: State<'_, AppState>, gr
 	let Indexed { name, source, .. } = indexed(&window, &state, graph).await?;
 
 	let (tx, rx) = tokio::sync::oneshot::channel();
-	state.jobs.submit(
+	state.jobs.submit_about(
 		format!("Measuring {name}"),
 		Lane::Queued,
 		window.label(),
+		Some(graph),
 		move |handle| async move {
 			let outcome = measure::walk(
 				source.as_ref(),
@@ -114,10 +115,11 @@ pub async fn scan_contents(
 	};
 
 	let (tx, rx) = tokio::sync::oneshot::channel();
-	state.jobs.submit(
+	state.jobs.submit_about(
 		format!("Reading the layers of {name}"),
 		Lane::Queued,
 		window.label(),
+		Some(graph),
 		move |handle| async move {
 			let outcome = contents::scan(source.as_ref(), full, |done, total| {
 				handle.counted(done, total, "decoding tiles");

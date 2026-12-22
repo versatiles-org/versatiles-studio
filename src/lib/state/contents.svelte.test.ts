@@ -72,3 +72,22 @@ describe('the layers of a source', () => {
 		expect(scans.of(2).contents).toBeNull();
 	});
 });
+
+// A scan takes minutes and the next project's graphs have the same ids.
+it('drops a scan that ends after another project was opened', async () => {
+	let end = (_: Contents) => {};
+	ipc.scanContents.mockReturnValueOnce(new Promise<Contents>((resolve) => (end = resolve)));
+	const running = scans.scan(1, 'old', false);
+	scans.clear();
+	end(contents);
+	await running;
+	expect(scans.of(1).contents).toBeNull();
+
+	let fail = (_: Error) => {};
+	ipc.scanContents.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+	const stopped = scans.scan(1, 'old', false);
+	scans.clear();
+	fail(new Error('the scan was cancelled'));
+	await stopped;
+	expect(scans.of(1).error).toBeNull();
+});

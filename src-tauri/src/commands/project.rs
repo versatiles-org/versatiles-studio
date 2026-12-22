@@ -127,7 +127,7 @@ pub async fn open_project(
 	// What was open goes, and so does what was built and served for it: ids start again at one, and a
 	// graph of the same name would find the old project's tiles under it.
 	for graph in project.graphs.iter() {
-		state.jobs.supersede(window.label(), Some(graph.id));
+		state.jobs.gone(window.label(), graph.id);
 	}
 	state.previews.forget(window.label());
 	state.heads.forget(window.label());
