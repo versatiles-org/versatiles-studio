@@ -16,20 +16,9 @@ updates:
       # svelte-check accepts 7.1 since 4.8.0, but not 7.0. Drop this once typescript-eslint accepts 7.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
-      # @wdio/tauri-service 1.5.1 peers on `webdriverio ^9` and pulls in @wdio/globals 9 itself, so
-      # a wdio 10 runner cannot load the specs. The `vrt.depsUpgrade.ignore` list in package.json
-      # holds the same line. Drop both once the Tauri service supports 10.
-      - dependency-name: '@wdio/cli'
-        update-types: ['version-update:semver-major']
-      - dependency-name: '@wdio/local-runner'
-        update-types: ['version-update:semver-major']
-      - dependency-name: '@wdio/mocha-framework'
-        update-types: ['version-update:semver-major']
-      - dependency-name: webdriverio
-        update-types: ['version-update:semver-major']
       # The Tauri CLI refuses to build when an npm package and its crate are on different minors, and
       # Dependabot moves only the npm half. Patches still come in. A new minor is moved by hand,
-      # together with the crates - `src-tauri/Cargo.toml` says what holds `tauri` and the dialog back.
+      # together with the crates.
       - dependency-name: '@tauri-apps/api'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: '@tauri-apps/plugin-dialog'
@@ -64,13 +53,8 @@ updates:
         applies-to: security-updates
         patterns: ['*']
     ignore:
-      # glib is pinned at 0.18 by gtk 0.18, which Tauri v2 needs because it targets GTK3 via
-      # webkit2gtk-4.1. The advisory is fixed in glib 0.20 - the GTK4 line - so there is nothing to
-      # resolve to, and Dependabot fails the run with `security_update_not_possible` every time.
-      # A permanently red job teaches people to ignore red jobs. Remove when Tauri moves to GTK4.
-      - dependency-name: glib
       # The other half of the rule for the `@tauri-apps` packages above: here Dependabot moves only the
-      # crates. `npm run upgrade` moves both, apart from what `src-tauri/Cargo.toml` holds back.
+      # crates. `npm run upgrade:rust` moves the crates to a new minor; the npm half follows by hand.
       - dependency-name: tauri
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: tauri-build

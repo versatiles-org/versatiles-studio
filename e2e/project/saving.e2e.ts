@@ -60,7 +60,7 @@ describe('saving a project and opening it again', () => {
 			timeoutMsg: 'no second window opened for the project'
 		});
 		await switchTo((await browser.getWindowHandles()).find(isNew)!);
-		await expect($('button=debug')).toBeExisting();
+		await expect($('ul.graphs').$('button=debug')).toBeExisting();
 
 		const recipe = await invoke<Recipe>('style');
 		expect(recipe.sources.debug?.appearance?.theme).toBe('gray-dark');

@@ -8,7 +8,7 @@
  * job is driving.
  */
 
-import { browser, expect, $ } from '@wdio/globals';
+import { browser, expect, $, $$ } from '@wdio/globals';
 import { existsSync, mkdtempSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,7 +87,8 @@ describe('exporting a graph', () => {
 
 	it('finishes, lists the job, and leaves a file behind', async () => {
 		await $('button=Jobs').click();
-		const row = $('.panel .row');
+		// The newest is on top.
+		const row = $$('.panel .row')[0];
 		await row.waitForExist({ timeout: 20_000, timeoutMsg: 'the job never reached the panel' });
 		await expect(row.$('.label')).toHaveText(expect.stringContaining('export'));
 

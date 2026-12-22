@@ -83,7 +83,7 @@ async function type(field: ChainablePromiseElement, value: string): Promise<void
 /** Opens the number helper beside the layer's opacity, on the curve. */
 async function opacityCurve(): Promise<void> {
 	await colourCell();
-	await $('button.icon[aria-label*="-opacity of"]').click();
+	await $('button.icon[aria-label*="-opacity of"]:not([aria-label^="Reset"])').click();
 	await $('[role="tab"]=Per zoom').click();
 }
 
@@ -96,7 +96,11 @@ async function opacityCurve(): Promise<void> {
  * reads as the field emptied and left. What is dispatched here is what typing sends: `input` for the
  * text, then `change` for Return or a `keydown` for Escape. Everything above the DOM is real.
  */
-async function enter(cell: ChainablePromiseElement, text: string, then: 'Enter' | 'Escape'): Promise<void> {
+async function enter(
+	cell: ChainablePromiseElement | WebdriverIO.Element,
+	text: string,
+	then: 'Enter' | 'Escape'
+): Promise<void> {
 	await browser.execute(
 		(element: HTMLElement, value: string, key: string) => {
 			element.focus();
@@ -140,7 +144,10 @@ describe('setting paint in the property table', () => {
 		const opener = await edge();
 		const table = $('[aria-label^="Layout properties of"][aria-label$="debug_x:edge"]');
 		await table.waitForDisplayed({ timeout: 10_000, timeoutMsg: 'the layout table never opened' });
-		await choose($('//label[.//span[starts-with(., "Add a layout property to")]]//select'), 'line-cap');
+		await choose(
+			$('//label[.//span[starts-with(., "Add a layout property to") and contains(., "debug_x:edge")]]//select'),
+			'line-cap'
+		);
 		const cap = $('select[aria-label^="line-cap of"][aria-label$="debug_x:edge, from its values"]');
 		await cap.waitForExist({ timeout: 5_000, timeoutMsg: 'line-cap was not added to the table' });
 		await choose(cap, 'round');

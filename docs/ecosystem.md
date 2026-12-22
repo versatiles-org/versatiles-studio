@@ -121,19 +121,17 @@ trusted. Assert the claim the workaround rests on, not the shape of the fix.
 `npm run upgrade:web` (`vrt deps-upgrade`) skips what `vrt.depsUpgrade.ignore` in `package.json`
 names, and JSON has no comments, so the reasons are here:
 
-- **`@tauri-apps/api`**, kept below 2.13: it must be on the same minor as the Rust `tauri` crate in
+- **`@tauri-apps/api`**, kept below 2.14: it must be on the same minor as the Rust `tauri` crate in
   `Cargo.lock`, and Tauri complains when the two differ. Patches come in with `upgrade:web`; a new
-  minor would move only the JS half, so both are bumped together, by hand. `src-tauri/Cargo.toml`
-  says what holds the crate back.
-- **`@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`**, kept on `^9`:
-  `@wdio/tauri-service` 1.5 declares `webdriverio ^9` and bundles 9.x packages, so a 10.x runner
-  would mix two majors in one run. Lift this once a tauri-service release supports WebdriverIO 10.
+  minor would move only the JS half, so both are bumped together, by hand - and `tauri-plugin-wdio-webdriver`
+  with them, as `src-tauri/Cargo.toml` says.
+- **`@tauri-apps/plugin-dialog`**, kept below 2.10, for the same reason and with its own crate.
 
 `overrides` in `package.json` does the opposite, for indirect dependencies: it moves them past what
 the packages that use them ask for.
 
-- **`css-what`, `glob` and `minimatch`**, to their current majors. `cheerio`, `mocha` 10, `archiver`,
-  `typedoc` and the WDIO 9 packages still ask for older ones. None of it reaches the application, only
+- **`css-what`, `glob` and `minimatch`**, to their current majors. `cheerio`, `mocha`, `archiver` and
+  `typedoc` still ask for older ones. None of it reaches the application, only
   the end-to-end tests and the release tooling - so `npm run e2e` is what checks them, and
   `npm run check` does not. Each key names the versions it replaces, so it stops applying by itself
   once nothing asks for those; `npm ls <name>` says whether anything still does.

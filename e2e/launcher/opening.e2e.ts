@@ -36,7 +36,7 @@ describe('opening a file', () => {
 		await browser.switchToWindow(project);
 		await expect($('.maplibregl-canvas')).toBeExisting();
 		// The graph is named after the file it came from, and it is what the Sources pane lists.
-		await expect($('button=debug')).toBeExisting();
+		await expect($('ul.graphs').$('button=debug')).toBeExisting();
 	});
 
 	it('remembers it, and the launcher opens it again on one click', async () => {
@@ -51,7 +51,7 @@ describe('opening a file', () => {
 		await recent.click();
 		await waitForGone(LAUNCHER);
 		await switchTo((await browser.getWindowHandles())[0]);
-		await expect($('button=debug')).toBeExisting();
+		await expect($('ul.graphs').$('button=debug')).toBeExisting();
 	});
 
 	it('starts an empty project, in a window of its own', async () => {

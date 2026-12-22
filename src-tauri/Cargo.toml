@@ -19,16 +19,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # Pinned, because each release requires one exact `specta`, so these can only move together with
 # `specta` and `tauri-specta`.
 #
-# Held at rc.25 until `tauri` moves to 2.13, which `tauri-specta` rc.30 needs. rc.29 is the newest that
-# works with 2.12, and generates worse types: every type with an `Option` in it comes in two forms, or,
-# with `disable_serde_phases`, fields the core always sends become optional. It also needs
-# `error_handling(ErrorHandlingMode::Result)`, which used to be the default.
+# Held at rc.25 for the types it generates. With rc.29, every type with an `Option` in it comes in two
+# forms, or, with `disable_serde_phases`, fields the core always sends become optional. It also needs
+# `error_handling(ErrorHandlingMode::Result)`, which used to be the default. rc.30 is not tried yet:
+# its `specta` has no `serde_json` feature any more, which `studio-core` asks for.
 specta-typescript = "=0.0.12"
 specta-serde = "=0.0.12"
 
 [build-dependencies]
-# Held below 2.8 together with `tauri`: 2.8 needs the `tauri-utils` of tauri 2.13.
-tauri-build = { version = ">=2.7.4, <2.8", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [features]
 # **A WebDriver server compiled into the binary, for end-to-end tests** - never in a shipped build.
@@ -44,13 +43,11 @@ e2e = ["dep:tauri-plugin-wdio-webdriver"]
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 studio-core = { path = "../crates/studio-core", features = ["bindings"] }
-# Held at 2.12: tauri 2.13 links gtk 0.19, while `tauri-plugin-wdio-webdriver` 1.5 still links
-# gtk 0.18, and only one crate may link `gtk-3`. Cargo resolves optional dependencies too, so the
-# `e2e` feature blocks the upgrade even when it is off. The `<` bound makes `cargo upgrade` skip
-# these; lift them once the plugin's 2.0 is released - 2.0.0-next.1 is the first on gtk 0.19.
-# `@tauri-apps/api` and `@tauri-apps/plugin-dialog` in package.json are held to match.
-tauri = { version = ">=2.12, <2.13", features = [] }
-tauri-plugin-dialog = ">=2.8.4, <2.9"
+# On one minor with `tauri-plugin-wdio-webdriver`, even while the `e2e` feature is off: both link
+# `gtk-3`, only one crate may, and cargo resolves optional dependencies too. `@tauri-apps/api` and
+# `@tauri-apps/plugin-dialog` in package.json have to be on the same minors as the crates here.
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-dialog = "2.9.0"
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -61,7 +58,7 @@ tauri-plugin-opener = "2.7.3"
 # The WebDAV passwords a person asks Studio to keep (#30): Keychain, Credential Manager, or the
 # Secret Service - through `zbus`, already in the tree, so Linux needs no libdbus to build.
 keyring = "4.2"
-tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
+tauri-plugin-wdio-webdriver = { version = "2.0", optional = true }
 
 [lints.clippy]
 all = "warn"

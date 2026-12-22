@@ -142,11 +142,15 @@ function stopStudio(): void {
  */
 const HIDDEN = !process.env.CI && !process.env.STUDIO_SHOW;
 
-/** How every session finds and starts Studio. Both variables are read only by an `e2e` build. */
+/** Both are read only by an `e2e` build. */
+const env: Record<string, string> = { STUDIO_DATA_DIR: DATA };
+if (HIDDEN) env.STUDIO_HIDDEN = '1';
+
+/** How every session finds and starts Studio. */
 const service = {
 	appBinaryPath: BINARY,
 	driverProvider: 'embedded',
-	env: HIDDEN ? { STUDIO_DATA_DIR: DATA, STUDIO_HIDDEN: '1' } : { STUDIO_DATA_DIR: DATA }
+	env
 } as const;
 
 export const config: WebdriverIO.Config = {
