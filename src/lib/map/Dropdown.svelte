@@ -188,6 +188,8 @@
 			top: 0;
 			left: auto;
 			right: calc(100% + var(--space-2));
+			/* From the top of the map, so all of its height is there: short of the status bar only. */
+			max-height: calc(100vh - 6rem);
 		}
 	}
 </style>

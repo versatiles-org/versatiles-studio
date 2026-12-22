@@ -1198,3 +1198,12 @@ test('keeps the workbench in place wherever the pointer goes', async ({ page }) 
 	await stillThroughout(page, page.locator('body'), undefined, { operate: false });
 	expectAllAnswered(core);
 });
+
+test('shows every background without scrolling', async ({ page }) => {
+	await openWorkbench(page);
+	await page.getByRole('button', { name: 'Background map' }).click();
+	const panel = page.locator('.popover', { has: page.getByRole('button', { name: 'Satellite only' }) });
+	await expect(panel.getByRole('button', { name: 'Satellite only' })).toBeInViewport({ ratio: 1 });
+	expect(await panel.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+	await page.screenshot({ path: `${SHOTS}/backgrounds.png` });
+});
