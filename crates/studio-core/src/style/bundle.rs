@@ -346,7 +346,12 @@ mod tests {
 			return;
 		};
 		let taken = take(&glyphs, "noto_sans_regular/", "fonts/noto_sans_regular/").unwrap();
-		assert_eq!(taken.len(), 256);
+		let paths: HashSet<&str> = taken.iter().map(|entry| entry.path.as_str()).collect();
+		// The basic plane. How many ranges there are past it is up to the release that is pinned.
+		for start in (0..0x1_0000).step_by(256) {
+			let path = format!("fonts/noto_sans_regular/{start}-{}.pbf", start + 255);
+			assert!(paths.contains(path.as_str()), "{path} is missing");
+		}
 	}
 
 	/// A style names one font on two hundred layers, and each name would otherwise be a pass over
