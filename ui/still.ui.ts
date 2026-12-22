@@ -152,7 +152,13 @@ test('keeps the fonts dialog in place: the families, an install, a refusal', asy
 	await openWorkbench(page, {
 		fontFamilies: async () => {
 			await listed.opened;
-			return sizes.map((size, index) => ({ id: `noto_sans_${index}`, bytes: size * 1e6, installed: index % 3 === 0 }));
+			return sizes.map((size, index) => ({
+				id: `noto_sans_${index}`,
+				name: `noto_sans_${index}`,
+				bytes: size * 1e6,
+				installed: index % 3 === 0,
+				own: false
+			}));
 		},
 		installFont: () => refuse(REFUSAL)
 	});
@@ -169,6 +175,39 @@ test('keeps the fonts dialog in place: the families, an install, a refusal', asy
 	});
 	await page.screenshot({ path: `${SHOTS}/fonts-refused.png` });
 	await stillThroughout(page, dialog);
+});
+
+// #59: files of one's own, chosen in the system's dialog - refused, then converted.
+test('keeps the fonts dialog in place while fonts are added', async ({ page }) => {
+	let refused = true;
+	const row = { bytes: 24e6, installed: true };
+	const core = await openWorkbench(page, {
+		fontFamilies: () => [
+			{ ...row, id: 'noto_sans', name: 'noto_sans', own: false },
+			{ ...row, id: 'own-acme_bold', name: 'acme_bold', own: true }
+		],
+		addFonts: () => (refused ? refuse('Lato is one of the families in this list') : ['acme_regular']),
+		removeFont: () => true
+	});
+	core.plugins['plugin:dialog|open'] = () => ['/home/anna/Acme.ttf'];
+	await menu(page, 'fonts');
+	const dialog = page.getByRole('dialog', { name: 'Fonts' });
+	const add = dialog.getByRole('button', { name: 'Add font files…' });
+	await expect(dialog.getByText('your own')).toBeVisible();
+	await still(page, 'a refused font', async () => {
+		await add.click();
+		await expect(dialog.getByRole('alert')).toContainText('Lato');
+	});
+	refused = false;
+	await still(page, 'a variable font', async () => {
+		await add.click();
+		await expect(dialog.getByText(/acme_regular: a variable font/)).toBeVisible();
+	});
+	expect(core.argsOf('addFonts').at(-1)).toEqual({ paths: ['/home/anna/Acme.ttf'] });
+	await page.screenshot({ path: `${SHOTS}/fonts-own.png` });
+
+	await dialog.getByRole('button', { name: 'Remove' }).last().click();
+	await expect.poll(() => core.argsOf('removeFont')).toEqual([{ id: 'own-acme_bold' }]);
 });
 
 test('keeps the update dialog in place, whatever the answer', async ({ page }) => {

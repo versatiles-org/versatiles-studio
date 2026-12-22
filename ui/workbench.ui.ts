@@ -93,7 +93,14 @@ for (const scheme of ['light', 'dark'] as const) {
 
 // #58: a label's font is picked from the faces the core lists, and a font it does not have is marked.
 test('picks a label’s font from the faces there are', async ({ page }) => {
-	const regular = { id: 'noto_sans_regular', family: 'Noto Sans', weight: 400, width: 'normal', italic: false };
+	const regular = {
+		id: 'noto_sans_regular',
+		family: 'Noto Sans',
+		weight: 400,
+		width: 'normal',
+		italic: false,
+		own: false
+	};
 	const core = await openWorkbench(page, {
 		fontFaces: () => [
 			{ ...regular, id: 'lato_bold', family: 'Lato', weight: 700 },

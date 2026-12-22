@@ -272,7 +272,8 @@ describe('documentation size', () => {
 		// Raised for the second principle. The first had been the only one written down, and the
 		// reverse test it describes is cited from the code (`analysis.rs`) but was never stated here.
 		// Raised for `browse.rs`, the file dialog's folders on this computer and on SFTP servers.
-		'docs/architecture.md': 2200,
+		// Raised for `glyphs.rs`, someone's own fonts as glyphs (D9).
+		'docs/architecture.md': 2250,
 		// Raised for S13: the kit table grew from ten parts to eighteen, and the two meanings of a
 		// highlight and the two error presentations are written where a component author looks first.
 		// Raised for the button's own colours and `--focus`, the ring that is not the accent.

@@ -492,7 +492,14 @@ describe('a number by value (#53)', () => {
 });
 
 describe('a label’s font (#58)', () => {
-	const face = (id: string, weight: number) => ({ id, family: 'Noto Sans', weight, width: 'normal', italic: false });
+	const face = (id: string, weight: number) => ({
+		id,
+		family: 'Noto Sans',
+		weight,
+		width: 'normal',
+		italic: false,
+		own: false
+	});
 	const FACES = [face('noto_sans_regular', 400), face('noto_sans_bold', 700)];
 	const NAME = 'text-font of names, from its values';
 

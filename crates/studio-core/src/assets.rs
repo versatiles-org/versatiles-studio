@@ -29,12 +29,16 @@ const MANIFEST: &str = include_str!("../../../assets/manifest.json");
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 pub struct Family {
-	/// The name the archive and the font stack share - `noto_sans`.
+	/// What the archive is called, and what it is removed by - `noto_sans`.
 	pub id: String,
+	/// What it is called in a list: the id, without what marks a converted font.
+	pub name: String,
 	/// Download size, so a 48 MB decision is made before it starts rather than during.
 	#[cfg_attr(feature = "bindings", specta(type = specta_typescript::Number))]
 	pub bytes: u64,
 	pub installed: bool,
+	/// Converted from someone's own font file (D9), rather than offered by the manifest.
+	pub own: bool,
 }
 
 /// One archive as the manifest pins it.
@@ -67,19 +71,32 @@ struct Asset {
 	bytes: u64,
 }
 
-/// Every font family the manifest offers, in a stable order.
+/// Every font family the manifest offers, in a stable order, and then the fonts converted here (D9).
 ///
 /// Only `fonts`: the sprites and the Latin glyphs are the bundled tier, and offering to install what
 /// is already inside the binary would be a list with two rows nobody can act on.
 pub fn families(dir: &Path) -> Result<Vec<Family>> {
+	let own = installed(dir).into_iter().filter_map(|path| {
+		let id = path.file_name()?.to_str()?.strip_suffix(ARCHIVE)?.to_string();
+		Some(Family {
+			name: id.strip_prefix(OWN)?.to_string(),
+			id,
+			bytes: std::fs::metadata(&path).map_or(0, |file| file.len()),
+			installed: true,
+			own: true,
+		})
+	});
 	Ok(pinned()?
 		.into_iter()
 		.map(|asset| Family {
 			// From the compiled-in manifest, so it cannot fail; `false` if it somehow did.
 			installed: archive_path(dir, &asset.id).is_ok_and(|path| path.exists()),
+			name: asset.id.clone(),
 			id: asset.id,
 			bytes: asset.bytes,
+			own: false,
 		})
+		.chain(own)
 		.collect())
 }
 
@@ -106,6 +123,25 @@ pub fn pinned() -> Result<Vec<Pinned>> {
 		.collect())
 }
 
+/// What every archive's name ends with.
+const ARCHIVE: &str = ".tar.gz";
+
+/// What the archive of a converted font begins with. No family in the manifest has a `-` in its id, so
+/// a font of one's own can never take the place of a downloaded one.
+const OWN: &str = "own-";
+
+/// The archive id of a face converted from someone's own font file (D9).
+#[must_use]
+pub fn own_id(face: &str) -> String {
+	format!("{OWN}{face}")
+}
+
+fn is_own(archive: &Path) -> bool {
+	archive
+		.file_name()
+		.is_some_and(|name| name.to_string_lossy().starts_with(OWN))
+}
+
 /// Where an installed family's archive lives.
 ///
 /// **The name is checked here, and it did not used to be.** The doc said it was; nothing did it.
@@ -115,7 +151,7 @@ pub fn pinned() -> Result<Vec<Pinned>> {
 /// was the counter-example sitting inside the sentence claiming otherwise.
 pub fn archive_path(dir: &Path, id: &str) -> Result<PathBuf> {
 	crate::paths::segment(id)?;
-	Ok(dir.join(format!("{id}.tar.gz")))
+	Ok(dir.join(format!("{id}{ARCHIVE}")))
 }
 
 /// Writes a downloaded archive, refusing one whose contents are not what was pinned.
@@ -196,7 +232,8 @@ pub fn remove(dir: &Path, id: &str) -> Result<bool> {
 
 /// Every installed archive, for mounting beside the bundled tier.
 ///
-/// Sorted, so the order the server tries them in does not depend on the filesystem.
+/// Sorted, so the order the server tries them in does not depend on the filesystem - and converted fonts
+/// after downloaded ones, so where both have a face, the downloaded one is drawn.
 pub fn installed(dir: &Path) -> Vec<PathBuf> {
 	let Ok(entries) = std::fs::read_dir(dir) else {
 		return Vec::new();
@@ -204,9 +241,9 @@ pub fn installed(dir: &Path) -> Vec<PathBuf> {
 	let mut found: Vec<PathBuf> = entries
 		.filter_map(Result::ok)
 		.map(|entry| entry.path())
-		.filter(|path| path.to_string_lossy().ends_with(".tar.gz"))
+		.filter(|path| path.to_string_lossy().ends_with(ARCHIVE))
 		.collect();
-	found.sort();
+	found.sort_by_key(|path| (is_own(path), path.clone()));
 	found
 }
 
@@ -238,6 +275,8 @@ pub struct Face {
 	/// The CSS width: `normal`, `condensed`, …
 	pub width: String,
 	pub italic: bool,
+	/// Converted from someone's own font file (D9), so nobody else serves it.
+	pub own: bool,
 }
 
 /// `font_families.json`, as `versatiles_glyphs` writes it into every archive.
@@ -269,9 +308,9 @@ pub fn faces(archives: &[PathBuf]) -> Vec<Face> {
 	let mut seen = std::collections::HashSet::new();
 	archives
 		.iter()
-		.filter_map(|archive| listed(archive).ok())
-		.flatten()
-		.flat_map(|family| {
+		.filter_map(|archive| Some((is_own(archive), listed(archive).ok()?)))
+		.flat_map(|(own, families)| families.into_iter().map(move |family| (own, family)))
+		.flat_map(|(own, family)| {
 			let name = family.name;
 			family.faces.into_iter().map(move |face| Face {
 				id: face.id,
@@ -279,6 +318,7 @@ pub fn faces(archives: &[PathBuf]) -> Vec<Face> {
 				weight: face.weight,
 				width: face.width,
 				italic: face.style != "normal",
+				own,
 			})
 		})
 		.filter(|face| seen.insert(face.id.clone()))
@@ -387,7 +427,7 @@ mod tests {
 	fn installed_archives_come_back_in_a_stable_order() {
 		let dir = crate::testing::dir("assets-order");
 		let digest = |b: &[u8]| sha256(b);
-		for id in ["noto_sans", "lato", "fira_sans"] {
+		for id in ["own-acme_bold", "noto_sans", "lato", "fira_sans"] {
 			accept(&dir, id, id.as_bytes(), &digest(id.as_bytes())).unwrap();
 		}
 		// Something that is not an archive is not offered as one.
@@ -397,7 +437,16 @@ mod tests {
 			.iter()
 			.map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
 			.collect();
-		assert_eq!(found, ["fira_sans.tar.gz", "lato.tar.gz", "noto_sans.tar.gz"]);
+		// A converted font last, whatever it is called.
+		assert_eq!(
+			found,
+			[
+				"fira_sans.tar.gz",
+				"lato.tar.gz",
+				"noto_sans.tar.gz",
+				"own-acme_bold.tar.gz"
+			]
+		);
 	}
 
 	/// The bundled tier has an empty file for every range it does not cover, so it has to be asked last.
@@ -457,14 +506,16 @@ mod tests {
 					family: "Lato".into(),
 					weight: 700,
 					width: "normal".into(),
-					italic: true
+					italic: true,
+					own: false
 				},
 				Face {
 					id: "noto_sans_regular".into(),
 					family: "Noto Sans".into(),
 					weight: 400,
 					width: "normal".into(),
-					italic: false
+					italic: false,
+					own: false
 				}
 			]
 		);

@@ -35,6 +35,7 @@ pub mod diagnostics;
 pub mod dissect;
 pub mod estimate;
 pub mod export;
+pub mod glyphs;
 pub mod graphs;
 pub mod heat;
 pub mod history;

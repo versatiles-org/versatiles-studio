@@ -64,6 +64,7 @@
 		: null}
 	exporting={styleExport.exporting}
 	missingFonts={styleExport.missingFonts}
+	ownFonts={styleExport.ownFonts}
 	{problems}
 	actions={{
 		setTheme: (theme) => void style.setTheme(theme),

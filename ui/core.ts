@@ -141,8 +141,8 @@ const DEFAULTS: Answers = {
 	rememberBrowsing: () => null,
 	forgetServer: () => null,
 	fontFaces: () => [
-		{ id: 'noto_sans_regular', family: 'Noto Sans', weight: 400, width: 'normal', italic: false },
-		{ id: 'noto_sans_bold', family: 'Noto Sans', weight: 700, width: 'normal', italic: false }
+		{ id: 'noto_sans_regular', family: 'Noto Sans', weight: 400, width: 'normal', italic: false, own: false },
+		{ id: 'noto_sans_bold', family: 'Noto Sans', weight: 700, width: 'normal', italic: false, own: false }
 	]
 };
 

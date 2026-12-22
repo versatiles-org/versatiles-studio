@@ -139,6 +139,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
 		commands::project::save_project_copy,
 		commands::assets::font_families,
 		commands::assets::install_font,
+		commands::assets::add_fonts,
 		commands::assets::remove_font,
 		commands::assets::font_faces,
 		commands::layout::layout,

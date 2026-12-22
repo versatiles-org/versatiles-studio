@@ -52,6 +52,16 @@ async function refusal(location: string): Promise<string | null> {
 	return opening.refused ?? (opening.kind ? null : 'Studio does not know this kind of file.');
 }
 
+/**
+ * Asks for font files to convert (#59). Empty when the dialog was cancelled.
+ *
+ * The system's dialog, because a family is several files, and Studio's own chooses one.
+ */
+export async function askForFonts(): Promise<string[]> {
+	const filters = [{ name: 'Fonts', extensions: ['ttf', 'otf'] }];
+	return (await open({ multiple: true, title: 'Add Font Files', filters })) ?? [];
+}
+
 /** Asks for a project directory. `null` when the dialog was cancelled. */
 export async function askForProject(): Promise<string | null> {
 	const picked = await open({ directory: true, title: 'Open project' });

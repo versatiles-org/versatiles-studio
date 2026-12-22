@@ -529,6 +529,14 @@ export const commands = {
 	 *  [Q27]: ../../../docs/decisions.md
 	 */
 	installFont: (id: string) => typedError<number, string>(__TAURI_INVOKE("install_font", { id })),
+	/**
+	 *  Converts someone's own font files, as a job (D9, #59). Answers with the variable fonts among them, of
+	 *  which only the default instance is converted.
+	 * 
+	 *  **Read before the job starts**, so a file that is no font, or one named like a family to download, is
+	 *  refused in the dialog it was chosen in.
+	 */
+	addFonts: (paths: string[]) => typedError<string[], string>(__TAURI_INVOKE("add_fonts", { paths })),
 	/**  Removes a family, and stops serving it. Reports whether one was there. */
 	removeFont: (id: string) => typedError<boolean, string>(__TAURI_INVOKE("remove_font", { id })),
 	/**
@@ -1540,15 +1548,21 @@ export type Face = {
 	/**  The CSS width: `normal`, `condensed`, … */
 	width: string,
 	italic: boolean,
+	/**  Converted from someone's own font file (D9), so nobody else serves it. */
+	own: boolean,
 };
 
 /**  A family someone can install, and whether they have. */
 export type Family = {
-	/**  The name the archive and the font stack share - `noto_sans`. */
+	/**  What the archive is called, and what it is removed by - `noto_sans`. */
 	id: string,
+	/**  What it is called in a list: the id, without what marks a converted font. */
+	name: string,
 	/**  Download size, so a 48 MB decision is made before it starts rather than during. */
 	bytes: number,
 	installed: boolean,
+	/**  Converted from someone's own font file (D9), rather than offered by the manifest. */
+	own: boolean,
 };
 
 /**  One feature, with its geometry as it was encoded. */

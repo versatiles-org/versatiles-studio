@@ -50,6 +50,45 @@ pub async fn install_font(
 	))
 }
 
+/// Converts someone's own font files, as a job (D9, #59). Answers with the variable fonts among them, of
+/// which only the default instance is converted.
+///
+/// **Read before the job starts**, so a file that is no font, or one named like a family to download, is
+/// refused in the dialog it was chosen in.
+#[tauri::command]
+#[specta::specta]
+pub async fn add_fonts(
+	app: AppHandle,
+	window: tauri::Window,
+	state: State<'_, AppState>,
+	paths: Vec<std::path::PathBuf>,
+) -> Result<Vec<String>, String> {
+	let sources = tauri::async_runtime::spawn_blocking(move || studio_core::glyphs::read(&paths))
+		.await
+		.map_err(|error| format!("{error}"))?
+		.map_err(|error| format!("{error:#}"))?;
+	let variable = sources.variable.clone();
+	let dir = state.asset_dir.clone();
+	state.jobs.submit(
+		sources.label(),
+		Lane::Queued,
+		window.label(),
+		move |handle| async move {
+			// In a task of its own, because cancelling drops this one - and the faces finished before that
+			// are installed, and have to be served.
+			tauri::async_runtime::spawn(async move {
+				let converted =
+					tauri::async_runtime::spawn_blocking(move || studio_core::glyphs::convert(&handle, &sources, &dir))
+						.await;
+				crate::assets::fonts_changed(&app).await?;
+				converted?
+			})
+			.await?
+		},
+	);
+	Ok(variable)
+}
+
 /// Removes a family, and stops serving it. Reports whether one was there.
 #[tauri::command]
 #[specta::specta]

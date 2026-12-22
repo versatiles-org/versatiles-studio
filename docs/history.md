@@ -175,7 +175,7 @@ finding every mutation path again, which is the argument S2.8 already made once.
 | **S4.7**    | ✓ Put style edits on S2.8's undo stack rather than building a second one               | G6             |
 | **S4.8\***  | ✓ Derive a dark variant from a light style                                             | D5             |
 | **S4.9\***  | Accessibility: contrast checking and colour-blindness simulation                       | D6             |
-| **S4.10\*** | Generate SDF glyphs from the user's own fonts                                          | D9             |
+| **S4.10\*** | ✓ Generate SDF glyphs from the user's own fonts                                        | D9             |
 
 #### S5 · Ship
 

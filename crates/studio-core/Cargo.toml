@@ -65,6 +65,8 @@ specta = { version = "=2.0.0-rc.25", optional = true, features = ["derive", "ser
 specta-typescript = { version = "=0.0.12", optional = true }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib"] }
 tar = "0.4.47"
+# Someone's own TTF and OTF files as glyphs (D9). Without `cli`, which brings clap and a progress bar.
+versatiles_glyphs = { version = "0.13.0", default-features = false }
 # The shape `TileSource` is declared with, so a wrapper of one has to use it too.
 async-trait = "0.1"
 flate2 = "1.1.11"

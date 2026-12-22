@@ -303,6 +303,14 @@ export const fontFamilies = () => unwrap(commands.fontFamilies());
  */
 export const installFont = (id: string) => unwrap(commands.installFont(id));
 
+/**
+ * Converts font files into glyphs, as a job (D9, #59). Rejects when one of them cannot be converted.
+ *
+ * Resolves, once it has started, to the variable fonts among them: only their default instance is
+ * converted.
+ */
+export const addFonts = (paths: string[]) => unwrap(commands.addFonts(paths));
+
 /** Removes a family. Reports whether one was there. */
 export const removeFont = (id: string) => unwrap(commands.removeFont(id));
 

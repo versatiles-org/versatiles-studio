@@ -8,7 +8,8 @@ const face = (id: string, family: string, weight: number, italic = false, width 
 	family,
 	weight,
 	italic,
-	width
+	width,
+	own: false
 });
 
 const FACES = [

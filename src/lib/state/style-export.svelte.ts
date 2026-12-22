@@ -16,6 +16,7 @@ import type { StyleSpecification } from 'maplibre-gl';
 import { save } from '@tauri-apps/plugin-dialog';
 import { exportStyle, exportStyleBundle } from '../ipc/commands';
 import { fontsUsed, forExport } from '../map/style-code';
+import { fonts } from './fonts.svelte';
 
 /** Which export is running, or `null`. Disables the buttons while a dialog is up. */
 let exporting = $state<'json' | 'ts' | 'bundle' | null>(null);
@@ -27,6 +28,12 @@ let exporting = $state<'json' | 'ts' | 'bundle' | null>(null);
  */
 let missingFonts = $state<string[]>([]);
 
+/**
+ * Fonts the last exported style names that only this computer has: converted from someone's own files,
+ * so versatiles.org, where the style looks for them, does not (#59).
+ */
+let ownFonts = $state<string[]>([]);
+
 export const styleExport = {
 	get exporting(): 'json' | 'ts' | 'bundle' | null {
 		return exporting;
@@ -34,6 +41,10 @@ export const styleExport = {
 
 	get missingFonts(): string[] {
 		return missingFonts;
+	},
+
+	get ownFonts(): string[] {
+		return ownFonts;
 	},
 
 	/**
@@ -50,13 +61,17 @@ export const styleExport = {
 		const contents = kind === 'ts' ? code! : JSON.stringify(forExport(rendered), null, '\t');
 
 		exporting = kind;
+		missingFonts = [];
+		ownFonts = [];
 		try {
 			const target = await save({
 				title: 'Export style',
 				defaultPath: kind === 'ts' ? 'style.ts' : 'style.json',
 				filters: [{ name: kind === 'ts' ? '@versatiles/style code' : 'MapLibre style', extensions: [kind] }]
 			});
-			if (target) await exportStyle(target, contents);
+			if (!target) return;
+			await exportStyle(target, contents);
+			ownFonts = fontsUsed(rendered).filter((id) => fonts.faces?.some((face) => face.own && face.id === id));
 		} finally {
 			exporting = null;
 		}
@@ -71,6 +86,7 @@ export const styleExport = {
 	async bundle(rendered: StyleSpecification): Promise<void> {
 		exporting = 'bundle';
 		missingFonts = [];
+		ownFonts = [];
 		try {
 			const target = await save({
 				title: 'Export style bundle',

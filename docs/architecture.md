@@ -90,7 +90,8 @@ versatiles-studio/
 │           ├── checks.rs       what is wrong with the tiles, in sentences (B3, Q72)
 │           ├── contents.rs     what each layer holds, from a sample      (B2, Q72)
 │           ├── dissect.rs      one drawn tile, taken apart               (A4, Q72)
-│           ├── assets.rs       install, pin, verify; glyph generation    (G7, D9)
+│           ├── assets.rs       install, pin, verify                      (G7)
+│           ├── glyphs.rs       someone's own fonts, converted            (D9)
 │           ├── paths.rs        the guard on a path assembled from data
 │           ├── browse.rs       folders for the file dialog, local and SFTP (Q73)
 │           ├── webdav.rs       WebDAV folders, and the passwords for them (Q73)

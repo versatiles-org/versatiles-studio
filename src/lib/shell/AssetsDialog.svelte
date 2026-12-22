@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { fontFamilies, installFont, removeFont, type Family } from '../ipc/commands';
+	import { addFonts, fontFamilies, installFont, removeFont, type Family } from '../ipc/commands';
 	import { megabytes } from '../common/format';
+	import { askForFonts } from '../common/import';
 	import { jobs } from '../state/jobs.svelte';
 	import Modal from '../common/Modal.svelte';
 	import Note from '../common/Note.svelte';
@@ -23,6 +24,8 @@
 
 	let families = $state<Family[]>([]);
 	let problem = $state<string | null>(null);
+	/// The variable fonts among the files last added, of which only one weight is converted (#59).
+	let variable = $state<string[]>([]);
 	/// Whether the manifest has been read, so "none" is an answer and not the moment before one.
 	let loaded = $state(false);
 
@@ -49,6 +52,21 @@
 	async function install(id: string) {
 		try {
 			await installFont(id);
+			problem = null;
+		} catch (error) {
+			problem = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	const converting = $derived(jobs.active.find((job) => job.label.startsWith('Converting ')));
+
+	/// Converts font files of one's own (D9, #59). What it refuses is said here; the rest is a job.
+	async function add() {
+		try {
+			const paths = await askForFonts();
+			if (paths.length === 0) return;
+			variable = [];
+			variable = await addFonts(paths);
 			problem = null;
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
@@ -86,16 +104,17 @@
 <Modal title="Fonts" width="34rem" height="36rem" {onClose}>
 	<Note tone="lead">
 		Studio ships Latin glyphs and the sprite set. A family here covers everything its script has - install one when a
-		map needs text Studio cannot draw yet.
+		map needs text Studio cannot draw yet. Or add TTF or OTF files of your own, if their licence allows them to be
+		converted and used in a map.
 	</Note>
 
 	<ul class="list slot">
 		{#each families as family (family.id)}
 			<li class="family">
-				<span class="name truncate">{family.id}</span>
+				<span class="name truncate">{family.name}</span>
 				<span class="size">{megabytes(family.bytes)}</span>
 				{#if family.installed}
-					<span class="state">installed</span>
+					<span class="state">{family.own ? 'your own' : 'installed'}</span>
 					<button type="button" class="button" onclick={() => void remove(family.id)}>Remove</button>
 				{:else if installing(family.id)}
 					<span class="state">installing…</span>
@@ -111,7 +130,16 @@
 	</ul>
 
 	<div class="slot" style:--lines={2}>
-		{#if problem}<Note tone="problem">{problem}</Note>{/if}
+		{#if problem}
+			<Note tone="problem">{problem}</Note>
+		{:else if variable.length > 0}
+			<Note tone="aside">
+				{variable.join(', ')}: a variable font, so only its default weight is converted. For others, add a file per
+				weight.
+			</Note>
+		{:else if converting}
+			<Note>{converting.label}…</Note>
+		{/if}
 	</div>
 
 	{#snippet actions()}
@@ -120,6 +148,7 @@
 		<button type="button" class="button bulk" disabled={missing.length === 0} onclick={() => void installAll()}>
 			{missing.length === 0 ? 'Everything installed' : `Download all - ${megabytes(missingBytes)}`}
 		</button>
+		<button type="button" class="button" onclick={() => void add()}>Add font files…</button>
 		<button type="button" class="button primary" onclick={onClose}>Done</button>
 	{/snippet}
 </Modal>
@@ -163,7 +192,7 @@
 		}
 	}
 
-	/* Away from `Done`: one fetches, the other leaves, and they should not be neighbours. */
+	/* Away from `Done`: one fetches a third of a gigabyte, the other leaves. */
 	.bulk {
 		margin-right: auto;
 	}

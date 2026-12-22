@@ -54,6 +54,7 @@
 		own = null,
 		exporting = null,
 		missingFonts = [],
+		ownFonts = [],
 		problems = null,
 		actions
 	}: {
@@ -79,6 +80,8 @@
 		exporting?: 'json' | 'ts' | 'bundle' | null;
 		/** Fonts the last bundle could not find. */
 		missingFonts?: string[];
+		/** Fonts the last exported style names that are nowhere but on this computer (#59). */
+		ownFonts?: string[];
 		/** What MapLibre's validator says about the style as it would be written (S14.9); `null`
 		 *  until it has been checked. */
 		problems?: StyleProblem[] | null;
@@ -592,6 +595,14 @@
 						>
 							No glyphs for {missingFonts.join(', ')}
 						</div>
+					</Note>
+				{/if}
+
+				{#if ownFonts.length > 0}
+					<Note tone="aside">
+						{ownFonts.join(', ')}
+						{ownFonts.length === 1 ? 'is a font' : 'are fonts'} of your own and not on versatiles.org, where this style looks.
+						Host the glyphs yourself, or export a bundle, which has them.
 					</Note>
 				{/if}
 
