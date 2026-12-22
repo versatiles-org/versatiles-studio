@@ -134,6 +134,7 @@
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 		line-height: 1.45;
+		tab-size: 2;
 		resize: vertical;
 
 		&[aria-invalid='true'] {
