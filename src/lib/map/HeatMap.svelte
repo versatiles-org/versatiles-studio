@@ -6,7 +6,7 @@
 	import { tileBytes, type HeatMount } from '../ipc/commands';
 	import { squareLevel } from '../state/heat.svelte';
 
-	// The heat map on the map (S14.3, B1, [Q72]): a raster the core draws, a pixel per tile six
+	// The heat map on the map (S14.3, B1, [Q72]): a raster the core draws, a pixel per tile nine
 	// levels below each heat tile, and what the tile under the pointer weighs.
 	//
 	// **Squares stay squares.** Nearest resampling, or MapLibre blurs four pixels of four different
