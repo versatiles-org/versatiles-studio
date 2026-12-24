@@ -25,6 +25,18 @@
 # needs. So each profile prunes itself or is left alone, which is why profiles are named rather than
 # discovered.
 #
+# **Only the runs of build scripts.** In the layout Cargo uses now, `build/<package>/<hash>/` holds
+# every unit Cargo builds, libraries too, and the query below names no library. What tells them apart
+# is `run`, the directory a build script's output is recorded in: a unit without one is never
+# touched. The layout before that, `build/<package>-<hash>/`, is not read any more - `cargo clean` is
+# for that.
+#
+# **`dev` is asked twice, for `cargo build` and for `cargo check`.** Clippy, `cargo doc` and the editor
+# check rather than build, and Cargo runs every build script once more for them: a GDAL of their own.
+# Asking about `build` alone would delete it after every `npm run check`. Other profiles are only ever
+# built, and checking one would compile that second GDAL just to ask. What `npm run e2e:build` makes
+# is not asked about, so it counts as stale.
+#
 # Worth knowing before running it: removing a live directory would cost a rebuild, never a wrong
 # build. Cargo re-runs a build script whose output is missing. The care taken here is about time.
 
@@ -51,9 +63,9 @@ trap 'rm -rf "$work"' EXIT
 total=0
 for profile in "${profiles[@]}"; do
 	case "$profile" in
-		dev) directory=debug; flags=() ;;
-		release) directory=release; flags=(--release) ;;
-		*) directory="$profile"; flags=(--profile "$profile") ;;
+		dev) directory=debug; flags=(--profile dev); commands=(build check) ;;
+		release) directory=release; flags=(--release); commands=(build) ;;
+		*) directory="$profile"; flags=(--profile "$profile"); commands=(build) ;;
 	esac
 
 	build="target/$directory/build"
@@ -62,7 +74,9 @@ for profile in "${profiles[@]}"; do
 	# A no-op when the profile is already built, and a full build when it is not. That is the price
 	# of asking, and it is why profiles are named explicitly rather than swept.
 	live="$work/$directory.live"
-	cargo build --workspace "${flags[@]}" --message-format=json 2>/dev/null |
+	for command in "${commands[@]}"; do
+		cargo "$command" --workspace "${flags[@]}" --message-format=json 2>/dev/null
+	done |
 		python3 -c '
 import sys, json
 for line in sys.stdin:
@@ -82,17 +96,37 @@ for line in sys.stdin:
 	}
 
 	# `grep -qxF` rather than an associative array: macOS ships bash 3.2, which has none.
-	for candidate in "$build"/*/out; do
-		[ -d "$candidate" ] || continue
-		grep -qxF "$root/$candidate" "$live" && continue
+	seen=0
+	kept=0
+	stale=()
+	for run in "$build"/*/*/run; do
+		[ -d "$run" ] || continue
+		seen=$((seen + 1))
+		unit="$(dirname "$run")"
+		if grep -qxF "$root/$unit/out" "$live"; then
+			kept=$((kept + 1))
+		else
+			stale+=("$unit")
+		fi
+	done
 
-		size="$(du -sk "$(dirname "$candidate")" | cut -f1)"
+	# Cargo has just named directories, so finding none of them means it has moved them again. Saying
+	# "0 MB" then is how the last move went unnoticed.
+	[ "$kept" -gt 0 ] || {
+		echo "$profile: none of $build is where cargo says its build scripts are ($seen seen); refusing to prune" >&2
+		exit 1
+	}
+
+	# The `+` guards an empty array, which bash 3.2 calls unbound under `set -u`.
+	for unit in ${stale[@]+"${stale[@]}"}; do
+		name="${unit#"$build"/}"
+		size="$(du -sk "$unit" | cut -f1)"
 		total=$((total + size))
 		if $delete; then
-			rm -rf "$(dirname "$candidate")"
-			printf 'removed  %6s MB  %s\n' "$((size / 1024))" "$(basename "$(dirname "$candidate")")"
+			rm -rf "$unit"
+			printf 'removed  %6s MB  %s\n' "$((size / 1024))" "$name"
 		else
-			printf 'stale    %6s MB  %s\n' "$((size / 1024))" "$(basename "$(dirname "$candidate")")"
+			printf 'stale    %6s MB  %s\n' "$((size / 1024))" "$name"
 		fi
 	done
 done
