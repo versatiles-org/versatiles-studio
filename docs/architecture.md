@@ -148,6 +148,7 @@ versatiles-studio/
 │   ├── spawn.ts                starting a child process portably
 │   ├── release.ts              check, bump, tag, push, publish            (S5.6)
 │   ├── latest-json.ts          the manifest the updater reads           (S5.8)
+│   ├── ci-retry-lost-runners.sh  what ci-retry.yml runs
 │   ├── docs.test.ts            · guards.test.ts - what these documents promise
 │   └── spawn.test.ts           the Windows spawn rules, asserted from any platform
 ├── e2e/                        stories, run against a real window
@@ -160,6 +161,7 @@ versatiles-studio/
 ├── .github/
 │   ├── codeql/extensions/      the guards, as data the scanner reads
 │   ├── workflows/              ci.yml, release.yml - Linux, macOS, Windows (S0.7, S5.6, S5.9)
+│   │                           ci-retry.yml - CI again when GitHub had no runner
 │   ├── actions/tauri-deps      the Linux packages, from a cache          (S0.7)
 │   └── actions/sqlite3         the tool PROJ builds `proj.db` with       (S5.9)
 └── docs/

@@ -1,0 +1,35 @@
+name: CI Retry
+
+# Runs the failed jobs of a CI run again if GitHub had no runner for them; the script says when
+# exactly. The same as in versatiles-rs. GitHub reads this trigger from the default branch only, so a
+# change here takes effect once it is on `main`.
+#
+# **Not for `Release`.** Its last job publishes, so running it again stays a person's decision.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Retry jobs without a runner
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # runs the failed jobs again
+      checks: read # reads why a job failed
+      contents: read
+    steps:
+      # `main`, never the commit that was tested: this job may write.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Run lost jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: ./scripts/ci-retry-lost-runners.sh "$RUN_ID"
