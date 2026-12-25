@@ -440,7 +440,7 @@ impl Series {
 		let elapsed = now.saturating_duration_since(since).as_secs_f64();
 		let moved = done.saturating_sub(from);
 		#[allow(clippy::cast_precision_loss)]
-		(elapsed > 0.0 && moved > 0).then(|| moved as f64 / elapsed)
+		(elapsed > 0.0 && moved > 0).then_some(moved as f64 / elapsed)
 	}
 }
 
