@@ -19,8 +19,8 @@
 	// Those five differed only in which extensions the file dialog would show, which is not a
 	// decision anyone arrives wanting to make - `importOpening` reads the kind off the extension, and off the document where three formats share one
 	// anyway. What is left differ in mechanism: a file dialog, a directory dialog, and a
-	// window with nothing in it. The last is under a rule because it is the only one that opens
-	// nothing, and it is last because it is the rarest way to start.
+	// window with nothing in it. They are three different tasks, so a rule stands between each of
+	// them, and the empty one is last because it is the rarest way to start.
 	//
 	// **The catalogue did not go away, it changed job.** It still decides which extensions the
 	// dialog offers, and it names them under the first door - so a build without GDAL neither
@@ -93,6 +93,8 @@
 					     the recent list only because that is where the window happened to end. -->
 					<div class="drop"><Note tone="lead">…or drop a file anywhere in this window.</Note></div>
 				</div>
+
+				<hr />
 
 				<button type="button" class="door" onclick={onOpenProject}>
 					<strong>Open a project folder</strong>
@@ -202,6 +204,14 @@
 		min-height: 0;
 	}
 
+	/* Stacked, a section keeps its height and the columns scroll: shrunk, the doors would run into
+	   the list below them. */
+	@media (max-width: 46rem) {
+		section {
+			min-height: auto;
+		}
+	}
+
 	h2 {
 		margin: 0 0 var(--space-3);
 	}
@@ -245,10 +255,10 @@
 		padding-top: var(--space-2);
 	}
 
-	/* Above the one door that opens nothing. */
+	/* Between the doors: each is a task of its own, not one of a list of variants. */
 	hr {
 		width: 100%;
-		margin: var(--space-2) 0;
+		margin: var(--space-3) 0;
 		border: none;
 		border-top: 1px solid var(--rule);
 	}
@@ -301,9 +311,10 @@
 	}
 
 	/* Aligned with the door's text above it, so it reads as a line of that door rather than as the
-	   next item in the list. */
+	   next item in the list. The room below is what a door has below its own text, so the rule under
+	   this one stands as far off as the next. */
 	.drop {
-		padding: 0 var(--space-5);
+		padding: 0 var(--space-5) var(--space-4);
 	}
 
 	/* A panel rather than a line, because with no history this is most of the window and an empty

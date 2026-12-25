@@ -111,6 +111,7 @@ Three regions, always present - **left pane, map, right pane** - over the status
 │  Open a file        (A1, A2) osm.versatiles       2 h ago  │
 │  this computer, SFTP, web    MyProject/          yesterday │
 │  …or drop a file anywhere    berlin.vpl           3 d ago  │
+│  ──────────────────────                                    │
 │  Open a project folder  (G1)                               │
 │  pipelines, style, manifest                                │
 │  ──────────────────────                                    │
@@ -121,7 +122,7 @@ Three regions, always present - **left pane, map, right pane** - over the status
 └────────────────────────────────────────────────────────────┘
 ```
 
-A launcher, not a wizard: everything on it is reachable from inside the workbench, and nothing on it gates anything. It opens when Studio starts with nothing to open and when ⌘N asks for a project, and it closes the moment something is opened from it ([Q48](decisions.md#q48---a-window-is-a-project), [S7.5](history.md)).
+A launcher, not a wizard: everything on it is reachable from inside the workbench, and nothing on it gates anything. It opens when Studio starts with nothing to open and when ⌘N asks for a project, and closes the moment something is opened ([Q48](decisions.md#q48---a-window-is-a-project), [S7.5](history.md)).
 
 It was an overlay inside a project window until [S7.9](history.md), which made a window two different things depending on whether it happened to hold any graphs. A project window between documents now says one quiet line - where the way in is - rather than becoming a launcher.
 
