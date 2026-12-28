@@ -55,7 +55,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "h
 # A WebDAV folder's `PROPFIND` reply (`webdav.rs`): the XML, its dates, and its percent-encoded
 # links. The dates and links already in the tree, through versatiles and reqwest. quick-xml is a
 # second copy until tauri's `plist` moves past 0.41.
-quick-xml = "0.42"
+quick-xml = "0.43"
 httpdate = "1"
 percent-encoding = "2"
 
@@ -66,13 +66,13 @@ specta = { version = "=2.0.0-rc.25", optional = true, features = ["derive", "ser
 # opaque type. Gated with the rest of the generation tooling. Pinned, because each release requires
 # one exact `specta`, so it can only move together with `specta` and `tauri-specta`.
 specta-typescript = { version = "=0.0.12", optional = true }
-zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib"] }
 tar = "0.4.47"
 # Someone's own TTF and OTF files as glyphs (D9). Without `cli`, which brings clap and a progress bar.
 versatiles_glyphs = { version = "0.13.0", default-features = false }
 # The shape `TileSource` is declared with, so a wrapper of one has to use it too.
 async-trait = "0.1"
-flate2 = "1.1.11"
+flate2 = "1.2.0"
 
 [features]
 bindings = ["dep:specta", "dep:specta-typescript"]

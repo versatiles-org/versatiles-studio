@@ -35,10 +35,16 @@ export interface KindReading {
  */
 const BY_SCHEMA: Record<string, SourceKind> = {
 	'shortbread@1.0': 'vectorShortbread',
+	'shortbread@1.1': 'vectorShortbread',
 	openmaptiles: 'vectorOpenMapTiles',
-	// The land cover alone, which no builder draws as a basemap - `osm()` draws it under OSM. Declared
-	// rather than guessed, so the pane says so; `other` is what the guess would have said too.
+	// One feature alone, such as the land cover, which no builder draws as a basemap - `osm()` draws it
+	// with OSM. Declared rather than guessed, so the pane says so; `other` is what the guess would have
+	// said too.
 	'versatiles/landcover@1.0': 'vectorOther',
+	'versatiles/contours@1.0': 'vectorOther',
+	'versatiles/bathymetry@1.0': 'vectorOther',
+	'versatiles/hillshade@1.0': 'vectorOther',
+	'versatiles/mountain_peaks@1.0': 'vectorOther',
 	rgb: 'rasterImage',
 	rgba: 'rasterImage',
 	'dem/mapbox': 'rasterDem',

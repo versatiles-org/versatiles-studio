@@ -3,13 +3,13 @@
 	"sources": {
 		"sprites": {
 			"repo": "versatiles-org/versatiles-style",
-			"version": "v9.1.3",
+			"version": "v9.2.0",
 			"purpose": "Sprite sheet for the bundled tier (S0.6) and the asset manager (G7).",
 			"assets": {
 				"sprites": {
 					"file": "sprites.tar.gz",
-					"digest": "sha256:f5c7514afe3c64ff9902c358a4b167cb63d3df56d7fecdf1ebc6afe182358c58",
-					"bytes": 855493
+					"digest": "sha256:18295ed1a01951b71fc3056d5dff696ba83f4190d513ff08d386509106531b1a",
+					"bytes": 855499
 				}
 			}
 		},

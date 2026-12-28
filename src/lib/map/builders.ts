@@ -77,6 +77,7 @@ export const RESEMBLES: Record<string, string> = {
 	protozoa: 'Protomaps Grayscale',
 	fnord: 'Fiord Color',
 	classic: 'OpenStreetMap Carto',
+	classic2: 'OpenStreetMap vector map',
 	googol: 'Google Maps',
 	freedom: 'OSM Liberty',
 	macbob: 'Mapbox Streets',

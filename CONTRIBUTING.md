@@ -99,8 +99,10 @@ They are found automatically if a `versatiles-rs` checkout sits beside this one,
 npm run upgrade          # upgrade:web, upgrade:rust, then upgrade:assets
 ```
 
-`upgrade:web` is `vrt deps-upgrade`: every npm dependency to its latest release within the peer
-ranges, a fresh lock file, `npm audit fix` - and everything restored if a step fails.
+`upgrade:web` is `vrt deps-upgrade`: every npm dependency to its latest release within the range
+`package.json` declares, a fresh lock file, `npm audit fix` - and everything restored if a step fails.
+It ends with a list of newer versions outside those ranges. Exact versions, such as `maplibre-gl`'s,
+never move by themselves: raise them with `npx vrt deps-upgrade --target latest`, which also takes majors.
 One hold lives in `vrt.depsUpgrade.ignore` in `package.json`: `@tauri-apps/api` and its dialog plugin
 have to stay on the same minor as their crates, so only patches come in; move both to a new minor
 together, by hand. `upgrade:rust` needs `cargo-edit` (`cargo install cargo-edit`). Run `npm run check` afterwards.

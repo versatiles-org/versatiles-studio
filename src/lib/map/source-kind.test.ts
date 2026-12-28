@@ -8,18 +8,22 @@ const SHORTBREAD = ['water_polygons', 'street_polygons', 'boundaries', 'place_la
 describe('sourceKind', () => {
 	describe('what the container declares', () => {
 		it('takes shortbread from the schema', () => {
-			expect(sourceKind('mvt', 'shortbread@1.0', [])).toEqual({ kind: 'vectorShortbread', basis: 'declared' });
+			for (const schema of ['shortbread@1.0', 'shortbread@1.1']) {
+				expect(sourceKind('mvt', schema, []), schema).toEqual({ kind: 'vectorShortbread', basis: 'declared' });
+			}
 		});
 
 		it('takes openmaptiles from the schema', () => {
 			expect(sourceKind('mvt', 'openmaptiles', [])).toEqual({ kind: 'vectorOpenMapTiles', basis: 'declared' });
 		});
 
-		it('takes the land cover from the schema as other vector tiles', () => {
-			expect(sourceKind('mvt', 'versatiles/landcover@1.0', ['landcover'])).toEqual({
-				kind: 'vectorOther',
-				basis: 'declared'
-			});
+		it('takes a single feature from the schema as other vector tiles', () => {
+			for (const layer of ['landcover', 'contours', 'bathymetry', 'hillshade', 'mountain_peaks']) {
+				expect(sourceKind('mvt', `versatiles/${layer}@1.0`, [layer]), layer).toEqual({
+					kind: 'vectorOther',
+					basis: 'declared'
+				});
+			}
 		});
 
 		it('reads every dem encoding as elevation', () => {

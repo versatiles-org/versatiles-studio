@@ -78,7 +78,7 @@ export interface Background {
  * **Quiet ones first**, among the maps: the order is the advice, since all of them are for data. A
  * background is what data sits on, so the default answer is one that stays out of its way - `positrino`, the library's Positron and Dark Matter, which are what data maps use
  * for exactly that reason. The colourful ones are for the other question, whether the data lines up with
- * the streets. A curated eight out of the library's twenty-four palettes: the rest are lookalikes of
+ * the streets. A curated eight out of the library's twenty-five palettes: the rest are lookalikes of
  * other maps (`classic`, `googol`, …), near-duplicates (`natural`), nearly white (`protostar`), or busy
  * under data (`toner`'s yellow roads). Adding one is a line here.
  */
