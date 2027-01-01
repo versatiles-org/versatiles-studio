@@ -3056,9 +3056,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
+checksum = "3ed6bc133d1596e01ed1c7cffec4c4e3cf6de9ff0e22bd3e805c89977614a2a7"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -5557,9 +5557,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "reqwest"
-version = "0.13.5"
+version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
+checksum = "0e0653e9e1f72c9407e6ce9b60f1b71b1a8a1d73ad6ba82a8060205ac785ebe6"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -5589,7 +5589,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-util",
  "tower",
- "tower-http 0.6.11",
+ "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
@@ -7660,24 +7660,6 @@ dependencies = [
 
 [[package]]
 name = "tower-http"
-version = "0.6.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
-dependencies = [
- "bitflags",
- "bytes",
- "futures-util",
- "http",
- "http-body",
- "pin-project-lite",
- "tower",
- "tower-layer",
- "tower-service",
- "url",
-]
-
-[[package]]
-name = "tower-http"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08a05a66a4fdd61cbbe0a1d755ffe0ca6aba159dd4820936a0ff8a8278245b9c"
@@ -7690,9 +7672,11 @@ dependencies = [
  "http-body-util",
  "percent-encoding",
  "pin-project-lite",
+ "tower",
  "tower-layer",
  "tower-service",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -7927,9 +7911,9 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "versatiles"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "097d25ef99dfe31d2c25fe360829eb53f621ae7dce93e07e79f67c7b3bc5bd22"
+checksum = "c0b380a073042631e19e81184f5a655445d0c43d167cce856069943a52f991b1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -7950,7 +7934,7 @@ dependencies = [
  "serde_yaml_ng",
  "tokio",
  "tower",
- "tower-http 0.7.1",
+ "tower-http",
  "versatiles_container",
  "versatiles_core",
  "versatiles_derive",
@@ -7985,9 +7969,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_container"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83711f933751b8128d989333507e4a2e8b01aa28f9b4a4325766718b54b9f41b"
+checksum = "feacf2517a0308f78e0dde4df8ecf8df9c1eab77bda883e9bc905294e1907389"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -8020,9 +8004,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_core"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d45cb53839a493e62958889501be3f9d5c3611123e734acb89ab2564d0784fe"
+checksum = "9ae1f94c8e7e00ad6c03159cb58e9bf85ca0d59a4dcc19cde45503a94b223dd4"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8055,9 +8039,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_derive"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c04cc4c9a9ed8caf3fdf22a22162258599133a4c6fe98d6e4c5d6eda9c41c28d"
+checksum = "e19a5074977454e94c50757c815e6a59fe3f6f198026d065e001627cb1138e66"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8066,9 +8050,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_geometry"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c10b8608cb25fa8eb2f812e8919ea6d68cc1749616efe8a2beff33a9613b541"
+checksum = "781a68b5724729fdefe18546ca4e8f0edb2ec9a17969fa3e536f6594b6eb2902"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -8104,9 +8088,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_image"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5c975a1b867a2124bae9a64f959d0ee85edf86438b023c92cba32fee770446b"
+checksum = "f48faaf861605a03297c64291948c544e28535d7f97c99ed0c5d9cad48823be7"
 dependencies = [
  "anyhow",
  "avif-parse",
@@ -8122,9 +8106,9 @@ dependencies = [
 
 [[package]]
 name = "versatiles_pipeline"
-version = "5.21.0"
+version = "5.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6a61441e4bbb13b623cdc1a4d2364c4cac399bffb7d00cbf80dc86020a102d6"
+checksum = "a48c8c828ff312f1a62dd360874938007e5f0aacdf48736abedef05f064dda23"
 dependencies = [
  "ab_glyph",
  "anyhow",
